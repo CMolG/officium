@@ -5,6 +5,8 @@ import com.javadaba.contexts.officium.domain.CardTimeEntry;
 import com.javadaba.contexts.officium.domain.DeliveryFlow;
 import com.javadaba.contexts.officium.domain.ModelPrices;
 import com.javadaba.contexts.officium.domain.OfficiumException;
+import com.javadaba.contexts.officium.domain.Provider;
+import com.javadaba.contexts.officium.domain.ProviderCatalog;
 import com.javadaba.contexts.officium.domain.ReportPeriod;
 import com.javadaba.contexts.officium.domain.SessionOverhead;
 import com.javadaba.contexts.officium.domain.ValueAttribution;
@@ -24,7 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -47,11 +48,13 @@ public class ValueService {
     private final SessionOverheadRepository overhead;
     private final AccountSubscriptionRepository subscriptions;
     private final ModelPriceTable priceTable;
+    private final ProviderCatalog providers;
 
     @Inject
     public ValueService(ProjectAccessGuard guard, CardRepository cards, ActivityRepository activity,
             CardTimeEntryRepository entries, SessionOverheadRepository overhead,
-            AccountSubscriptionRepository subscriptions, ModelPriceTable priceTable) {
+            AccountSubscriptionRepository subscriptions, ModelPriceTable priceTable,
+            ProviderCatalog providers) {
         this.guard = guard;
         this.cards = cards;
         this.activity = activity;
@@ -59,6 +62,7 @@ public class ValueService {
         this.overhead = overhead;
         this.subscriptions = subscriptions;
         this.priceTable = priceTable;
+        this.providers = providers;
     }
 
     /** The month and the one before it beside it, for the comparison the tab shows. */
@@ -94,35 +98,37 @@ public class ValueService {
         return new Inputs(delivered, time, rest);
     }
 
-    private ValueFigures.Figures figures(Inputs period, ModelPrices prices, OptionalDouble fee) {
+    private ValueFigures.Figures figures(Inputs period, ModelPrices prices, Map<String, Double> fee) {
         return ValueFigures.of(period.delivered(), period.time(), period.rest(), prices, fee);
     }
 
-    /** The account's own monthly subscription price, none until it sets one. Private: nobody else reads it. */
-    public Optional<Double> subscriptionOf(UUID accountId) {
+    /** The account's own monthly price per provider, none until it sets one. Private: nobody else reads it. */
+    public Map<String, Double> subscriptionsOf(UUID accountId) {
         return subscriptions.monthlyUsdOf(accountId);
     }
 
-    /** Sets the account's monthly price, in USD; a price is a finite amount of zero or more. */
-    public void setSubscription(UUID accountId, double monthlyUsd, Instant now) {
+    /** Sets the account's monthly price for a provider (absent is Claude Code), in USD; a price is a finite amount
+     *  of zero or more, and the provider is on the catalog. */
+    public void setSubscription(UUID accountId, String provider, double monthlyUsd, Instant now) {
+        String id = provider == null || provider.isBlank() ? Provider.CLAUDE_CODE : provider;
+        if (providers.all().stream().noneMatch(p -> p.id().equals(id))) {
+            throw OfficiumException.badRequest("invalid_subscription", "Unknown provider: " + id);
+        }
         if (!Double.isFinite(monthlyUsd) || monthlyUsd < 0 || monthlyUsd > MAX_MONTHLY_USD) {
             throw OfficiumException.badRequest("invalid_subscription",
                     "The monthly price is a dollar amount from 0 to " + MAX_MONTHLY_USD);
         }
-        subscriptions.save(accountId, monthlyUsd, now);
+        subscriptions.save(accountId, id, monthlyUsd, now);
     }
 
-    /** The fee the ratios of the period divide by, and only the reader's own: it is their price when every account
-     *  that reported in the period is the reader (none, or only them) and they have set one. Any other reporter
-     *  makes the fee unknown to this reader, so no ratio leaks a price they did not set. */
-    private OptionalDouble fee(UUID accountId, Inputs period) {
+    /** The fees the ratios of the period divide by, per provider, and only the reader's own: their prices when every
+     *  account that reported in the period is the reader (none, or only them). Any other reporter makes every fee
+     *  unknown to this reader, so no ratio leaks a price they did not set. */
+    private Map<String, Double> fee(UUID accountId, Inputs period) {
         Set<UUID> reporters = new LinkedHashSet<>();
         period.time().stream().map(ValueService::reporterOf).flatMap(Optional::stream).forEach(reporters::add);
         period.rest().stream().map(SessionOverhead::accountId).filter(id -> id != null).forEach(reporters::add);
-        if (!Set.of(accountId).containsAll(reporters)) {
-            return OptionalDouble.empty();
-        }
-        return subscriptions.monthlyUsdOf(accountId).map(OptionalDouble::of).orElseGet(OptionalDouble::empty);
+        return Set.of(accountId).containsAll(reporters) ? subscriptions.monthlyUsdOf(accountId) : Map.of();
     }
 
     /** The account a card entry was reported by: its session ref opens with it (SessionUsageService). A run's entry
@@ -134,7 +140,7 @@ public class ValueService {
         return Optional.of(UUID.fromString(entry.sessionRef().substring(0, entry.sessionRef().indexOf(':'))));
     }
 
-    /** One month and the month before it, for the comparison, and the month's split by category, phase and model. */
+    /** One month and the month before it, for the comparison, and the month's split by category, phase, model and provider. */
     public record View(String month, ValueFigures.Figures current, ValueFigures.Figures previous,
             ValueBreakdown.Breakdown breakdown) {
     }

@@ -4,6 +4,7 @@ import com.javadaba.contexts.officium.domain.ActivityEntry;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.ports.ActivityRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
@@ -29,20 +30,28 @@ public class ActivityPublisher {
     private final ActivityRepository activity;
     private final ProjectEventBroadcaster broadcaster;
     private final Iterable<CardChangeListener> listeners;
+    private final Event<OfficiumWorkStarted> started;
 
     @Inject
     public ActivityPublisher(ActivityRepository activity, ProjectEventBroadcaster broadcaster,
-            Instance<CardChangeListener> listeners) {
-        this(activity, broadcaster, (Iterable<CardChangeListener>) listeners);
+            Instance<CardChangeListener> listeners, Event<OfficiumWorkStarted> started) {
+        this(activity, broadcaster, (Iterable<CardChangeListener>) listeners, started);
     }
 
     /** With no listener: what Officium's own tests need. */
     public ActivityPublisher(ActivityRepository activity, ProjectEventBroadcaster broadcaster) {
-        this(activity, broadcaster, List.of());
+        this(activity, broadcaster, List.of(), null);
     }
 
     ActivityPublisher(ActivityRepository activity, ProjectEventBroadcaster broadcaster,
             Iterable<CardChangeListener> listeners) {
+        this(activity, broadcaster, listeners, null);
+    }
+
+    /** With a way to tell that an account started work: what a test of the milestone passes. */
+    ActivityPublisher(ActivityRepository activity, ProjectEventBroadcaster broadcaster,
+            Iterable<CardChangeListener> listeners, Event<OfficiumWorkStarted> started) {
+        this.started = started;
         this.activity = activity;
         this.broadcaster = broadcaster;
         this.listeners = listeners;
@@ -52,6 +61,21 @@ public class ActivityPublisher {
             String summary, Instant at) {
         activity.insert(new ActivityEntry(UUID.randomUUID(), projectId, cardId, cardKey, actor, operation,
                 summary, at));
+        if ("project.created".equals(operation)) {
+            started(actor, OfficiumWorkStarted.Kind.PROJECT);
+        }
+    }
+
+    /** JAVA-3012: the first project or card of an account is a funnel milestone; the listeners are not asked. */
+    private void started(Actor actor, OfficiumWorkStarted.Kind kind) {
+        if (started == null || actor == null) {
+            return;
+        }
+        try {
+            started.fire(new OfficiumWorkStarted(actor.accountId(), kind));
+        } catch (RuntimeException ex) {
+            LOG.log(Level.WARNING, "An Officium work-started observer failed on " + kind, ex);
+        }
     }
 
     /** A documentation event: ids and a path, plus a version for a page write (contract §4). */
@@ -62,6 +86,9 @@ public class ActivityPublisher {
     public void publish(String type, UUID projectId, UUID cardId, String cardKey, Integer version,
             Actor actor, Instant at) {
         broadcaster.publish(ChangeEvent.of(type, projectId, cardId, cardKey, version, actor, at));
+        if ("card.created".equals(type)) {
+            started(actor, OfficiumWorkStarted.Kind.CARD);
+        }
         if (cardId == null || !type.startsWith("card.") || "card.created".equals(type)) {
             return;
         }

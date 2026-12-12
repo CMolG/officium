@@ -1,6 +1,7 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.ports.DocStarRepository;
+import com.javadaba.contexts.officium.domain.ports.DocSubscriptionRepository;
 import com.javadaba.contexts.officium.domain.ports.DocViewRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -18,11 +19,14 @@ public class DocReadingHistory {
     private final ProjectAccessGuard guard;
     private final DocStarRepository stars;
     private final DocViewRepository views;
+    private final DocSubscriptionRepository subscriptions;
 
-    public DocReadingHistory(ProjectAccessGuard guard, DocStarRepository stars, DocViewRepository views) {
+    public DocReadingHistory(ProjectAccessGuard guard, DocStarRepository stars, DocViewRepository views,
+            DocSubscriptionRepository subscriptions) {
         this.guard = guard;
         this.stars = stars;
         this.views = views;
+        this.subscriptions = subscriptions;
     }
 
     /** Called after the write that may have ended access, so the guard already sees it. */
@@ -32,6 +36,7 @@ public class DocReadingHistory {
                 if (!guard.hasAccess(projectId, accountId)) {
                     stars.forget(projectId, accountId);
                     views.forget(projectId, accountId);
+                    subscriptions.forget(projectId, accountId);
                 }
             }
         }

@@ -4,7 +4,8 @@ import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/
 import { Link } from "@javadaba/ui/navigation";
 import { ChevronRight, GripVertical, Plus } from "lucide-react";
 
-import { docsPath } from "../../lib/backlog/search-links";
+import { isSplitClick } from "../../lib/docs/split-view";
+import { useHrefKeepingBeside } from "./use-split-view";
 import type { DocTreeNode } from "../../lib/backlog/types";
 import { nodeActions } from "./doc-node-actions";
 import type { DocTreeShared } from "./doc-tree-shared";
@@ -36,6 +37,7 @@ export function DocTreeRowContent({
   };
 }) {
   const hasChildren = node.children.length > 0;
+  const keepBeside = useHrefKeepingBeside(shared.projectId);
   const label = (
     <>
       <DocNodeIcon icon={node.icon} color={node.iconColor} isSection={!node.page || hasChildren || node.depth === 1} />
@@ -79,9 +81,14 @@ export function DocTreeRowContent({
       </button>
       {node.page ? (
         <Link
-          href={docsPath(shared.projectId, node.path)}
+          href={keepBeside(node.path)}
           aria-current={node.path === shared.current ? "page" : undefined}
-          onClick={shared.onNavigate}
+          onClick={(event) => {
+            if (!isSplitClick(event.nativeEvent) || !shared.actions.canOpenBeside(node)) return shared.onNavigate();
+            event.preventDefault();
+            shared.actions.openBeside(node);
+            shared.onNavigate();
+          }}
           tabIndex={-1}
           className="flex min-w-0 flex-1 flex-row items-center gap-2 py-1.5"
         >

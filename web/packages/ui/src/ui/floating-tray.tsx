@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { useBottomReserve } from "../hooks/use-bottom-reserve";
+import { useBottomReserve, usePublishTrayBox } from "../hooks/use-bottom-reserve";
 import { useSurfaceThird } from "../hooks/use-surface-third";
 import { cn } from "../lib/cn";
 import { useTheaterScene } from "../theater/Theater";
@@ -69,7 +69,10 @@ const GAP = 16;
 // absolute one already sits inside a container that ends above the bar.
 const DOCK_CLASS: Record<NonNullable<FloatingTrayProps["dock"]>, string> = {
   container: "absolute",
-  "screen-below-lg": "fixed mb-[var(--jd-tray-lift)] lg:absolute lg:mb-0",
+  // At lg: a 1 px sticky box (zero height reads as hidden) at the container end, clamped to the scroll area visible bottom
+  // (JAVA-2368). Sticky binds to the NEAREST scrolling ancestor: an overflow added between this box and
+  // the shell scroll area would silently break the clamp. The pane rests 16 px above it.
+  "screen-below-lg": "fixed bottom-4 mb-[var(--jd-tray-lift)] lg:sticky lg:bottom-0 lg:mb-0 lg:h-px lg:items-end",
   "screen-below-md": "fixed mb-[var(--jd-tray-lift)] md:absolute md:mb-0",
 };
 
@@ -101,6 +104,8 @@ export function FloatingTray({
   // list scrolls inside instead of eating the columns. Its height moves with the surface, so the
   // measure below follows it (JAVA-1561).
   const bodyMax = useSurfaceThird(root, open);
+  // A piece in the same corner (the toast stack) stacks above the box drawn here (JAVA-2172).
+  usePublishTrayBox(pane, open, reserved);
 
   // Layout effect: the container gets its inset in the SAME frame the tray first paints, or its
   // columns jump after they are already on screen.
@@ -138,9 +143,9 @@ export function FloatingTray({
         "pointer-events-none inset-x-0 z-40 flex flex-row justify-center px-4",
         DOCK_CLASS[dock],
       )}
-      style={{ bottom: GAP, ["--jd-tray-lift" as string]: `${reserved}px` }}
+      style={{ ...(dock === "screen-below-lg" ? {} : { bottom: GAP }), ["--jd-tray-lift" as string]: `${reserved}px` }}
     >
-      <div ref={pane} data-slot="floating-tray-pane" className={cn("flex w-full max-w-md flex-col items-center", className)}>
+      <div ref={pane} data-slot="floating-tray-pane" className={cn("flex w-full max-w-md flex-col items-center", dock === "screen-below-lg" && "lg:mb-4", className)}>
         {collapsed ? (
           <div className="pointer-events-none flex flex-row items-center gap-2">
             <FloatingTrayPill

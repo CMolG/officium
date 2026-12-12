@@ -8,10 +8,11 @@ import { notOnAndroid } from "../not-on-android";
 
 export * from "./core";
 export type { CalendarView } from "./calendar-view";
-export type CalendarTab = "month" | "agenda";
+export type CalendarTab = "month" | "agenda" | "departures";
 export const Calendar = notOnAndroid("Calendar");
 export const CalendarMonth = notOnAndroid("CalendarMonth");
 export const CalendarDayList = notOnAndroid("CalendarDayList");
+export const Departures = notOnAndroid("Departures");
 export const CalendarAgenda = notOnAndroid("CalendarAgenda");
 export const CalendarEventForm = notOnAndroid("CalendarEventForm");
 export const CalendarReminderChips = notOnAndroid("CalendarReminderChips");

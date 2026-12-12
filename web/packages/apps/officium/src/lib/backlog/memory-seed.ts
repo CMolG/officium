@@ -5,17 +5,8 @@ import type { Actor, Assignee, Category, Priority, Status, TimeEntry } from "./t
  * kept apart from the repository's logic (the memory repository was already past the file bar).
  */
 
-export function person(accountId: string, name: string): Actor {
-  return { kind: "person", accountId, name, agentName: null };
-}
-
-export const YOU = person("acc-you", "You");
-export const ANA = person("acc-ana", "Ana Reyes");
-export const MARCUS = person("acc-marcus", "Marcus Cole");
-export const JONAH = person("acc-jonah", "Jonah Fischer");
-export const PRIYA = person("acc-priya", "Priya Shah");
-export const LENA = person("acc-lena", "Lena Ortiz");
-export const QA = person("acc-qa", "QA Guild");
+export { person, YOU, ANA, MARCUS, JONAH, PRIYA, LENA, QA } from "./memory-people";
+import { person, ANA, MARCUS, JONAH, PRIYA, LENA } from "./memory-people";
 
 export interface SeedComment {
   author: Actor;

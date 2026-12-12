@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { copyText } from "@javadaba/sdk/platform";
 import { Badge, Button, Input, Panel, Text } from "@javadaba/ui";
 
 import { formatDate } from "../../lib/backlog/format";
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import type { HeartbeatDevice, IssuedHeartbeatToken } from "../../lib/backlog/types";
-import { useNow } from "../../lib/docs/use-now";
+import { useHeartbeatDevices } from "./use-heartbeat-devices";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
 
@@ -15,6 +15,7 @@ const deviceName = (device: { machine: string | null }) => device.machine ?? "Un
 
 /** A computer that beat within this long ago is Live; a quieter one says so (Cfg-Integrations, "Computers"). */
 const LIVE_WINDOW_MS = 5 * 60_000;
+const beatTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" });
 
 /**
  * JAVA-186/675 (officium-api.md §4.2): the computers whose harness keeps the card their agent works
@@ -24,26 +25,22 @@ const LIVE_WINDOW_MS = 5 * 60_000;
  */
 export function HeartbeatPanel({ heartbeatUrl }: { heartbeatUrl: string }) {
   const repository = getBacklogRepository();
-  const [devices, setDevices] = useState<HeartbeatDevice[] | null>(null);
+  const { devices, now, readError, refresh } = useHeartbeatDevices(repository);
   const [machine, setMachine] = useState("");
   const [issued, setIssued] = useState<IssuedHeartbeatToken | null>(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const now = useNow(30_000);
-
-  useEffect(() => {
-    repository.listHeartbeatDevices().then(setDevices, (err: unknown) => setError(messageOf(err)));
-  }, [repository]);
+  const error = actionError ?? readError;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await action();
     } catch (err) {
-      setError(messageOf(err));
+      setActionError(messageOf(err));
     } finally {
       setBusy(false);
     }
@@ -55,7 +52,7 @@ export function HeartbeatPanel({ heartbeatUrl }: { heartbeatUrl: string }) {
       setIssued(result);
       setMachine("");
       setCopied(false);
-      setDevices(await repository.listHeartbeatDevices());
+      await refresh();
     });
 
   const revoke = (device: HeartbeatDevice) =>
@@ -63,7 +60,7 @@ export function HeartbeatPanel({ heartbeatUrl }: { heartbeatUrl: string }) {
       await repository.revokeHeartbeatDevice(device.id);
       if (issued?.id === device.id) setIssued(null);
       setConfirmingRevoke(null);
-      setDevices(await repository.listHeartbeatDevices());
+      await refresh();
     });
 
   const example = [
@@ -109,9 +106,10 @@ export function HeartbeatPanel({ heartbeatUrl }: { heartbeatUrl: string }) {
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <Text className="font-semibold">{deviceName(device)}</Text>
                   <Text className="text-xs text-[color:var(--jd-muted)]">
-                    {`Added ${formatDate(device.createdAt)} · ${
-                      device.lastUsedAt ? `last beat ${formatDate(device.lastUsedAt)}` : "never beat yet"
-                    }`}
+                    {`Added ${formatDate(device.createdAt)} · `}
+                    {device.lastUsedAt
+                      ? <>last beat <time dateTime={device.lastUsedAt}>{beatTime.format(new Date(device.lastUsedAt))}</time></>
+                      : "never beat yet"}
                   </Text>
                 </div>
                 {device.lastUsedAt ? (

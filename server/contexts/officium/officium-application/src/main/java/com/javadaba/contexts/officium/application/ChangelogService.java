@@ -44,18 +44,19 @@ public class ChangelogService {
     private final ActivityPublisher activity;
     private final StorageQuotaService quota;
     private final DeployCloser deploys;
+    private final ChangelogClearing clearing;
     private final Clock clock;
 
     @Inject
     public ChangelogService(ChangelogRepository changelog, DocPageRepository docs, BuiltinDocs builtins,
             ProjectRepository projects, ProjectAccessGuard guard, ActivityPublisher activity,
-            StorageQuotaService quota, DeployCloser deploys) {
-        this(changelog, docs, builtins, projects, guard, activity, quota, deploys, Clock.systemUTC());
+            StorageQuotaService quota, DeployCloser deploys, ChangelogClearing clearing) {
+        this(changelog, docs, builtins, projects, guard, activity, quota, deploys, clearing, Clock.systemUTC());
     }
 
     ChangelogService(ChangelogRepository changelog, DocPageRepository docs, BuiltinDocs builtins,
             ProjectRepository projects, ProjectAccessGuard guard, ActivityPublisher activity, StorageQuotaService quota,
-            DeployCloser deploys, Clock clock) {
+            DeployCloser deploys, ChangelogClearing clearing, Clock clock) {
         this.changelog = changelog;
         this.docs = docs;
         this.builtins = builtins;
@@ -64,7 +65,13 @@ public class ChangelogService {
         this.activity = activity;
         this.quota = quota;
         this.deploys = deploys;
+        this.clearing = clearing;
         this.clock = clock;
+    }
+
+    /** The project opt-in that keeps a card open to clear the pending entries (JAVA-2212). */
+    public ChangelogClearing clearing() {
+        return clearing;
     }
 
     /** Newest merge first, filtered by {@code status} when given, with the project's pending count. */
@@ -184,6 +191,8 @@ public class ChangelogService {
         // card://JAVA-1584: the merge is the evidence for Completed; the body carries a squash's commit subjects.
         deploys.closeCarried(project, entry.ref(), entry.url(), change.title() + "\n" + nullToEmpty(change.message()),
                 actor);
+        // card://JAVA-2212: a new entry is clearing work for the loop, when the project turned it on.
+        clearing.ensure(project);
         return new Recorded(ChangelogEntryView.of(entry), true);
     }
 

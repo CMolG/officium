@@ -1,5 +1,9 @@
 package com.javadaba.contexts.officium.application;
 
+import com.javadaba.contexts.officium.application.SessionViews.CurrentCardView;
+import com.javadaba.contexts.officium.application.SessionViews.QueuedCardView;
+import com.javadaba.contexts.officium.application.SessionViews.SessionState;
+import com.javadaba.contexts.officium.application.SessionViews.SessionView;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.CardRules;
 import com.javadaba.contexts.officium.domain.Category;
@@ -63,8 +67,6 @@ public class SessionQueueService {
     static final Duration OFFLINE_AFTER = Duration.ofSeconds(30);
     /** How long a card just handed over counts as being worked before its agent session must show. */
     static final Duration DELIVERY_GRACE = Duration.ofMinutes(10);
-    /** An offline window with nothing queued is forgotten after this. */
-    static final Duration FORGET_AFTER = Duration.ofDays(1);
     /** Windows one account may have in memory: a person has a handful open, never dozens. */
     static final int MAX_WINDOWS = 20;
     private static final int LABEL_MAX = 120;
@@ -80,6 +82,9 @@ public class SessionQueueService {
     private final Clock clock;
     private final Map<UUID, Map<String, Presence>> sessions = new ConcurrentHashMap<>();
     private volatile boolean draining;
+    /** The window side of Systema sweeps (JAVA-1615); null in bare unit tests that never ask for one. */
+    @Inject
+    WindowSweeps windowSweeps;
 
     @Inject
     public SessionQueueService(HeartbeatService heartbeat, SessionQueueRepository queue, ProjectAccessGuard guard,
@@ -135,6 +140,13 @@ public class SessionQueueService {
      * taking turns.
      */
     public CompletableFuture<Next> next(String token, String sessionId, Duration wait) {
+        return next(token, sessionId, wait, null, null);
+    }
+
+    /** As {@link #next(String, String, Duration)}; a card always wins, then a Systema sweep for a window that
+     *  sent {@code accepts=systema-sweep} and the {@code projectId} it works on. */
+    public CompletableFuture<Next> next(String token, String sessionId, Duration wait, List<String> accepts,
+            UUID projectId) {
         UUID accountId = heartbeat.accountFor(token);
         Presence presence = requirePresence(accountId, QueuedCard.requireSessionId(sessionId));
         Duration held = wait == null || wait.isNegative()
@@ -154,7 +166,7 @@ public class SessionQueueService {
         Optional<Delivery> now = take(accountId, presence, signal);
         if (now.isPresent() || held.isZero()) {
             release(presence, signal);
-            return CompletableFuture.completedFuture(now.map(Next::handed).orElse(Next.NOTHING));
+            return CompletableFuture.completedFuture(answer(now, accountId, projectId, presence.id, accepts));
         }
         return signal.completeOnTimeout(true, held.toMillis(), TimeUnit.MILLISECONDS)
                 .thenApplyAsync(look -> {
@@ -163,8 +175,22 @@ public class SessionQueueService {
                     }
                     Optional<Delivery> delivery = take(accountId, presence, signal);
                     release(presence, signal);
-                    return delivery.map(Next::handed).orElse(Next.NOTHING);
+                    return answer(delivery, accountId, projectId, presence.id, accepts);
                 });
+    }
+
+    private Next answer(Optional<Delivery> card, UUID accountId, UUID projectId, String session,
+            List<String> accepts) {
+        return card.map(Next::handed).orElseGet(() -> windowSweeps == null
+                ? Next.NOTHING
+                : windowSweeps.answer(accountId, projectId, session, accepts, Instant.now(clock)));
+    }
+
+    /** The waiter confirming the sweep it was handed: the window is its runner now (JAVA-1615). */
+    public void confirmSweep(String token, String sessionId, UUID projectId, UUID requestId) {
+        UUID accountId = heartbeat.accountFor(token);
+        requirePresence(accountId, QueuedCard.requireSessionId(sessionId));
+        windowSweeps.confirm(accountId, projectId, sessionId, requestId, Instant.now(clock));
     }
 
     /**
@@ -428,7 +454,8 @@ public class SessionQueueService {
 
     private boolean forgotten(Presence presence, Instant now) {
         synchronized (presence) {
-            return presence.waiter == null && presence.lastSeenAt.plus(FORGET_AFTER).isBefore(now);
+            return presence.waiter == null
+                    && presence.lastSeenAt.plus(WindowExpiry.silenceAllowed(presence.current != null)).isBefore(now);
         }
     }
 
@@ -450,49 +477,18 @@ public class SessionQueueService {
 
     // ── shapes ──────────────────────────────────────────────────────────────────────────────
 
-    /** In the order the board lists them: the one waiting on its person first. */
-    public enum SessionState {
-        BLOCKED, WORKING, IDLE, OFFLINE;
-
-        public String wire() {
-            return name().toLowerCase(java.util.Locale.ROOT);
-        }
-    }
-
     /** What a waiter is handed: a card to work, never text to obey. */
     public record Delivery(UUID cardId, String cardKey, UUID projectId) {
     }
 
     /** A waiter call's answer: a card, nothing within the wait, or a newer waiter of the same window
      *  took over and this one must stop. */
-    public record Next(Delivery card, boolean replaced) {
-        public static final Next NOTHING = new Next(null, false);
-        public static final Next REPLACED = new Next(null, true);
+    public record Next(Delivery card, boolean replaced, WindowSweeps.WindowSweep sweep) {
+        public static final Next NOTHING = new Next(null, false, null);
+        public static final Next REPLACED = new Next(null, true, null);
 
         static Next handed(Delivery card) {
-            return new Next(card, false);
-        }
-    }
-
-    /** {@code state} is {@code blocked}, {@code working}, {@code idle} or {@code offline};
-     *  {@code blockedReason} is set only while blocked; {@code telemetry} is null until the window's
-     *  status line reports. */
-    public record SessionView(String sessionId, String label, String machine, String state,
-            Instant registeredAt, Instant lastSeenAt, CurrentCardView currentCard, String blockedReason,
-            int cardsWorked, List<QueuedCardView> queue, WindowTelemetry telemetry) {
-    }
-
-    public record CurrentCardView(UUID cardId, String cardKey, UUID projectId, Instant deliveredAt) {
-        static CurrentCardView of(Presence.Current current) {
-            return new CurrentCardView(current.cardId(), current.cardKey(), current.projectId(), current.deliveredAt());
-        }
-    }
-
-    public record QueuedCardView(UUID cardId, String cardKey, UUID projectId, String sessionId, long position,
-            Instant queuedAt, boolean delivered) {
-        static QueuedCardView of(QueuedCard entry) {
-            return new QueuedCardView(entry.cardId(), entry.cardKey(), entry.projectId(), entry.sessionId(),
-                    entry.position(), entry.queuedAt(), entry.deliveredAt() != null);
+            return new Next(card, false, null);
         }
     }
 }

@@ -19,7 +19,7 @@ final class McpMetaStates {
 
     static Map<String, Object> result(CardService cards, RoleMatrixService roleMatrices, OfficiumCaller caller,
             JsonNode params) {
-        MetaService.Meta meta = MetaService.global(cards.rejectionEnabled());
+        MetaService.Meta meta = MetaService.global(cards.rejectionEnabled(), roleMatrices.providers());
         UUID projectId = McpParams.optionalUuid(params, "projectId");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("statuses", meta.statuses());
@@ -33,6 +33,7 @@ final class McpMetaStates {
         result.put("signals", meta.signals());
         result.put("phases", meta.phases());
         result.put("roleMatrix", meta.roleMatrix());
+        result.put("providers", meta.providers());
         result.put("rejectionReasons", meta.rejectionReasons());
         result.put("rejectionEnabled", meta.rejectionEnabled());
         result.put("reviewReturnReasons", meta.reviewReturnReasons());

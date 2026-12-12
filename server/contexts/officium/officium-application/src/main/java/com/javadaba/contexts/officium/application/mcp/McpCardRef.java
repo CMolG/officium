@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.javadaba.contexts.officium.application.CardService;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.platform.mcp.McpParams;
+import com.javadaba.platform.mcp.McpSchemas;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -16,6 +18,11 @@ import java.util.UUID;
 final class McpCardRef {
 
     private McpCardRef() {
+    }
+
+    /** The {@code cardId} property every card operation declares, so {@code discover} says it takes a key too. */
+    static Map<String, Object> schema() {
+        return McpSchemas.string("The card: its key (OFF-12) or its id (UUID).");
     }
 
     /** The call's {@code cardId}, which it must carry. */

@@ -1,5 +1,6 @@
 # Officium Local: PostgreSQL, the API (REST + MCP) and the web app, all on this machine.
-#   docker compose up -d --build
+#   docker compose up -d            (pulls the released images)
+#   docker compose up -d --build    (builds them from this tree instead)
 #   board:  http://127.0.0.1:3190
 #   MCP:    http://127.0.0.1:8190/officium/mcp
 name: ${COMPOSE_PROJECT_NAME:-officium-local}
@@ -23,6 +24,7 @@ services:
       retries: 20
 
   api:
+    image: ghcr.io/cmolg/officium-api:${OFFICIUM_VERSION:-0.1.1}
     build:
       context: ./server
     depends_on:
@@ -35,20 +37,44 @@ services:
       # Optional. When set, every API and MCP request must send "Authorization: Bearer <token>".
       OFFICIUM_LOCAL_TOKEN: ${OFFICIUM_LOCAL_TOKEN:-}
       OFFICIUM_LOCAL_OWNER_NAME: ${OFFICIUM_LOCAL_OWNER_NAME:-Local owner}
+      # The URL an agent is handed (heartbeat setup, docs import): the host port, not the container's.
+      OFFICIUM_PUBLIC_API_URL: ${OFFICIUM_PUBLIC_API_URL:-http://127.0.0.1:${OFFICIUM_API_PORT:-8190}}
+    volumes:
+      # The key that seals secrets at rest (trace-export headers): created on first start, kept here.
+      - officium-secrets:/var/lib/officium
     ports:
       # Loopback only: with no token the API has no authentication.
       - "127.0.0.1:${OFFICIUM_API_PORT:-8190}:8080"
 
   web:
+    image: ghcr.io/cmolg/officium-web:${OFFICIUM_VERSION:-0.1.1}
     build:
       context: ./web
     depends_on:
       - api
     environment:
       OFFICIUM_API_URL: http://api:8080
+      OFFICIUM_PUBLIC_API_URL: ${OFFICIUM_PUBLIC_API_URL:-http://127.0.0.1:${OFFICIUM_API_PORT:-8190}}
       OFFICIUM_LOCAL_TOKEN: ${OFFICIUM_LOCAL_TOKEN:-}
     ports:
       - "127.0.0.1:${OFFICIUM_WEB_PORT:-3190}:3000"
 
+  # Optional demo project: docker compose run --rm demo-seed (a Node script, so no bash or jq needed).
+  demo-seed:
+    profiles: ["demo"]
+    image: ghcr.io/cmolg/officium-web:${OFFICIUM_VERSION:-0.1.1}
+    build:
+      context: ./web
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      OFFICIUM_API_URL: http://api:8080
+      OFFICIUM_LOCAL_TOKEN: ${OFFICIUM_LOCAL_TOKEN:-}
+    volumes:
+      - ./scripts:/seed:ro
+    command: ["node", "/seed/demo-seed.mjs"]
+
 volumes:
   officium-db:
+  officium-secrets:

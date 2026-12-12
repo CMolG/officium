@@ -1,8 +1,8 @@
 import type { DocFile } from "../types";
-import { ApiDocStars } from "./doc-stars";
+import { ApiDocSubscriptions } from "./doc-subscriptions";
 
 /** A page's files and images (JAVA-798, officium-api.md §8.7): `…/docs/<path>/_files/<name>`, raw bytes in and out. */
-export class ApiDocFiles extends ApiDocStars {
+export class ApiDocFiles extends ApiDocSubscriptions {
   private filesUrl(projectId: string, path: string): string {
     return `/projects/${projectId}/docs/${path.split("/").map(encodeURIComponent).join("/")}/_files`;
   }
@@ -21,6 +21,10 @@ export class ApiDocFiles extends ApiDocStars {
 
   async deleteDocFile(projectId: string, path: string, name: string): Promise<void> {
     await this.request<void>(`${this.filesUrl(projectId, path)}/${encodeURIComponent(name)}`, { method: "DELETE" });
+  }
+
+  async exportDocCollection(projectId: string, collection: string): Promise<{ blob: Blob; filename: string }> {
+    return this.download(`/projects/${projectId}/docs/${collection.split("/").map(encodeURIComponent).join("/")}:export`);
   }
 
   docFileUrl(projectId: string, path: string, name: string): string {

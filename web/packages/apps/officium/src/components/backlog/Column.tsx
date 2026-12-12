@@ -12,6 +12,10 @@ import type { BoardCard } from "../../lib/backlog/board-copy";
 
 /** The board's `column:<status>` droppable id, distinct from any card id so dropping on an
  *  empty column is unambiguous. */
+/** The column's width, literal so Tailwind sees both classes; the board's skeleton reads them too. */
+export const COLUMN_WIDTH = "w-75";
+export const COLUMN_WIDTH_LG = "lg:w-75";
+
 export function columnDroppableId(status: Status): string {
   return `column:${status}`;
 }
@@ -58,7 +62,7 @@ export function Column({
       // layout-ok: a kanban column is a rail, the same fixed-width exception the skill grants
       // sidebars -- its cards must not reflow width as columns scroll horizontally. Stacked on a
       // phone it is the full width instead: nothing there scrolls sideways (JAVA-127).
-      className={`flex ${stacked ? "w-full lg:h-full lg:w-75" : "h-full w-75"} shrink-0 snap-start flex-col rounded-[var(--radius-jd-bento-m)] bg-[color:var(--jd-card)] p-2.5 transition-colors ${
+      className={`flex ${stacked ? `w-full lg:h-full ${COLUMN_WIDTH_LG}` : `h-full ${COLUMN_WIDTH}`} shrink-0 snap-start flex-col rounded-[var(--radius-jd-bento-m)] bg-[color:var(--jd-card)] p-2.5 transition-colors ${
         isOver ? "bg-[color:var(--jd-card-hover)] shadow-[inset_0_0_0_2px_var(--jd-ink)]" : ""
       }`}
     >

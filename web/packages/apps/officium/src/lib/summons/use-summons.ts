@@ -1,37 +1,46 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { onPresenceChange, onVisibilityChange, presenceState } from "@javadaba/sdk/platform";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isHidden, onPresenceChange, onVisibilityChange, presenceState } from "@javadaba/sdk/platform";
+import { usePathname } from "@javadaba/ui/navigation";
 
-import { USES_MEMORY_BACKEND } from "../backlog/get-repository";
+import { usesMemoryBackend } from "../backlog/backend-scope";
 import { apiSummonsClient } from "./summons-api";
 import { createMemorySummonsClient } from "./summons-memory";
-import { pickShown, type Summons, type SummonsClient } from "./summons";
+import { pickSummons, projectIdOf, type Summons, type SummonsClient } from "./summons";
 
 let memoryClient: SummonsClient | null = null;
 
 function client(): SummonsClient {
-  if (!USES_MEMORY_BACKEND) return apiSummonsClient;
+  if (!usesMemoryBackend()) return apiSummonsClient;
   memoryClient ??= createMemorySummonsClient();
   return memoryClient;
 }
 
 export interface SummonsState {
-  /** The summons to show now, or null. */
+  /** The round whose items show now (the open project's, or the one a link named), or null. */
   shown: Summons | null;
+  /** Every other pending round: one cue each, never its items (JAVA-1533). */
+  elsewhere: Summons[];
   failed: boolean;
   refresh: () => void;
-  later: () => void;
+  later: (summons: Summons) => void;
 }
 
+const POLL_PENDING_MS = 60_000;
+
+const roundKey = (s: Summons) => `${s.id}:${s.round}`;
+
 /**
- * What the summons host needs (JAVA-1145, JAVA-1624): the account's open summons, read again when the
- * server says one changed (the `summons` frame, or the stream reopening) and when the tab is looked at
- * again (a hidden tab has no stream). `named` is the summons a link opened: it shows even snoozed.
- * Seen is posted when the summons shows in a tab that is visible and focused.
+ * What the summons host needs (JAVA-1145, JAVA-1624, JAVA-1533): the account's open summons, read again
+ * when the server says one changed (the `summons` frame, or the stream reopening) and when the tab is
+ * looked at again (a hidden tab has no stream). Items show only for the project in the address; the
+ * other rounds come back as `elsewhere`. `named` is the summons a link opened: it shows even snoozed,
+ * wherever it lands. Shown and seen are posted only for the round whose items are on screen.
  */
 export function useSummons(named: string | null): SummonsState {
-  const [candidate, setCandidate] = useState<Summons | null>(null);
+  const projectId = projectIdOf(usePathname());
+  const [read, setRead] = useState<{ all: Summons[]; at: number }>({ all: [], at: 0 });
   const [failed, setFailed] = useState(false);
   const [snoozedLocally, setSnoozedLocally] = useState<Set<string>>(() => new Set());
   const latest = useRef(0);
@@ -44,13 +53,13 @@ export function useSummons(named: string | null): SummonsState {
       .list()
       .then((next) => {
         if (ticket !== latest.current) return;
-        setCandidate(pickShown(next, Date.now(), named));
+        setRead({ all: next, at: Date.now() });
         setFailed(false);
       })
       .catch(() => {
         if (ticket === latest.current) setFailed(true);
       });
-  }, [named]);
+  }, []);
 
   useEffect(() => {
     queueMicrotask(refresh);
@@ -64,9 +73,24 @@ export function useSummons(named: string | null): SummonsState {
     };
   }, [refresh]);
 
+  // The server closes a round whose autoloop stopped, and a close has no push when it is found on a read
+  // (JAVA-1534): while one is pending, read again every minute, as often as the agent asks.
+  const anyPending = read.all.length > 0;
+  useEffect(() => {
+    if (!anyPending) return;
+    const timer = setInterval(() => {
+      if (!isHidden()) refresh();
+    }, POLL_PENDING_MS);
+    return () => clearInterval(timer);
+  }, [anyPending, refresh]);
+
   // A round the person snoozed here stays hidden until the server starts another (new id or round).
-  const key = candidate ? `${candidate.id}:${candidate.round}` : null;
-  const shown = candidate && key !== null && !snoozedLocally.has(key) ? candidate : null;
+  const pick = useMemo(() => {
+    const visible = read.all.filter((s) => !snoozedLocally.has(roundKey(s)));
+    return pickSummons(visible, read.at, named, projectId);
+  }, [read, snoozedLocally, named, projectId]);
+  const shown = pick.here;
+  const key = shown ? roundKey(shown) : null;
 
   useEffect(() => {
     if (!shown || key === null) return;
@@ -90,13 +114,12 @@ export function useSummons(named: string | null): SummonsState {
     });
   }, [shown, key]);
 
-  const later = useCallback(() => {
-    if (!shown || key === null) return;
-    setSnoozedLocally((current) => new Set(current).add(key));
-    void client().snooze(shown.id).catch(() => {
+  const later = useCallback((summons: Summons) => {
+    setSnoozedLocally((current) => new Set(current).add(roundKey(summons)));
+    void client().snooze(summons.id).catch(() => {
       // The toasts are already gone here; the server asks again at its next round either way.
     });
-  }, [shown, key]);
+  }, []);
 
-  return { shown, failed, refresh, later };
+  return { shown, elsewhere: pick.elsewhere, failed, refresh, later };
 }

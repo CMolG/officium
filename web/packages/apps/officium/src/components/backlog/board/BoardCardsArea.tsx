@@ -6,12 +6,13 @@
 import { Link } from "@javadaba/ui/navigation";
 import { Plug } from "lucide-react";
 
-import { Button, Text } from "@javadaba/ui";
+import { Button, LoadingRegion } from "@javadaba/ui";
 
 import { configurationPath } from "../../../lib/configuration/places";
 import type { ViewMode } from "../TopBar";
 import { AgentWorkToast } from "../AgentWorkToast";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
+import { BoardColumnsSkeleton } from "../skeletons/BoardColumnsSkeleton";
 import { BoardColumnsView } from "./BoardColumnsView";
 import { NoBoardMatches } from "./NoBoardMatches";
 import { BoardListView } from "./BoardListView";
@@ -37,7 +38,6 @@ export interface BoardCardsAreaProps {
   inTheater: boolean;
   toastInset: number;
   setToastInset: (inset: number) => void;
-  insetStyle: React.CSSProperties | undefined;
   viewSwitched: boolean;
   setNewCardOpen: (open: boolean) => void;
   /** The active sprint is not known yet: the area waits, as it does for the cards. */
@@ -45,10 +45,12 @@ export interface BoardCardsAreaProps {
 }
 
 /** The cards' area: the load error, the empty states and the view the person picked, with the agents' tray floating over it. */
-export function BoardCardsArea({ projectId, repository, sync, agent, open, drag, filters, visible, viewMode, inTheater, toastInset, setToastInset, insetStyle, viewSwitched, setNewCardOpen, sprintPending }: BoardCardsAreaProps) {
+export function BoardCardsArea({ projectId, repository, sync, agent, open, drag, filters, visible, viewMode, inTheater, toastInset, setToastInset, viewSwitched, setNewCardOpen, sprintPending }: BoardCardsAreaProps) {
   const { cards, loadError, schedule } = sync;
   const { isWorking, workingItems } = agent;
   const { openCard } = open;
+  // The tray clearance follows its height immediately, including with reduced motion.
+  const insetStyle = toastInset ? { paddingBottom: toastInset, transitionProperty: "none" } : undefined;
   // Filters that match nothing say so above the view, in every layout (Off-Board, "Nothing matches"): the board keeps
   // its shape (cards dim), the stack its status groups, and the list says it in place.
   const nothingMatches = cards !== null && cards.length > 0 && viewMode !== null && viewMode !== "list" && filters.filtering && visible.visibleCount === 0;
@@ -72,7 +74,7 @@ export function BoardCardsArea({ projectId, repository, sync, agent, open, drag,
           </Button>
         </div>
       ) : cards === null || viewMode === null || sprintPending ? (
-        <div className="flex flex-row min-h-0 flex-1 items-center justify-center text-sm text-[color:var(--jd-muted)]"><Text>Loading the backlog…</Text></div>
+        <LoadingRegion loading label="Loading the backlog…" className="flex min-h-0 flex-1 flex-col" fallbackClassName="flex min-h-0 flex-1 flex-col" fallback={<BoardColumnsSkeleton />} />
       ) : cards.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <p className="text-sm font-semibold text-[color:var(--jd-ink)]">No cards yet</p>

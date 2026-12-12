@@ -5,6 +5,7 @@ import com.javadaba.contexts.officium.application.DocLifecycleService;
 import com.javadaba.contexts.officium.application.DocMoveService;
 import com.javadaba.contexts.officium.application.DocService;
 import com.javadaba.contexts.officium.application.DocStarService;
+import com.javadaba.contexts.officium.application.DocSubscriptionService;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.platform.mcp.McpOperation;
@@ -34,10 +35,12 @@ final class McpDocLifecycle {
     /** The page's life, then moving it (JAVA-792), a person's stars and recents (JAVA-799) and a page's files
      *  (JAVA-798), which share this class because the registry is at its allowance. */
     static List<McpOperation<OfficiumCaller>> operations(DocService docs, DocLifecycleService lifecycle,
-            DocMoveService moves, DocStarService stars, DocAttachmentService files) {
+            DocMoveService moves, DocStarService stars, DocAttachmentService files,
+            DocSubscriptionService subscriptions) {
         List<McpOperation<OfficiumCaller>> all = new ArrayList<>(lifecycleOperations(docs, lifecycle));
         all.addAll(McpDocMoves.operations(moves));
         all.addAll(McpDocStars.operations(stars));
+        all.addAll(McpDocSubscriptions.operations(subscriptions));
         all.addAll(McpDocAttachments.operations(files));
         return all;
     }

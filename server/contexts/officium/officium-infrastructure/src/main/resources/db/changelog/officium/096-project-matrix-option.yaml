@@ -1,0 +1,20 @@
+databaseChangeLog:
+  # JAVA-1925: the market items a project imported as options for a phase of its role matrix.
+  # Expand only: a new table nothing in the previous release reads or writes.
+  - changeSet:
+      id: 085-project-matrix-option
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_project_matrix_option (
+                project_id uuid not null references officium_project (id) on delete cascade,
+                kind varchar(8) not null,
+                item_key varchar(200) not null,
+                phase varchar(16) not null,
+                version integer not null,
+                imported_by uuid not null,
+                imported_at timestamptz not null,
+                primary key (project_id, kind, item_key, phase)
+              );

@@ -31,6 +31,7 @@ const EMPTY_USAGE: StorageUsage = {
   freeBytes: 15_000_000,
   sharedBytes: 0,
   sharedAvailableBytes: 0,
+  planBytes: 0,
   otherApps: [],
 };
 

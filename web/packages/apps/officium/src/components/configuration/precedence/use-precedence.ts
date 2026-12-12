@@ -113,6 +113,12 @@ export function usePrecedence(projectId: string) {
       touch(next);
     },
     save,
+    /** Takes a list the server already holds (a template's import): the page shows it as saved. */
+    adopt: (next: PrecedenceList) => {
+      setList(next);
+      setRules(fromList(next));
+      setSaved(false);
+    },
     discard: () => list && (setRules(fromList(list)), setSaved(false)),
     retry: () => setAttempt((n) => n + 1),
   };

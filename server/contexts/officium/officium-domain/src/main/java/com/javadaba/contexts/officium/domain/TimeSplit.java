@@ -28,7 +28,19 @@ public final class TimeSplit {
         }
     }
 
-    public record Piece(LocalDate date, TimeConcept concept, Instant start, Instant end) {
+    /** The status the card sat in over {@code [start, end)}; a null status is a stretch whose column cannot be told. */
+    public record PhaseInterval(Status phase, Instant start, Instant end) {
+
+        boolean contains(Instant at) {
+            return (start == null || !at.isBefore(start)) && (end == null || at.isBefore(end));
+        }
+    }
+
+    public record Piece(LocalDate date, TimeConcept concept, Instant start, Instant end, Status phase) {
+
+        public Piece(LocalDate date, TimeConcept concept, Instant start, Instant end) {
+            this(date, concept, start, end, null);
+        }
 
         public double hours() {
             return Duration.between(start, end).toMillis() / 3_600_000.0;
@@ -62,6 +74,35 @@ public final class TimeSplit {
         return result;
     }
 
+    /**
+     * The card's status over time (card://JAVA-1845), read from its moves like {@link #refineIntervals}: the status
+     * before the first move is inferred from where that move went (To do leaves refine, Doing leaves To do, any
+     * other leaves a column nobody recorded, so its stretch has no phase). A card that never moved has always been
+     * where it is.
+     */
+    public static List<PhaseInterval> phaseIntervals(List<DeliveryFlow.Move> moves, Status current) {
+        List<DeliveryFlow.Move> sorted = moves.stream().sorted(Comparator.comparing(DeliveryFlow.Move::at)).toList();
+        if (sorted.isEmpty()) {
+            return List.of(new PhaseInterval(current, null, null));
+        }
+        Status status = switch (sorted.get(0).to()) {
+            case TODO -> Status.REFINE;
+            case DOING -> Status.TODO;
+            default -> null;
+        };
+        Instant since = null;
+        List<PhaseInterval> result = new ArrayList<>();
+        for (DeliveryFlow.Move move : sorted) {
+            if (move.to() != status) {
+                result.add(new PhaseInterval(status, since, move.at()));
+                since = move.at();
+                status = move.to();
+            }
+        }
+        result.add(new PhaseInterval(status, since, null));
+        return result;
+    }
+
     /** {@code [start, end)} cut at every UTC midnight and every refine boundary inside it. A span with
      *  no length is one piece of zero hours: its tokens still need an entry to live on. */
     public static List<Piece> pieces(Instant start, Instant end, List<Interval> refine) {
@@ -71,9 +112,16 @@ public final class TimeSplit {
     /** As above, but a non-null {@code fixed} concept (a test span, JAVA-983) takes every piece and only UTC
      *  midnights cut. */
     public static List<Piece> pieces(Instant start, Instant end, List<Interval> refine, TimeConcept fixed) {
+        return pieces(start, end, refine, fixed, List.of());
+    }
+
+    /** As above, and every phase boundary inside the span cuts too; each piece names the status it fell in. */
+    public static List<Piece> pieces(Instant start, Instant end, List<Interval> refine, TimeConcept fixed,
+            List<PhaseInterval> phases) {
         List<Interval> boundaries = fixed == null ? refine : List.of();
         if (!end.isAfter(start)) {
-            return List.of(new Piece(dateOf(start), fixed != null ? fixed : conceptAt(start, refine), start, start));
+            return List.of(new Piece(dateOf(start), fixed != null ? fixed : conceptAt(start, refine), start, start,
+                    phaseAt(start, phases)));
         }
         TreeSet<Instant> cuts = new TreeSet<>(List.of(start, end));
         for (LocalDate day = dateOf(start).plusDays(1); day.atStartOfDay(ZoneOffset.UTC).toInstant()
@@ -87,14 +135,24 @@ public final class TimeSplit {
                 }
             }
         }
+        for (PhaseInterval interval : phases) {
+            for (Instant edge : new Instant[]{interval.start(), interval.end()}) {
+                if (edge != null && edge.isAfter(start) && edge.isBefore(end)) {
+                    cuts.add(edge);
+                }
+            }
+        }
         List<Piece> result = new ArrayList<>();
         Instant from = null;
         for (Instant cut : cuts) {
             if (from != null) {
-                Piece piece = new Piece(dateOf(from), fixed != null ? fixed : conceptAt(from, refine), from, cut);
+                Piece piece = new Piece(dateOf(from), fixed != null ? fixed : conceptAt(from, refine), from, cut,
+                        phaseAt(from, phases));
                 Piece last = result.isEmpty() ? null : result.get(result.size() - 1);
-                if (last != null && last.date().equals(piece.date()) && last.concept() == piece.concept()) {
-                    result.set(result.size() - 1, new Piece(last.date(), last.concept(), last.start(), cut));
+                if (last != null && last.date().equals(piece.date()) && last.concept() == piece.concept()
+                        && last.phase() == piece.phase()) {
+                    result.set(result.size() - 1, new Piece(last.date(), last.concept(), last.start(), cut,
+                            last.phase()));
                 } else {
                     result.add(piece);
                 }
@@ -124,6 +182,10 @@ public final class TimeSplit {
             result.add(part);
         }
         return result;
+    }
+
+    private static Status phaseAt(Instant at, List<PhaseInterval> phases) {
+        return phases.stream().filter(i -> i.contains(at)).findFirst().map(PhaseInterval::phase).orElse(null);
     }
 
     private static TimeConcept conceptAt(Instant at, List<Interval> refine) {

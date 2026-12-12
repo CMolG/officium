@@ -147,9 +147,6 @@ export const Theater = Object.assign(TheaterComposed, {
   Caption: TheaterCaption,
 });
 
-// The package's public surface: what the single-file Theater exported, no more. The helpers the
-// parts share (`cx`, `clamp`, `now`, the icons, the hooks) are internal and stay out of
-// `@javadaba/ui`'s barrel.
 export * from "./types";
 export {
   ACCENT_DESK,
@@ -158,4 +155,4 @@ export {
   lazyRegistry,
   theaterTarget,
 } from "./constants";
-export { useTheater, useTheaterScene } from "./hooks/useTheater";
+export { useSceneProgress, useTheater, useTheaterScene } from "./hooks/useTheater";

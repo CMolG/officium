@@ -2,9 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useAuthSession } from "@javadaba/account";
-import { Button } from "@javadaba/ui";
-import { Link, useRouter } from "@javadaba/ui/navigation";
-import { ArrowLeft } from "lucide-react";
+import { useRouter } from "@javadaba/ui/navigation";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { recordProjectOpened } from "../../lib/backlog/last-project";
@@ -12,6 +10,8 @@ import { HideWhoProvider } from "../../lib/backlog/hide-who-context";
 import { ReadOnlyProvider } from "../../lib/backlog/read-only-context";
 import { boardPath, cardPath } from "../../lib/backlog/search-links";
 import { CardPageBody } from "./CardPageBody";
+import { CardPageNav } from "./CardPageNav";
+import { CardRefreshStatus } from "./CardRefreshStatus";
 import { CardPageNotice } from "./CardPageNotice";
 import { useCardPage } from "./use-card-page";
 
@@ -45,13 +45,7 @@ export function CardPageSurface({ projectId, cardKey }: { projectId: string; car
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <nav aria-label="Card page" className="flex shrink-0 flex-row items-center border-b border-[color:var(--jd-line)] px-3 py-1">
-        <Button asChild register="ui" variant="ghost" className="min-h-11">
-          <Link href={board}>
-            <ArrowLeft size={16} aria-hidden="true" /> Back to the board
-          </Link>
-        </Button>
-      </nav>
+      {state.phase !== "ready" && <CardPageNav boardHref={board} />}
       {state.phase === "loading" && <CardPageNotice title={`Loading ${key}...`} boardHref={board} />}
       {state.phase === "missing" && (
         <CardPageNotice
@@ -65,10 +59,13 @@ export function CardPageSurface({ projectId, cardKey }: { projectId: string; car
       )}
       {state.phase === "ready" && (
         <ReadOnlyProvider value={state.readOnly}>
-          <HideWhoProvider projectId={projectId} viewer={state.readOnly}>
+          <HideWhoProvider value={state.hideWho}>
+          <CardRefreshStatus refreshing={state.refreshing} notice={state.notice} onRetry={retry} />
           <CardPageBody
+            key={state.readOnly ? "read" : "edit"}
             projectId={projectId}
             repository={repository}
+            boardHref={board}
             detail={state.detail}
             assignees={state.assignees}
             agentWork={state.agentWork}

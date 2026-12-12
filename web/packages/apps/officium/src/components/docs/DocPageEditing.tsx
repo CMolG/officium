@@ -29,6 +29,7 @@ import { buildLinkSources } from "./doc-link-sources";
 import { useDocAutosave } from "./use-doc-autosave";
 import { usePageRoom, useRoomSeed } from "./use-page-room";
 import { useEditingFocus } from "./use-editing-focus";
+import { useDraftPublisher } from "../../lib/docs/use-draft-publisher";
 
 type ReadingProps = Omit<ComponentProps<typeof DocReadingView>, "titleSlot" | "bodySlot">;
 
@@ -48,6 +49,8 @@ type DocPageEditingProps = {
   onHoldChange: (holding: boolean) => void;
   /** The title's heading, which the command menu's Rename focuses (JAVA-1537). */
   titleRef: RefObject<HTMLHeadingElement | null>;
+  /** Where the editor publishes its current text, so the command menu presents the draft (JAVA-808). */
+  draftBody: RefObject<string | null>;
 };
 
 /**
@@ -56,7 +59,7 @@ type DocPageEditingProps = {
  * turns the page read-only and keeps the unsaved text beside it to copy.
  */
 export function DocPageEditing({
-  reading, repository, titles, takenPaths, startEditing, onAutoEditUsed, onSaved, onChanged, onEditingChange, onHoldChange, titleRef,
+  reading, repository, titles, takenPaths, startEditing, onAutoEditUsed, onSaved, onChanged, onEditingChange, onHoldChange, titleRef, draftBody,
 }: DocPageEditingProps) {
   const { projectId, page, commenting } = reading;
   const router = useRouter();
@@ -86,6 +89,7 @@ export function DocPageEditing({
   useEffect(() => onEditingChange(editing), [editing, onEditingChange]);
   useEffect(() => onHoldChange(holding), [holding, onHoldChange]);
   useEffect(() => () => onHoldChange(false), [onHoldChange]);
+  useDraftPublisher(draftBody, doc.draft.body);
 
   useEffect(() => {
     if (autoFocus) onAutoEditUsed();
@@ -109,6 +113,9 @@ export function DocPageEditing({
     <div className="contents" onFocusCapture={focus.onFocus} onBlurCapture={focus.onBlur}>
     <DocReadingView
       {...reading}
+      repository={repository}
+      onFind={() => editor.current?.openFind() ?? false}
+      onPresent={reading.onPresent && ((_body, opener) => reading.onPresent?.(doc.draft.body, opener))}
       titleSlot={accessLost ? undefined : <DocTitleField value={doc.draft.title} onChange={doc.setTitle} headingRef={titleRef} />}
       bodySlot={
         <>

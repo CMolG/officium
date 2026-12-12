@@ -22,7 +22,7 @@ public class JdbcCardRequestRepository implements CardRequestRepository {
 
     private static final String SELECT = "select id, project_id, card_id, action, detail, why, status, "
             + "created_by::text as created_by, created_at, answered_by::text as answered_by, answered_at, note, "
-            + "closed_at from officium_card_request";
+            + "closed_at, kind from officium_card_request";
 
     private final DataSource dataSource;
 
@@ -33,7 +33,7 @@ public class JdbcCardRequestRepository implements CardRequestRepository {
     @Override
     public boolean insert(CardRequest request) {
         String sql = "insert into officium_card_request (id, project_id, card_id, action, detail, why, status, "
-                + "created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?) "
+                + "created_by, created_at, kind) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
                 + "on conflict (card_id) where status <> 'closed' do nothing";
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -46,6 +46,7 @@ public class JdbcCardRequestRepository implements CardRequestRepository {
             statement.setString(7, request.status().wire());
             statement.setString(8, OfficiumJson.writeActor(request.createdBy()));
             statement.setTimestamp(9, Timestamp.from(request.createdAt()));
+            statement.setString(10, request.kind().wire());
             return statement.executeUpdate() == 1;
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to insert a request on card " + request.cardId(), ex);
@@ -121,7 +122,8 @@ public class JdbcCardRequestRepository implements CardRequestRepository {
                 rs.getString("why"), CardRequest.Status.fromWire(rs.getString("status")),
                 OfficiumJson.readActor(rs.getString("created_by")), instant(rs, "created_at"),
                 answeredBy == null ? null : OfficiumJson.readActor(answeredBy), instant(rs, "answered_at"),
-                rs.getString("note"), instant(rs, "closed_at"));
+                rs.getString("note"), instant(rs, "closed_at"),
+                CardRequest.Kind.fromWire(rs.getString("kind")));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

@@ -47,7 +47,7 @@ final class McpCardWorkflow {
                         + "`workflow` is its epic's part, and `workflowFrom` names the epic.",
                 McpOperation.WRITE, "officium:write",
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "expectedVersion",
                                 McpSchemas.integer(), "workflow", CardWorkflow.schema()),
                         List.of("projectId", "cardId", "expectedVersion")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "expectedVersion", 1,

@@ -75,7 +75,14 @@ public class JdbcDocHistoryRepository implements DocHistoryRepository {
         }
     }
 
-    private SaveResult save(Connection connection, DocPage edited, int expectedVersion, long historyRoom,
+    @Override
+    public SaveResult saveDecisionPair(DocPage successor, int expectedVersion, DocPage predecessor,
+            long historyRoom, int historyDays, Instant now) {
+        return new JdbcDocDecisionWrites(dataSource, this).save(successor, expectedVersion, predecessor,
+                historyRoom, historyDays, now);
+    }
+
+    SaveResult save(Connection connection, DocPage edited, int expectedVersion, long historyRoom,
             int historyDays, Instant now) throws SQLException {
         DocPage current = DocPageLock.of(connection, edited.id());
         if (current == null || current.version() != expectedVersion) {
@@ -98,6 +105,7 @@ public class JdbcDocHistoryRepository implements DocHistoryRepository {
         }
         // The page's links change with its text, in the same transaction (JAVA-792): backlinks never lag an edit.
         DocLinkWrites.replace(connection, edited);
+        DocFrontmatterWrites.replace(connection, edited.id(), edited.version(), edited.body());
         List<DocRevision> kept = readRevisions(connection, edited.id(), " for update");
         DocAttachmentWeights files = DocAttachmentWeights.of(connection, edited.id());
         DocRevision retiring = DocRevision.retiring(current, now)
@@ -174,18 +182,8 @@ public class JdbcDocHistoryRepository implements DocHistoryRepository {
 
     @Override
     public DocSettings settings(UUID projectId) {
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(
-                        "select history_days, version, updated_by, updated_at from officium_doc_settings "
-                                + "where project_id = ?")) {
-            statement.setObject(1, projectId);
-            try (ResultSet rs = statement.executeQuery()) {
-                if (!rs.next()) {
-                    return DocSettings.defaults(projectId);
-                }
-                return new DocSettings(projectId, rs.getInt("history_days"), rs.getInt("version"),
-                        OfficiumJson.readActor(rs.getString("updated_by")), rs.getTimestamp("updated_at").toInstant());
-            }
+        try (Connection connection = dataSource.getConnection()) {
+            return JdbcDocSettings.read(connection, projectId);
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to read the documentation settings of " + projectId, ex);
         }
@@ -197,8 +195,8 @@ public class JdbcDocHistoryRepository implements DocHistoryRepository {
             connection.setAutoCommit(false);
             try {
                 boolean saved = expectedVersion == 0
-                        ? insertSettings(connection, settings)
-                        : updateSettings(connection, settings, expectedVersion);
+                        ? JdbcDocSettings.insert(connection, settings)
+                        : JdbcDocSettings.update(connection, settings, expectedVersion);
                 if (!saved) {
                     connection.rollback();
                     return false;
@@ -219,34 +217,6 @@ public class JdbcDocHistoryRepository implements DocHistoryRepository {
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to save the documentation settings", ex);
-        }
-    }
-
-    private static boolean insertSettings(Connection connection, DocSettings settings) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(
-                "insert into officium_doc_settings (project_id, history_days, version, updated_by, updated_at) "
-                        + "values (?, ?, ?, cast(? as jsonb), ?) on conflict do nothing")) {
-            statement.setObject(1, settings.projectId());
-            statement.setInt(2, settings.historyDays());
-            statement.setInt(3, settings.version());
-            statement.setString(4, OfficiumJson.writeActor(settings.updatedBy()));
-            statement.setTimestamp(5, Timestamp.from(settings.updatedAt()));
-            return statement.executeUpdate() == 1;
-        }
-    }
-
-    private static boolean updateSettings(Connection connection, DocSettings settings, int expectedVersion)
-            throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(
-                "update officium_doc_settings set history_days = ?, version = ?, updated_by = cast(? as jsonb), "
-                        + "updated_at = ? where project_id = ? and version = ?")) {
-            statement.setInt(1, settings.historyDays());
-            statement.setInt(2, settings.version());
-            statement.setString(3, OfficiumJson.writeActor(settings.updatedBy()));
-            statement.setTimestamp(4, Timestamp.from(settings.updatedAt()));
-            statement.setObject(5, settings.projectId());
-            statement.setInt(6, expectedVersion);
-            return statement.executeUpdate() == 1;
         }
     }
 

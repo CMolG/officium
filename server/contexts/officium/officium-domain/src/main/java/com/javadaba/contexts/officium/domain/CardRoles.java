@@ -38,6 +38,15 @@ public final class CardRoles {
         return retired ? new CardWorkflow.Pick(matrix.implementer(), pick.mods()) : pick;
     }
 
+    /**
+     * Whether the card's own view offers roles (card://JAVA-1470): an epic in To do or In progress offers none, because it
+     * never runs its own Action (card://JAVA-292) and the roles it is worked under are its sweep's. Not applied inside
+     * {@code eligible}, {@code runConfigs} and {@code mods}: the sweep builds on them with the epic's Action status.
+     */
+    public static boolean offersRoles(Category category, Status status) {
+        return !(category == Category.EPIC && Phase.of(status).filter(Phase.ACTION::equals).isPresent());
+    }
+
     public static List<String> eligible(RoleMatrix matrix, Category category, SpikeSubtype subtype, Status status,
             Collection<Signal> signals, CardWorkflow workflow) {
         return pick(workflow, matrix, category, subtype, status, signals)
@@ -69,6 +78,21 @@ public final class CardRoles {
      * role with none. {@code dropped} hears of each mod a role's rules leave out.
      */
     public static Map<String, List<String>> mods(RoleMatrix matrix, ModRules rules, Category category,
+            SpikeSubtype subtype, Status status, Collection<Signal> signals, CardWorkflow workflow,
+            Consumer<String> dropped) {
+        // card://JAVA-2611: the phase's excluded mods go last, whoever asked for them (role, signal, workflow, cell).
+        Phase phase = Phase.of(status).orElse(null);
+        Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        composed(matrix, rules, category, subtype, status, signals, workflow, dropped).forEach((role, mods) -> {
+            List<String> kept = matrix.mods().without(phase, mods);
+            if (!kept.isEmpty()) {
+                out.put(role, kept);
+            }
+        });
+        return out;
+    }
+
+    private static Map<String, List<String>> composed(RoleMatrix matrix, ModRules rules, Category category,
             SpikeSubtype subtype, Status status, Collection<Signal> signals, CardWorkflow workflow,
             Consumer<String> dropped) {
         Optional<CardWorkflow.Pick> pick = pick(workflow, matrix, category, subtype, status, signals);

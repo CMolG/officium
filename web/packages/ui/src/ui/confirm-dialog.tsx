@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { useRestoreFocus } from "../lib/restore-focus";
 import { Button } from "./button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog";
 import { FieldHelp } from "./field-help";
@@ -34,17 +35,28 @@ function QuestionDialog({ pending, open }: QuestionProps) {
   const fieldId = React.useId();
   const hintId = `${fieldId}-hint`;
   const blank = promptBlank(pending, value);
+  const destructiveConfirmation = kind === "confirm" && options.destructive;
+  const cancel = React.useRef<HTMLButtonElement>(null);
+  const { onOpenAutoFocus, onCloseAutoFocus } = useRestoreFocus();
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && settle(null)}>
       <DialogContent
         className="max-w-md"
         data-testid="confirm-dialog"
+        onOpenAutoFocus={destructiveConfirmation ? (event) => {
+          onOpenAutoFocus();
+          if (cancel.current) {
+            event.preventDefault();
+            cancel.current.focus();
+          }
+        } : undefined}
+        onCloseAutoFocus={destructiveConfirmation ? onCloseAutoFocus : undefined}
         // The one that cannot be put back interrupts: an alert dialog (Lib-Overlays § useConfirmDialog).
         {...(kind !== "alert" && options.destructive ? { role: "alertdialog" } : {})}
       >
         <form
-          className="flex flex-col gap-4 max-sm:flex-1"
+          className="flex min-w-0 flex-col gap-4 max-sm:flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             if (!blank) settle(value.trim());
@@ -74,9 +86,9 @@ function QuestionDialog({ pending, open }: QuestionProps) {
               {pending.options.hint && <FieldHelp id={hintId}>{pending.options.hint}</FieldHelp>}
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className={destructiveConfirmation ? "max-sm:flex-col" : undefined}>
             {kind !== "alert" && (
-              <Button type="button" register="ui" variant="ghost" onClick={() => settle(null)} data-testid="confirm-dialog-cancel">
+              <Button ref={cancel} type="button" register="ui" variant="ghost" className={destructiveConfirmation ? "min-h-11" : undefined} onClick={() => settle(null)} data-testid="confirm-dialog-cancel">
                 {options.cancelLabel}
               </Button>
             )}
@@ -84,6 +96,7 @@ function QuestionDialog({ pending, open }: QuestionProps) {
               type="submit"
               register="ui"
               variant={kind !== "alert" && options.destructive ? "destructive" : "solid"}
+              className={destructiveConfirmation ? "min-h-11" : undefined}
               disabled={blank}
               data-testid="confirm-dialog-accept"
             >

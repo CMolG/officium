@@ -1,6 +1,9 @@
-import { useId, type CSSProperties, type Ref } from "react";
+"use client";
+
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 
 import { cn } from "../lib/cn";
+import { FOCUS_RING } from "../lib/focus-ring";
 import { Button } from "../ui/button";
 import { Glyph } from "../ui/glyph";
 import { IconButton } from "../ui/icon-button";
@@ -25,6 +28,8 @@ export interface TourCardProps {
   /** Zero-based. */
   index: number;
   total: number;
+  /** Whether this is the last visible step. */
+  last?: boolean;
   onBack: () => void;
   onNext: () => void;
   onEnd: () => void;
@@ -45,6 +50,7 @@ export function TourCard({
   step,
   index,
   total,
+  last = index + 1 >= total,
   onBack,
   onNext,
   onEnd,
@@ -57,17 +63,36 @@ export function TourCard({
   ref,
 }: TourCardProps) {
   const labels = tour.labels ?? TOUR_LABELS_EN;
+  const titleId = useId();
   const bodyId = useId();
+  const nameId = useId();
   const sheet = variant === "sheet";
-  const last = index + 1 >= total;
-  const buttonSize = sheet ? "md" : "sm";
+  const scrollRegion = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    const region = scrollRegion.current;
+    const body = content.current;
+    if (!sheet || !region || !body) return;
+    const measure = () => setOverflowing(region.scrollHeight > region.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [sheet]);
+
+  const scrollable = sheet && overflowing;
 
   return (
     <div
       ref={ref}
       role="dialog"
-      aria-label={labels.dialogName(tour.name, index + 1, total)}
-      aria-describedby={bodyId}
+      aria-label={`${labels.dialogName(tour.name, index + 1, total)}, ${step.title}`}
+      aria-modal={inline ? undefined : true}
+      aria-describedby={highlightedName ? `${bodyId} ${nameId}` : bodyId}
       lang={tour.lang}
       tabIndex={-1}
       data-jd-component="TourCard"
@@ -76,46 +101,54 @@ export function TourCard({
       className={cn(
         "flex flex-col gap-2.5 bg-[color:var(--jd-raised)] text-left text-[color:var(--jd-ink)] outline-none",
         sheet
-          ? "rounded-[22px] px-4 pb-4 pt-2.5"
+          ? "max-h-[calc(100dvh-1rem)] rounded-[22px] px-4 pb-4 pt-2.5"
           : "w-[300px] max-w-[calc(100vw-24px)] rounded-[18px] p-4",
         inline ? "relative shadow-[var(--jd-shadow-overlay)]" : "shadow-[var(--jd-shadow-overlay)]",
         className,
       )}
     >
-      {sheet && <span aria-hidden="true" className="h-1 w-10 self-center rounded-sm bg-[color:var(--jd-line)]" />}
-      <div className="flex flex-row items-center justify-between gap-2">
+      {sheet && <span aria-hidden="true" className="h-1 w-10 shrink-0 self-center rounded-sm bg-[color:var(--jd-line)]" />}
+      <div className="flex shrink-0 flex-row items-center justify-between gap-2">
         <span className="flex min-w-0 flex-row items-center gap-1.5 font-[family-name:var(--font-jd-kicker)] text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--jd-faint)]">
           <ProductSeal brand={tour.brand} size={16} />
           <span className="truncate">{`${tour.name} · ${labels.stepOf(index + 1, total)}`}</span>
         </span>
-        <IconButton aria-label={labels.end} onClick={onEnd} className="size-7 rounded-lg pointer-coarse:size-7">
+        <IconButton large aria-label={labels.end} onClick={onEnd}>
           <Glyph name="x" size={14} />
         </IconButton>
       </div>
 
-      {step.media && (
-        <div className="aspect-video overflow-hidden rounded-xl bg-[color:var(--jd-card)]">{step.media}</div>
-      )}
+      <div
+        ref={scrollRegion}
+        role={scrollable ? "region" : undefined}
+        aria-labelledby={scrollable ? titleId : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+        className={cn(sheet && "min-h-0 overflow-y-auto overscroll-contain", FOCUS_RING)}
+      >
+        <div ref={content} className="flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]">
+          {step.media && (
+            <div className="aspect-video overflow-hidden rounded-xl bg-[color:var(--jd-card)]">{step.media}</div>
+          )}
+          <p id={titleId} className="m-0 text-base font-bold leading-snug">{step.title}</p>
+          <p id={bodyId} className="m-0 text-[13px] leading-normal text-[color:var(--jd-muted)]">
+            {step.body}
+          </p>
+          {highlightedName && (
+            <span id={nameId} className="sr-only">{`${labels.highlighted} ${highlightedName}`}</span>
+          )}
+          {step.tryIt && <TourTryIt lead={labels.tryIt} label={step.tryIt.label} done={tried} />}
+        </div>
+      </div>
 
-      <p className="m-0 text-base font-bold leading-snug">{step.title}</p>
-      <p id={bodyId} className="m-0 text-[13px] leading-normal text-[color:var(--jd-muted)]">
-        {step.body}
-      </p>
-      {highlightedName && (
-        <span className="sr-only">{`${labels.highlighted} ${highlightedName}`}</span>
-      )}
-
-      {step.tryIt && <TourTryIt lead={labels.tryIt} label={step.tryIt.label} done={tried} />}
-
-      <div className="flex flex-row items-center justify-between gap-2">
+      <div className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2">
         <TourDots index={index} total={total} />
-        <span className="flex flex-row items-center gap-1">
+        <span className="flex min-w-0 flex-row flex-wrap items-center gap-1">
           {index > 0 && (
-            <Button register="ui" variant="ghost" size={buttonSize} onClick={onBack}>
+            <Button register="ui" variant="ghost" className="min-h-11 min-w-11" onClick={onBack}>
               {labels.back}
             </Button>
           )}
-          <Button register="ui" variant="solid" size={buttonSize} onClick={onNext} data-jd-tour-next="">
+          <Button register="ui" variant="solid" className="min-h-11 min-w-11" onClick={onNext} data-jd-tour-next="">
             {last ? labels.done : labels.next}
             {!last && <Glyph name="arrow-right" size={14} />}
           </Button>

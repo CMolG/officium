@@ -5,7 +5,7 @@ import { useAuthSession } from "@javadaba/account";
 import { Select } from "@javadaba/ui";
 
 import { USES_MEMORY_BACKEND } from "../../lib/backlog/get-repository";
-import { YOU as CURRENT_USER } from "../../lib/backlog/memory-seed";
+import { YOU as CURRENT_USER } from "../../lib/backlog/memory-people";
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { DocUpsertInput } from "../../lib/backlog/types";
 import { callerTimeZone, fillTemplate } from "../../lib/docs/doc-template";

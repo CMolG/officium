@@ -1,0 +1,13 @@
+databaseChangeLog:
+  # JAVA-2316: the phases shuffle mode draws for, per active profile. Expand only: a column with a default (today's
+  # phases) that the previous release never names, so its reads and inserts work unchanged.
+  - changeSet:
+      id: 086-work-profile-shuffle-phases
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: alter table officium_project_work_profile add column if not exists shuffle_phases text not null default 'action,deploy';
+      rollback:
+        - sql:
+            sql: alter table officium_project_work_profile drop column if exists shuffle_phases;

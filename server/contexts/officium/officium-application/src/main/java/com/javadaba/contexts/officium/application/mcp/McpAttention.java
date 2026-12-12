@@ -25,8 +25,8 @@ final class McpAttention {
         return List.of(
                 new McpOperation<>("presence.get",
                         "Whether your person has Officium open right now, on any of their devices. Returns `open` (a "
-                                + "device beat under 150 s ago and has not closed), `visible` and `focused` (an open "
-                                + "device is on screen / holds focus), `lastSeenAt`, and `devices[]` with each one's "
+                                + "tab of a device beat under 150 s ago and has not closed), `visible` and `focused` "
+                                + "(an open tab is on screen / holds focus), `lastSeenAt`, and `devices[]`, one per device, with each one's "
                                 + "coarse label and state. Read it before summoning them: a person looking at Officium "
                                 + "sees the summons at once, and one who is not needs another channel.",
                         McpOperation.READ, "officium:read",
@@ -42,7 +42,9 @@ final class McpAttention {
                                 + "`unchanged`. Keep calling while you wait: a summons no agent has sent for 5 "
                                 + "minutes stops showing. `state`: `delivered` (a device had Officium open), `open` (none "
                                 + "did: give the person `openPath`, to open in a browser), `unchanged`, `closed` "
-                                + "(nothing is pending any more) or `none`.",
+                                + "(nothing is pending any more), `none`, or `no_autoloop` (no autoloop of yours "
+                                + "is running on the project, so nothing is opened: a summons is a running loop blocked "
+                                + "on the person).",
                         McpOperation.WRITE, "officium:write",
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "machine", McpSchemas.string()),
                                 List.of("projectId", "machine")),

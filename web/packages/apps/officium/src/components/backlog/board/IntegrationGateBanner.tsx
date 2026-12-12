@@ -2,8 +2,10 @@ import { Link } from "@javadaba/ui/navigation";
 import { GitMerge } from "lucide-react";
 
 import { Text } from "@javadaba/ui";
+import { useBottomReserve } from "@javadaba/ui/hooks";
 
 import type { GateView } from "../../../lib/autoloop/autoloop-types";
+import { GATE_CAUSE } from "../../../lib/autoloop/gate-cause";
 import { cardPath } from "../../../lib/backlog/search-links";
 import { gateSettingsPath } from "./GateWhy";
 
@@ -20,13 +22,19 @@ const ACTION = "inline-flex min-h-11 flex-row items-center justify-center rounde
 export function IntegrationGateBanner({ gate, projectId }: { gate: GateView; projectId: string }) {
   const wall = gate.wallCard ? cardPath(projectId, gate.wallCard) : null;
   const primary = gate.compareUrl ? "pr" : wall ? "card" : null;
+  const noticeInset = useBottomReserve(true);
   return (
     <section
       id={GATE_BANNER_ID}
       role="alert"
       aria-labelledby={`${GATE_BANNER_ID}-title`}
       data-testid="integration-gate-banner"
-      className="flex flex-col shrink-0 gap-3 bg-[color:var(--jd-warn-bg)] px-4 py-3 text-[color:var(--jd-ink)] sm:px-6 lg:flex-row lg:items-start lg:gap-6"
+      style={{ "--officium-gate-notice-inset": `${noticeInset}px` } as React.CSSProperties}
+      className="flex flex-col shrink-0 gap-3 bg-[color:var(--jd-warn-bg)] px-4 py-3 text-[color:var(--jd-ink)] sm:px-6 lg:flex-row lg:items-start lg:gap-6 max-lg:[&_a]:scroll-mt-2 max-lg:[&_a]:scroll-mb-[calc(var(--officium-agent-tray-inset,0px)+var(--officium-gate-notice-inset)+var(--spacing)*2)]"
+      onFocus={({ target }) => {
+        // The shell scrolls the board, but its fixed notices are outside the browser's focus geometry.
+        if (target.matches("a")) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }}
     >
       <span className="flex flex-row size-9 shrink-0 items-center justify-center rounded-full bg-[color:var(--jd-warn-solid)] text-black" aria-hidden="true">
         <GitMerge size={18} />
@@ -50,6 +58,8 @@ export function IntegrationGateBanner({ gate, projectId }: { gate: GateView; pro
           <ul data-testid="integration-gate-reasons" className="flex flex-col gap-0.5 pl-5 text-sm list-disc">
             {gate.reasons.map((reason) => (
               <li key={reason.rule}>
+                <Text className="font-semibold" data-testid="integration-gate-cause">{GATE_CAUSE[reason.rule]}</Text>
+                <span>: </span>
                 <Text>{reason.message}</Text>
                 {reason.cards.map((key) => (
                   <span key={key}>

@@ -5,7 +5,7 @@ type: explanation
 status: stable
 audience:
   - end-user
-last_updated: 2026-10-21
+last_updated: 2026-12-12
 tags:
   - time
   - metrics
@@ -67,6 +67,16 @@ Open **Contributions** in the project's sidebar. The **Metrics** tab measures a 
 - **By category**: deliveries, mean cycle time and mean logged hours per category.
 - **Longest open**: the oldest unfinished cards, rejected ones left out.
 - **Rejected** and **Sent back**: the cards rejected, and the send-backs from review or deploy, in the period. Both are counted by reason and by category, where the backlog and its reviews fail.
+
+### What reached Done
+
+**What reached Done** counts cards still in Done by their latest entry into that column. It separates features and user stories, improvements, fixes and other work. An improvement, refactor or technical debt card with a valid corrective lineage counts as a fix. Reopened cards drop out. Epics are excluded.
+
+For features, user stories and improvements, the panel also shows lifetime tokens and how many cards have usage data. Gross tokens include cached input. The second total counts fresh input and output. Missing usage stays unknown. The panel counts both known defects to date and the distinct product cards they came from. A later correction can change an earlier period's numbers.
+
+Use `goal-revenue` and `goal-visibility` to mark the intended outcome. A card can have both tags. These counts describe the team's goals. To assess the result, check the project's sales or audience data.
+
+With holdout checks on, the metrics also carry **Holdout checks**: how many checks reviews passed, failed or left unverified, and how many send-backs named a failed check while the visible criteria were met. The block is absent while the setting is off.
 
 Sent back also shows the share of cards that passed review the first time. A send-back naming several reasons counts once for each, so the reasons can add up to more than the total. A send-back does not change Delivered: a card is delivered once, at its first handover.
 

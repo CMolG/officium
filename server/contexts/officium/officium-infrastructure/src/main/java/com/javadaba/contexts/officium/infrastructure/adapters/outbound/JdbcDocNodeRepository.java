@@ -2,6 +2,7 @@ package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
 import com.javadaba.contexts.officium.domain.DocNode;
 import com.javadaba.contexts.officium.domain.DocSortMode;
+import com.javadaba.contexts.officium.domain.IconSource;
 import com.javadaba.contexts.officium.domain.ports.DocNodeRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -22,15 +23,16 @@ import java.util.UUID;
 public class JdbcDocNodeRepository implements DocNodeRepository {
 
     private static final String SELECT = "select project_id, path, icon, icon_color, sort_mode, position, version, "
-            + "updated_at, full_width, id from officium_doc_node where project_id = ?";
+            + "updated_at, full_width, id, icon_role, icon_source from officium_doc_node where project_id = ?";
 
     // The id is bound on a first write only and is never part of the update: a star points at it (JAVA-799).
     private static final String UPSERT = "insert into officium_doc_node (project_id, path, icon, icon_color, "
-            + "sort_mode, position, version, updated_at, full_width, id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, "
-            + "coalesce(?, gen_random_uuid())) "
+            + "sort_mode, position, version, updated_at, full_width, id, icon_role, icon_source) values (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            + "coalesce(?, gen_random_uuid()), ?, ?) "
             + "on conflict (project_id, path) do update set icon = excluded.icon, icon_color = excluded.icon_color, "
             + "sort_mode = excluded.sort_mode, position = excluded.position, version = excluded.version, "
-            + "updated_at = excluded.updated_at, full_width = excluded.full_width";
+            + "updated_at = excluded.updated_at, full_width = excluded.full_width, icon_role = excluded.icon_role, "
+            + "icon_source = excluded.icon_source";
 
     private final DataSource dataSource;
 
@@ -88,7 +90,7 @@ public class JdbcDocNodeRepository implements DocNodeRepository {
     @Override
     public boolean updateIfVersion(DocNode node, int expectedVersion) {
         String sql = "update officium_doc_node set icon = ?, icon_color = ?, sort_mode = ?, position = ?, "
-                + "version = ?, updated_at = ?, full_width = ? where project_id = ? and path = ? and version = ?";
+                + "version = ?, updated_at = ?, full_width = ?, icon_role = ?, icon_source = ? where project_id = ? and path = ? and version = ?";
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, node.icon());
@@ -102,9 +104,11 @@ public class JdbcDocNodeRepository implements DocNodeRepository {
             statement.setInt(5, node.version());
             statement.setTimestamp(6, Timestamp.from(node.updatedAt()));
             statement.setBoolean(7, node.fullWidth());
-            statement.setObject(8, node.projectId());
-            statement.setString(9, node.path());
-            statement.setInt(10, expectedVersion);
+            statement.setString(8, node.iconRole());
+            statement.setString(9, node.iconSource() == null ? null : node.iconSource().wire());
+            statement.setObject(10, node.projectId());
+            statement.setString(11, node.path());
+            statement.setInt(12, expectedVersion);
             return statement.executeUpdate() == 1;
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to update doc node " + node.path(), ex);
@@ -159,12 +163,15 @@ public class JdbcDocNodeRepository implements DocNodeRepository {
         statement.setTimestamp(8, Timestamp.from(node.updatedAt()));
         statement.setBoolean(9, node.fullWidth());
         statement.setObject(10, node.id());
+        statement.setString(11, node.iconRole());
+        statement.setString(12, node.iconSource() == null ? null : node.iconSource().wire());
     }
 
     private static DocNode map(ResultSet rs) throws SQLException {
         return new DocNode(rs.getObject("project_id", UUID.class), rs.getString("path"), rs.getString("icon"),
                 rs.getString("icon_color"), DocSortMode.fromWire(rs.getString("sort_mode")),
                 rs.getObject("position", Integer.class), rs.getInt("version"),
-                rs.getTimestamp("updated_at").toInstant(), rs.getBoolean("full_width"), rs.getObject("id", UUID.class));
+                rs.getTimestamp("updated_at").toInstant(), rs.getBoolean("full_width"), rs.getObject("id", UUID.class),
+                rs.getString("icon_role"), IconSource.fromWire(rs.getString("icon_source")));
     }
 }

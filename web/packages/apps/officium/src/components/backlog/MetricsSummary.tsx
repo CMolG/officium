@@ -5,35 +5,42 @@ import { Table, Text } from "@javadaba/ui";
 import { CATEGORY_CONFIG } from "../../lib/backlog/category-config";
 import { STATUS_CONFIG } from "../../lib/backlog/status-config";
 import type { Metrics } from "../../lib/backlog/types";
-import { formatDate } from "../../lib/backlog/format";
-import { formatEstimate } from "../../lib/backlog/value-format";
+import { formatMetricsPeriod } from "../../lib/backlog/format";
+import { ContributionFigures } from "./ContributionFigures";
 import { hasData } from "./MetricsComparison";
+import { ProductProgressSection } from "./ProductProgressSection";
 import { QualitySummaries } from "./QualitySummaries";
+import { QuotaFigures } from "./QuotaFigures";
 import { StatTile } from "./StatTile";
 import { TokenFigures } from "./TokenFigures";
 
 export function MetricsSummary({ metrics, projectId }: { metrics: Metrics; projectId: string }) {
+  const period = <p className="text-sm text-[color:var(--jd-muted)]">{`Report period: ${formatMetricsPeriod(metrics.period)}`}</p>;
   if (!hasData(metrics)) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-[var(--radius-jd-lg)] border border-dashed border-[color:var(--jd-line)] px-6 py-12 text-center">
-        <p className="text-sm font-semibold text-[color:var(--jd-ink)]">Nothing delivered in this period</p>
-        <p className="max-w-prose text-pretty text-sm text-[color:var(--jd-muted)]">
-          No card reached Review or later, and no time was logged between {formatDate(metrics.period.from)} and {formatDate(metrics.period.to)}.
-        </p>
+      <div className="flex min-w-0 flex-col gap-6">
+        {period}
+        <QuotaFigures metrics={metrics} showEmpty={false} />
+        <TokenFigures metrics={metrics} />
+        <div className="flex flex-col items-center gap-2 rounded-[var(--radius-jd-lg)] border border-dashed border-[color:var(--jd-line)] px-6 py-12 text-center">
+          <p className="text-sm font-semibold text-[color:var(--jd-ink)]">Nothing delivered in this period</p>
+          <p className="max-w-prose text-pretty text-sm text-[color:var(--jd-muted)]">
+            No card reached Review or later, and no time was logged on cards in this period.
+          </p>
+        </div>
       </div>
     );
   }
 
-  // An API older than JAVA-1777 sends no cost per contributor: then there is no column (card://JAVA-1777).
-  const pricedColumn = metrics.contributions.some((c) => c.usd !== undefined);
-
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
+      {period}
+      {metrics.productProgress && <ProductProgressSection progress={metrics.productProgress} />}
       {/* Two rows of two on a phone, one row of four from `sm` up: two pairs of equal tiles
           whose container turns from a column into a row. */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-row gap-3">
-          <StatTile icon={GitPullRequestArrow} label="Delivered" value={String(metrics.delivered)} />
+          <StatTile icon={GitPullRequestArrow} label="Delivered" value={String(metrics.delivered)} note="First reached Review or later" />
           <StatTile icon={Clock3} label="Hours total" value={metrics.hours.total.toFixed(1)} />
         </div>
         <div className="flex min-w-0 flex-1 flex-row gap-3">
@@ -46,47 +53,9 @@ export function MetricsSummary({ metrics, projectId }: { metrics: Metrics; proje
       </Text>
 
       <TokenFigures metrics={metrics} />
+      <QuotaFigures metrics={metrics} />
 
-      <section>
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[color:var(--jd-muted)]">Contributions</h2>
-        {metrics.contributions.length === 0 ? (
-          <p className="text-sm text-[color:var(--jd-muted)]">Nobody delivered or logged time in this period.</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th><Text>Who</Text></th>
-                <th data-num><Text>Delivered</Text></th>
-                <th data-num><Text>Hours</Text></th>
-                {pricedColumn && (
-                  <th data-num title="Estimated at API list prices (USD)"><Text>Est. cost</Text></th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {metrics.contributions.map((c) => (
-                <tr key={c.who}>
-                  <td className="font-medium">
-                    <span className="inline-flex flex-row items-center gap-1.5">
-                      {c.kind === "agent" ? <Bot size={13} aria-hidden="true" /> : <UserRound size={13} aria-hidden="true" />}
-                      {c.who}
-                    </span>
-                  </td>
-                  <td data-num>{c.delivered}</td>
-                  <td data-num><Text>{c.hours.toFixed(2)}h</Text></td>
-                  {pricedColumn && (
-                    <td data-num>
-                      {c.usd === null || c.usd === undefined
-                        ? <Text className="text-[color:var(--jd-muted)]">{c.unpricedRows ? "no price" : "—"}</Text>
-                        : <Text>{formatEstimate(c.usd)}</Text>}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </section>
+      <ContributionFigures metrics={metrics} />
 
       <section>
         <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[color:var(--jd-muted)]">By category</h2>

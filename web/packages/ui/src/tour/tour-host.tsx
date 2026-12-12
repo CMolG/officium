@@ -12,7 +12,7 @@ import { useHostTours } from "./use-host-tours";
  * `startTour` or `useAutoTour` started, and the line that closes it; with no tour running it draws
  * nothing. The tours themselves are registered with `defineTour`.
  */
-export function TourHost() {
+export function TourHost({ farewellAvoid }: { farewellAvoid?: HTMLElement | null }) {
   useHostTours();
   const { tourId, index, direction, farewellFor } = useTourState();
   useResumeStoppedTours();
@@ -22,7 +22,7 @@ export function TourHost() {
     <>
       {running && <RunningTour key={running.id} tour={running} index={index} direction={direction} />}
       {farewell && (
-        <TourFarewell labels={farewell.labels ?? TOUR_LABELS_EN} lang={farewell.lang} onClose={dismissFarewell} />
+        <TourFarewell labels={farewell.labels ?? TOUR_LABELS_EN} lang={farewell.lang} onClose={dismissFarewell} avoid={farewellAvoid} returnFocus={farewell.returnFocus} />
       )}
     </>
   );

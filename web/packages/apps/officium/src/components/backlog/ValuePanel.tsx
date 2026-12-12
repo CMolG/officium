@@ -7,7 +7,7 @@ import { Link } from "@javadaba/ui/navigation";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { todayISO } from "../../lib/backlog/format";
-import { formatMoney, formatRatio, shiftMonth } from "../../lib/backlog/value-format";
+import { formatMoney, formatRatio, hasAgentUsage, shiftMonth } from "../../lib/backlog/value-format";
 import type { Subscription, ValueView } from "../../lib/backlog/value-types";
 import { ValueBreakdownTable } from "./ValueBreakdownTable";
 import { ValueFacts } from "./ValueFacts";
@@ -66,7 +66,6 @@ export function ValuePanel({ projectId }: { projectId: string }) {
   if (!view) return <p className="text-sm text-[color:var(--jd-muted)]">Loading the value report…</p>;
 
   const { current, previous } = view;
-  const empty = current.delivered === 0 && current.agentHours === 0 && current.apiValue === 0;
   // A null ratio means one of two things, and each says its own: no price yet, or another account reported usage
   // (the ratios then leave for everyone but that account, whatever their price).
   const priceSet = subscription?.monthlyUsd != null;
@@ -82,15 +81,20 @@ export function ValuePanel({ projectId }: { projectId: string }) {
           onClick={() => setMonth(shiftMonth(month, -1))}>
           Previous
         </Button>
-        <p className="min-w-28 text-center text-sm font-semibold">{month} (UTC)</p>
+        <p className="min-w-24 text-center text-sm font-semibold">{month} (UTC)</p>
         <Button register="ui" className="min-h-11" variant="outline" aria-label="Next month"
           disabled={month >= thisMonth} onClick={() => setMonth(shiftMonth(month, 1))}>
           Next
         </Button>
+        {month >= thisMonth && <p className="basis-full text-sm text-[color:var(--jd-muted)]">This is the current month.</p>}
       </div>
 
-      {empty ? (
-        <p className="text-sm text-[color:var(--jd-muted)]">Nothing ran in {month} yet.</p>
+      {view.month !== month ? (
+        <p role="status" className="text-sm text-[color:var(--jd-muted)]">Loading the value report…</p>
+      ) : !hasAgentUsage(current) ? (
+        current.delivered === 0
+          ? <p className="text-sm text-[color:var(--jd-muted)]">Nothing ran in {month} yet.</p>
+          : <ValueFacts current={current} month={view.month} />
       ) : (
         <>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -109,14 +113,17 @@ export function ValuePanel({ projectId }: { projectId: string }) {
             <ValueTile
               label="API-equivalent value"
               value={formatMoney.format(current.apiValue)}
-              before={formatMoney.format(previous.apiValue)}
+              before={hasAgentUsage(previous) ? formatMoney.format(previous.apiValue) : null}
             />
           </div>
-          <ValueFacts current={current} />
+          <ValueFacts current={current} month={view.month} />
           <div className="flex flex-col gap-6">
             <ValueBreakdownTable title="By category" lines={view.breakdown.byCategory} />
             <ValueBreakdownTable title="By phase" lines={view.breakdown.byPhase} />
             <ValueBreakdownTable title="By model" lines={view.breakdown.byModel} />
+            {view.breakdown.byProvider.length > 1 ? (
+              <ValueBreakdownTable title="By provider" lines={view.breakdown.byProvider} />
+            ) : null}
           </div>
         </>
       )}

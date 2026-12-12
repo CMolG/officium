@@ -10,6 +10,10 @@ export function formatDate(iso: string): string {
   return month ? `${Number(d)} ${month} ${y}` : iso;
 }
 
+export function formatMetricsPeriod({ from, to }: { from: string; to: string }): string {
+  return `${formatDate(from)} to ${formatDate(to)}`;
+}
+
 /** "Answer (3 questions)": a human card's form as its primary action, in the panel and in Needs you. */
 export function answerLabel(questions: number): string {
   return `Answer (${questions} ${questions === 1 ? "question" : "questions"})`;

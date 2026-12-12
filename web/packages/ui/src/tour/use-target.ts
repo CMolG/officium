@@ -11,13 +11,17 @@ const WAIT_MS = 1500;
 const PAD = 4;
 
 export interface TourTarget {
+  /** The target appeared, or its existing late-mount wait finished. */
+  resolved: boolean;
+  /** The current connected node, even when a replacement has the same bounds. */
+  element: Element | null;
   /** The lit part's box, padded, in viewport coordinates. Null: nothing to light. */
   box: Box | null;
   /** What a screen reader hears for the lit part. */
   name: string | null;
 }
 
-const NONE: TourTarget = { box: null, name: null };
+const NONE: TourTarget = { resolved: false, element: null, box: null, name: null };
 
 function nameOf(element: Element): string | null {
   const label = element.getAttribute("aria-label") ?? element.textContent ?? "";
@@ -68,21 +72,23 @@ function scrollToPart(element: Element | null): void {
 /**
  * Finds the part a step lights, scrolls it into view, and follows it frame by frame while the step
  * is on screen (a panel opening, a window resizing, a smooth scroll settling). A part that never
- * appears leaves `box` null: the step then shows centered, with no spotlight.
+ * appears leaves `box` null: desktop centers it, while phone selection can skip it.
  */
 export function useTourTarget(step: TourStep | undefined, stepKey: string): TourTarget {
-  const [target, setTarget] = useState<TourTarget>(NONE);
+  const [target, setTarget] = useState<TourTarget & { stepKey?: string }>(NONE);
 
   useEffect(() => {
+    const settledNone = { ...NONE, resolved: true, stepKey };
     const selector = step?.target;
     if (!step || !selector) {
-      setTarget(NONE);
+      setTarget(settledNone);
       return;
     }
     let cancelled = false;
     let frame = 0;
     let element: Element | null = null;
     let last: Box | null = null;
+    let lastElement: Element | null = null;
     const startedAt = performance.now();
 
     const follow = () => {
@@ -90,15 +96,17 @@ export function useTourTarget(step: TourStep | undefined, stepKey: string): Tour
       if (!element?.isConnected) element = document.querySelector(selector);
       if (element) {
         const box = boxOf(element);
-        if (!sameBox(last, box)) {
+        if (element !== lastElement || !sameBox(last, box)) {
+          lastElement = element;
           last = box;
-          setTarget({ box, name: nameOf(element) });
+          setTarget({ resolved: true, element, box, name: nameOf(element), stepKey });
         }
       } else if (last) {
         last = null;
-        setTarget(NONE);
+        lastElement = null;
+        setTarget(settledNone);
       } else if (performance.now() - startedAt > WAIT_MS) {
-        setTarget(NONE);
+        setTarget(settledNone);
       }
       frame = requestAnimationFrame(follow);
     };
@@ -118,5 +126,5 @@ export function useTourTarget(step: TourStep | undefined, stepKey: string): Tour
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepKey]);
 
-  return target;
+  return target.stepKey === stepKey ? target : NONE;
 }

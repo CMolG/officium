@@ -96,7 +96,7 @@ export function AddSignalDialog({ projectId, repository, current, onClose, onAdd
             <Text className="text-xs text-[color:var(--jd-muted)] sm:mr-auto">Choose a signal to add.</Text>
           )}
           <DialogClose asChild>
-            <Button type="button" register="ui" size="sm" variant="outline" className="min-h-11 sm:min-h-0">
+            <Button type="button" register="ui" size="sm" variant="outline">
               <Text>Cancel</Text>
             </Button>
           </DialogClose>
@@ -104,7 +104,6 @@ export function AddSignalDialog({ projectId, repository, current, onClose, onAdd
             type="button"
             register="ui"
             size="sm"
-            className="min-h-11 sm:min-h-0"
             disabled={choice === null}
             onClick={() => {
               if (choice) onAdd(choice);

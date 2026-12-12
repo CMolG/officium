@@ -1,11 +1,11 @@
 /*
  * The body role is Montserrat on every surface that mounts `@javadaba/ui/fonts` (card://JAVA-252).
- * The kicker and italic roles have no face of their own (Quiet Bento): they are the same family.
+ * The kicker role uses the same italic files as the body family, under its own alias.
  *
  * A computed `font-family` only says `jdBody`, the family every body face shares, so on its own it
  * cannot tell which FILE backs it: swapping the woff2 under `packages/ui/src/font-files/` changes
  * nothing a style query sees. Nor can the built file's name: Turbopack keeps the source name, webpack
- * (fluxor-web) hashes it away. What does tell is drawing: the vendored Latin file is loaded into the
+ * hashes it away. What does tell is drawing: the vendored Latin file is loaded into the
  * page as a probe face, and a sample set in the text's own family must measure exactly what the
  * probe measures. A fallback, or any other face, lands pixels away.
  */
@@ -52,4 +52,13 @@ async function expectHouseFace(text: Locator, family: string, file: string, name
 /** Asserts `text` (the page's `<body>` by default) is set in the house body face, Montserrat. */
 export async function expectHouseBodyFont(page: Page, text?: Locator): Promise<void> {
   await expectHouseFace(text ?? page.locator("body"), "jdBody", "montserrat-latin.woff2", "Montserrat");
+}
+
+export async function expectHouseDisplayFont(text: Locator): Promise<void> {
+  await expectHouseFace(text, "jdDisplay", "doto-latin.woff2", "Doto");
+}
+
+/** Asserts the kicker role draws the real italic face with only its font-family applied. */
+export async function expectHouseKickerFont(text: Locator): Promise<void> {
+  await expectHouseFace(text, "jdKicker", "montserrat-italic-latin.woff2", "Montserrat Italic");
 }

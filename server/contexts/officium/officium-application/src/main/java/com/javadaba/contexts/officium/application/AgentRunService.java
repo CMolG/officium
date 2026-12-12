@@ -5,6 +5,7 @@ import com.javadaba.contexts.officium.domain.ActorKind;
 import com.javadaba.contexts.officium.domain.AgentRun;
 import com.javadaba.contexts.officium.domain.Card;
 import com.javadaba.contexts.officium.domain.CardTimeEntry;
+import com.javadaba.contexts.officium.domain.EpicChildren;
 import com.javadaba.contexts.officium.domain.TimeSource;
 import com.javadaba.contexts.officium.domain.ports.AgentRunRepository;
 import com.javadaba.contexts.officium.domain.ports.CardRepository;
@@ -16,10 +17,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -108,15 +110,20 @@ public class AgentRunService {
         return runs.latestOf(cardIds);
     }
 
+    List<AgentRun> latestOfUnit(UUID projectId, UUID unitId) {
+        List<Card> project = cards.findAllByProject(projectId).stream().filter(card -> !card.deleted()).toList();
+        Set<UUID> members = new HashSet<>(Set.of(unitId));
+        project.stream().filter(card -> card.id().equals(unitId)).findFirst()
+                .ifPresent(unit -> EpicChildren.byEpic(project).getOrDefault(unit.key(), List.of())
+                        .forEach(child -> members.add(child.id())));
+        return runs.latestOf(members);
+    }
+
     /** JAVA-515: the runs still alive -- open and seen within {@link AgentRun#LAPSE} -- each with its card's key,
      *  which is what the board rebuilds its sessions from after a restart. A deleted card's run is left out. */
     public List<LiveRun> live() {
-        List<LiveRun> result = new ArrayList<>();
-        for (AgentRun run : runs.openSeenAfter(Instant.now(clock).minus(AgentRun.LAPSE))) {
-            cards.findById(run.projectId(), run.cardId()).filter(card -> !card.deleted())
-                    .ifPresent(card -> result.add(new LiveRun(run, card.key())));
-        }
-        return result;
+        return runs.liveSeenAfter(Instant.now(clock).minus(AgentRun.LAPSE)).stream()
+                .map(live -> new LiveRun(live.run(), live.cardKey())).toList();
     }
 
     public record LiveRun(AgentRun run, String cardKey) {

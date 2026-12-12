@@ -28,7 +28,7 @@ export function RoleEligibleCards({
       <div role="alert" className="flex flex-col items-start gap-3 rounded-[var(--radius-jd-lg)] border border-[color:var(--jd-line)] p-6">
         <Text className="font-semibold">Couldn&apos;t load this project&apos;s cards.</Text>
         <Text className="text-sm text-[color:var(--jd-muted)]">{cards.message}</Text>
-        <Button type="button" register="ui" variant="outline" className="min-h-11" onClick={onRetry}>
+        <Button type="button" register="ui" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal text-center" onClick={onRetry}>
           <Text>Try again</Text>
         </Button>
       </div>
@@ -38,7 +38,7 @@ export function RoleEligibleCards({
     return (
       <div className="flex flex-col items-start gap-3 rounded-[var(--radius-jd-lg)] border border-[color:var(--jd-line)] p-6">
         <Text className="font-semibold">{`No card in ${project.name} needs this role right now.`}</Text>
-        <Button asChild register="ui" variant="outline" className="min-h-11">
+        <Button asChild register="ui" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal text-center">
           <Link href={`/app/p/${project.id}`}>
             <Text>{`Open the ${project.name} board`}</Text>
           </Link>

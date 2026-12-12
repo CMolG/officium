@@ -4,6 +4,7 @@ import { Button } from "@javadaba/ui";
 
 import { CATEGORY_CONFIG } from "../../lib/backlog/category-config";
 import { runsOn } from "../../lib/backlog/format";
+import { useHideWho } from "../../lib/backlog/hide-who-context";
 import { STATUS_CONFIG } from "../../lib/backlog/status-config";
 import type { BoardCard } from "../../lib/backlog/board-copy";
 import type { AgentWork } from "../../lib/backlog/types";
@@ -19,6 +20,8 @@ export interface AgentWorkToastItem {
  *  title, whose agent, what it runs on and its latest status, and an Open. Shared with the projects
  *  home's tray (JAVA-120), so a card reads the same in both. */
 export function AgentWorkRow({ work, card, onOpen }: AgentWorkToastItem & { onOpen: () => void }) {
+  const hideWho = useHideWho();
+  const actor = hideWho ? undefined : work.actor;
   const model = runsOn(work.model, work.effort);
   const status = STATUS_CONFIG[card.status].label;
   return (
@@ -45,8 +48,8 @@ export function AgentWorkRow({ work, card, onOpen }: AgentWorkToastItem & { onOp
             two people's agents, or one person's two machines, no longer look the same, and
             the tray keeps its height (a taller one covered the board's filters). */}
         <p className="truncate text-xs text-[color:var(--jd-muted)]">
-          {work.actor.agentName ?? work.actor.name}
-          {work.actor.machine ? ` on ${work.actor.machine}` : ""}
+          {actor?.agentName ?? actor?.name ?? "An agent"}
+          {actor?.machine ? ` on ${actor.machine}` : ""}
           {model ? ` (${model})` : ""}
           {work.statuses[0] ? `: ${work.statuses[0].text}` : " started working on it"}
         </p>

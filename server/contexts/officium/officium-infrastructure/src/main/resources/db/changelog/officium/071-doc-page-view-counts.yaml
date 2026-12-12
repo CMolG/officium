@@ -1,0 +1,21 @@
+databaseChangeLog:
+  # JAVA-810: anonymous daily counts of a page's opens (views and distinct readers), kept 30 days. No account
+  # column: the figures cannot say who read what. Deleting the page (the purge) or the project takes them along.
+  # Expand only: a new table nothing else reads.
+  - changeSet:
+      id: 071-doc-page-view-counts
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_doc_page_view_count (
+                page_id uuid not null references officium_doc_page(id) on delete cascade,
+                project_id uuid not null references officium_project(id) on delete cascade,
+                day date not null,
+                views integer not null default 0,
+                readers integer not null default 0,
+                primary key (page_id, day)
+              );
+              create index if not exists idx_officium_doc_page_view_count_day
+                on officium_doc_page_view_count (day);

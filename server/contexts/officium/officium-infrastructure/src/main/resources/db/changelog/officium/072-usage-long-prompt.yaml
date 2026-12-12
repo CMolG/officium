@@ -1,0 +1,35 @@
+databaseChangeLog:
+  # JAVA-1844: the part of a usage spent by calls with a prompt over 100,000 tokens, which some models bill at a
+  # higher rate. Parts of the same counts as tokens_in, cached_tokens_in, tokens_out and the cache writes. A row
+  # reported before has 0 and prices at the base rates (no backfill: the server never had per-call sizes).
+  # Expand only: constant defaults add no table rewrite, and the previous release ignores the columns.
+  - changeSet:
+      id: 072-usage-long-prompt
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry add column if not exists long_tokens_in bigint not null default 0;
+              alter table officium_card_time_entry add column if not exists long_cached_tokens_in bigint not null default 0;
+              alter table officium_card_time_entry add column if not exists long_tokens_out bigint not null default 0;
+              alter table officium_card_time_entry add column if not exists long_cache_write_5m_tokens bigint not null default 0;
+              alter table officium_card_time_entry add column if not exists long_cache_write_1h_tokens bigint not null default 0;
+              alter table officium_session_overhead add column if not exists long_tokens_in bigint not null default 0;
+              alter table officium_session_overhead add column if not exists long_cached_tokens_in bigint not null default 0;
+              alter table officium_session_overhead add column if not exists long_tokens_out bigint not null default 0;
+              alter table officium_session_overhead add column if not exists long_cache_write_5m_tokens bigint not null default 0;
+              alter table officium_session_overhead add column if not exists long_cache_write_1h_tokens bigint not null default 0;
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry drop column if exists long_tokens_in;
+              alter table officium_card_time_entry drop column if exists long_cached_tokens_in;
+              alter table officium_card_time_entry drop column if exists long_tokens_out;
+              alter table officium_card_time_entry drop column if exists long_cache_write_5m_tokens;
+              alter table officium_card_time_entry drop column if exists long_cache_write_1h_tokens;
+              alter table officium_session_overhead drop column if exists long_tokens_in;
+              alter table officium_session_overhead drop column if exists long_cached_tokens_in;
+              alter table officium_session_overhead drop column if exists long_tokens_out;
+              alter table officium_session_overhead drop column if exists long_cache_write_5m_tokens;
+              alter table officium_session_overhead drop column if exists long_cache_write_1h_tokens;

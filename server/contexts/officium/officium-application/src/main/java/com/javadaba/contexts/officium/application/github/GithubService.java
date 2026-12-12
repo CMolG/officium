@@ -77,6 +77,7 @@ public class GithubService {
     private final ActivityPublisher activity;
     private final GithubUserAuthorization authorization;
     private final GithubChangelog changelog;
+    private final GithubProtectedPaths protectedPaths;
     private final Clock clock;
     // An instance, never a static: a SecureRandom frozen into a native image heap is refused (invariant 8).
     private final SecureRandom random = new SecureRandom();
@@ -84,14 +85,15 @@ public class GithubService {
     @Inject
     public GithubService(GithubRepositoryRepository repositories, DevLinkRepository links, CardRepository cards,
             ProjectRepository projects, ProjectAccessGuard guard, GithubMerges merges, ActivityPublisher activity,
-            GithubUserAuthorization authorization, GithubChangelog changelog) {
-        this(repositories, links, cards, projects, guard, merges, activity, authorization, changelog,
+            GithubUserAuthorization authorization, GithubChangelog changelog, GithubProtectedPaths protectedPaths) {
+        this(repositories, links, cards, projects, guard, merges, activity, authorization, changelog, protectedPaths,
                 Clock.systemUTC());
     }
 
     GithubService(GithubRepositoryRepository repositories, DevLinkRepository links, CardRepository cards,
             ProjectRepository projects, ProjectAccessGuard guard, GithubMerges merges, ActivityPublisher activity,
-            GithubUserAuthorization authorization, GithubChangelog changelog, Clock clock) {
+            GithubUserAuthorization authorization, GithubChangelog changelog, GithubProtectedPaths protectedPaths,
+            Clock clock) {
         this.repositories = repositories;
         this.links = links;
         this.cards = cards;
@@ -101,6 +103,7 @@ public class GithubService {
         this.activity = activity;
         this.authorization = authorization;
         this.changelog = changelog;
+        this.protectedPaths = protectedPaths;
         this.clock = clock;
     }
 
@@ -154,7 +157,9 @@ public class GithubService {
         boolean toDefault = push.toDefaultBranch();
         if (!toDefault) {
             // The branch carries every card its name or commits name; a squash merge keeps none (JAVA-1880).
-            for (Card card : cardsNamed(project, push.branchTexts())) {
+            List<Card> carried = cardsNamed(project, push.branchTexts());
+            protectedPaths.observe(carried, push, actor);
+            for (Card card : carried) {
                 if (save(card, DevLink.Kind.BRANCH, push.repo(), push.branch(), push.repoUrl() + "/tree/"
                         + push.branch(), push.branch(), push.pusher(), DevLink.State.OPEN, actor, now)) {
                     linked.add(card.key());
@@ -184,21 +189,11 @@ public class GithubService {
                 }
             }
         }
-        List<String> moved = new ArrayList<>();
-        boolean lost = false;
-        for (Arrival arrival : arrived.values()) {
-            switch (merges.reachedDefaultBranch(project, arrival.card(), arrival.commit(), push.defaultBranch(),
-                    actor)) {
-                case MOVED -> moved.add(arrival.card().key());
-                case LOST -> lost = true;
-                case TOLD, UNTOUCHED -> {
-                }
-            }
-        }
-        return new Outcome("push", false, null, List.copyOf(linked), moved, lost);
+        GithubMerges.Settled settled = merges.settle(project, arrived.values(), push.defaultBranch(), actor);
+        return new Outcome("push", false, null, List.copyOf(linked), settled.moved(), settled.lost());
     }
 
-    private record Arrival(Card card, GithubEvents.Commit commit) {
+    record Arrival(Card card, GithubEvents.Commit commit) {
     }
 
     private Outcome pullRequest(GithubEvents.PullRequest pr) {

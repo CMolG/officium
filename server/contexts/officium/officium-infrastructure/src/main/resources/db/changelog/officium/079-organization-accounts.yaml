@@ -1,0 +1,33 @@
+databaseChangeLog:
+  # JAVA-1010: an organization owns projects (Officium Business). Expand only: two new tables the previous
+  # release never reads. The organization is an account of its own (an IAM organization row, no login); these
+  # tables only say which accounts are organizations and which people administer them.
+  - changeSet:
+      id: 079-organization-accounts
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_organization_account (
+                account_id uuid primary key,
+                created_by uuid not null,
+                created_at timestamptz not null
+              );
+              create table if not exists officium_organization_admin (
+                organization_id uuid not null references officium_organization_account (account_id) on delete cascade,
+                account_id uuid not null,
+                added_by uuid not null,
+                added_at timestamptz not null,
+                primary key (organization_id, account_id)
+              );
+              create index if not exists officium_organization_admin_account_idx
+                on officium_organization_admin (account_id);
+      # Dropping the tables would strand every project already moved into an organization, so the rollback
+      # runs only while no organization exists: select count(*) from officium_organization_account = 0.
+      # With organizations live, the rollback is the javadaba.officium.business.enabled flag, never the drop.
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_organization_admin;
+              drop table if exists officium_organization_account;

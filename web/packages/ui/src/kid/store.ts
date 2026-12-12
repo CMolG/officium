@@ -31,6 +31,18 @@ export const kidMoments = {
     emit();
     return true;
   },
+  /** The caller already obtained account-wide admission. */
+  present(moment: KidMoment): boolean {
+    if (current) return false;
+    current = moment;
+    emit();
+    return true;
+  },
+  replace(moment: KidMoment) {
+    if (current?.id !== moment.id) return;
+    current = moment;
+    emit();
+  },
   close() {
     current = null;
     emit();

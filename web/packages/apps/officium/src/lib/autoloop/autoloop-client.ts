@@ -1,7 +1,8 @@
 import { apiUrl } from "@javadaba/sdk/platform";
 
 import { ApiError } from "../backlog/api-error";
-import { getBacklogRepository, USES_MEMORY_BACKEND } from "../backlog/get-repository";
+import { usesMemoryBackend } from "../backlog/backend-scope";
+import { getBacklogRepository } from "../backlog/get-repository";
 import type { AutoloopClient } from "./autoloop-types";
 import { memoryAutoloopClient } from "./memory-autoloop";
 
@@ -26,5 +27,5 @@ const apiAutoloopClient: AutoloopClient = {
 };
 
 export function getAutoloopClient(): AutoloopClient {
-  return USES_MEMORY_BACKEND ? memoryAutoloopClient : apiAutoloopClient;
+  return usesMemoryBackend() ? memoryAutoloopClient : apiAutoloopClient;
 }

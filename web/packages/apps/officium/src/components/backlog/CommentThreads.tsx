@@ -47,7 +47,7 @@ export function holdsAny(thread: Thread, ids: readonly string[]): boolean {
 }
 
 /** Who did something, the way the history reads it: an agent by its client's name, with its icon. */
-export function ActorName({ actor }: { actor: Actor }) {
+export function ActorName({ actor }: { actor: Pick<Actor, "kind" | "agentName"> & { name: string | null } }) {
   return actor.kind === "agent" ? (
     <span className="flex flex-row items-center gap-1">
       <Bot size={12} aria-hidden="true" /> {actor.agentName ?? actor.name}
@@ -59,25 +59,29 @@ export function ActorName({ actor }: { actor: Actor }) {
 
 export function CommentThread({
   thread,
+  bodyIdPrefix,
   depth = 0,
   postedIds,
+  pinnedIds = postedIds,
   replyingTo,
   onReply,
   renderComposer,
 }: {
   thread: Thread;
+  bodyIdPrefix: string;
   depth?: number;
   /** What the viewer posted in this view: shown whole, and never collapsed away. */
   postedIds: readonly string[];
+  pinnedIds?: readonly string[];
   /** The comment whose reply composer is open, if any. */
   replyingTo: string | null;
-  onReply: (commentId: string) => void;
+  onReply?: (commentId: string) => void;
   /** The reply composer, drawn under the comment it answers. */
   renderComposer: (commentId: string) => ReactNode;
 }) {
   const { comment, replies } = thread;
   const author = comment.author.agentName ?? comment.author.name;
-  const open = replyingTo === comment.id;
+  const open = Boolean(onReply) && replyingTo === comment.id;
   return (
     <div className="flex flex-col gap-1">
       <article className="flex flex-row gap-3" aria-label={`Comment by ${author}`}>
@@ -94,12 +98,12 @@ export function CommentThread({
             </time>
           </div>
           <ClampedText initiallyExpanded={postedIds.includes(comment.id)}>
-            <MarkdownView markdown={comment.text} className="text-sm leading-relaxed text-[color:var(--jd-ink)]/85" />
+            <MarkdownView id={`${bodyIdPrefix}-${comment.id}`} markdown={comment.text} className="text-sm leading-relaxed text-[color:var(--jd-ink)]/85" />
           </ClampedText>
         </div>
       </article>
       {/* Outside the article, like the thread under it: the article is the comment's own words. */}
-      <div className="flex flex-row pl-11">
+      {onReply && <div className="flex flex-row pl-11">
         <Button
           type="button"
           register="ui"
@@ -113,7 +117,7 @@ export function CommentThread({
           <Reply size={14} aria-hidden="true" />
           <Text>Reply</Text>
         </Button>
-      </div>
+      </div>}
       {open && <div className="flex flex-col pl-11">{renderComposer(comment.id)}</div>}
       {replies.length > 0 && (
         <CollapsedList
@@ -127,13 +131,15 @@ export function CommentThread({
           items={replies}
           visible={VISIBLE_REPLIES}
           itemKey={(reply) => reply.comment.id}
-          pinned={(reply) => holdsAny(reply, postedIds)}
+          pinned={(reply) => holdsAny(reply, pinnedIds)}
           moreLabel={(hidden) => `Show ${hidden} more ${hidden === 1 ? "reply" : "replies"}`}
           renderItem={(reply) => (
             <CommentThread
               thread={reply}
+              bodyIdPrefix={bodyIdPrefix}
               depth={depth + 1}
               postedIds={postedIds}
+              pinnedIds={pinnedIds}
               replyingTo={replyingTo}
               onReply={onReply}
               renderComposer={renderComposer}

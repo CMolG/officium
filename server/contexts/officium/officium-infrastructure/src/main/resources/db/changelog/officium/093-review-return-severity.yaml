@@ -1,0 +1,14 @@
+databaseChangeLog:
+  # JAVA-2614: a send-back names its highest finding, P0 or P1 (a P2 never sends back). Expand only: a nullable
+  # column the previous release neither reads nor writes; a send-back from before it has no severity.
+  - changeSet:
+      id: 093-review-return-severity
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_review_return add column if not exists severity text;
+              alter table officium_card_review_return drop constraint if exists officium_card_review_return_severity_ck;
+              alter table officium_card_review_return add constraint officium_card_review_return_severity_ck
+                check (severity is null or severity in ('P0', 'P1'));

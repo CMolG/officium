@@ -3,7 +3,7 @@
  * redirect and the unit spec read one table. A later card adds an entry here together with its page and its copy.
  */
 
-export const SYSTEMA_ENTRIES = ["system-design"] as const;
+export const SYSTEMA_ENTRIES = ["system-design", "control-branches", "coverage", "statistics"] as const;
 
 export type SystemaEntry = (typeof SYSTEMA_ENTRIES)[number];
 

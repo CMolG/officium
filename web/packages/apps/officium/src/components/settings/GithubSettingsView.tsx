@@ -8,6 +8,7 @@ import { openUrl } from "@javadaba/sdk/platform";
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import type { GithubRepository } from "../../lib/backlog/types";
 import { useCopy } from "../../lib/i18n/use-copy";
+import { GithubIssuesSection } from "./GithubIssuesSection";
 import type { GithubRepositoriesState } from "./use-github-repositories";
 
 /** What the callback said when it sent the browser back here (`?github=`). */
@@ -69,7 +70,7 @@ export function GithubSettingsView({ projectId, github }: { projectId: string; g
           <Button
             type="button"
             register="ui"
-            className="min-h-11"
+            className="min-h-11 min-w-0 max-w-full whitespace-normal text-center"
             disabled={!authorizable}
             onClick={() => authorizeUrl && openUrl(authorizeUrl)}
           >
@@ -79,7 +80,7 @@ export function GithubSettingsView({ projectId, github }: { projectId: string; g
             type="button"
             register="ui"
             variant="outline"
-            className="min-h-11"
+            className="min-h-11 min-w-0 max-w-full whitespace-normal text-center"
             disabled={!authorizable}
             onClick={() => installUrl && openUrl(installUrl)}
           >
@@ -112,7 +113,7 @@ export function GithubSettingsView({ projectId, github }: { projectId: string; g
             </Text>
             <Text className="text-sm">{load.ownerOnly ? "Ask the owner to connect the repository this project's work happens in." : load.message}</Text>
             {!load.ownerOnly && (
-              <Button type="button" register="ui" variant="outline" className="min-h-11" onClick={retry}>
+              <Button type="button" register="ui" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal text-center" onClick={retry}>
                 Try again
               </Button>
             )}
@@ -135,6 +136,7 @@ export function GithubSettingsView({ projectId, github }: { projectId: string; g
             busy={busy}
             onAction={(repo) => void change(repo, false)}
           />
+          <GithubIssuesSection projectId={projectId} repos={load.value.connected} />
           <RepositoryList
             heading="Yours to connect"
             empty={
@@ -189,7 +191,7 @@ function RepositoryList({
                 type="button"
                 register="ui"
                 variant={action === "Connect" ? "solid" : "ghost"}
-                className="min-h-11"
+                className="min-h-11 min-w-0 max-w-full whitespace-normal text-center"
                 disabled={busy !== null}
                 aria-label={`${action} ${r.repo}`}
                 onClick={() => onAction(r.repo)}

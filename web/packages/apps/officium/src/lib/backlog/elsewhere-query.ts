@@ -7,6 +7,7 @@ export interface ElsewhereFilters {
   activePriorities: readonly Priority[];
   epicFilter: string;
   tagFilter: string;
+  assigneeFilter: string;
   executorFilter: Executor | null;
   categoryFilter: Category | null;
   blockedOnly: boolean;
@@ -28,6 +29,7 @@ export function elsewhereQueries(filters: ElsewhereFilters): { backlog: CardQuer
     ...(filters.activePriorities.length > 0 ? { priority: [...filters.activePriorities] } : {}),
     ...(filters.epicFilter ? { epic: filters.epicFilter } : {}),
     ...(filters.tagFilter ? { tag: filters.tagFilter } : {}),
+    ...(filters.assigneeFilter ? { assignee: filters.assigneeFilter } : {}),
     ...(filters.executorFilter ? { executor: filters.executorFilter } : {}),
     ...(filters.categoryFilter ? { category: filters.categoryFilter } : {}),
     ...(filters.blockedOnly ? { blocked: true } : {}),

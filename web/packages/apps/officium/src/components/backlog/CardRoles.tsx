@@ -1,4 +1,5 @@
-import { Badge } from "@javadaba/ui";
+import { Info } from "lucide-react";
+import { Badge, Button, Popover, PopoverContent, PopoverTrigger } from "@javadaba/ui";
 import { Link } from "@javadaba/ui/navigation";
 
 import { modLabel, modSheetHref, roleLabel, roleSheetHref } from "../../lib/backlog/role-config";
@@ -33,12 +34,28 @@ export function CardRoles({ card }: { card: Pick<Card, "eligibleRoles" | "runCon
     : [];
   return (
     <div>
-      <h3 className="mb-2 text-xs font-bold uppercase text-[color:var(--jd-muted)]">Roles for this status</h3>
+      <div className="mb-1 flex flex-row items-center gap-1">
+        <h3 className="text-xs font-bold uppercase text-[color:var(--jd-muted)]">Roles for this status</h3>
+        {/* JAVA-519: the table these come from is global configuration, set under Roles in the
+            navigation, not from inside a card. Saying where it went keeps it findable; it opens
+            from the trigger (JAVA-2080) instead of taking a permanent line. */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" register="ui" size="icon" variant="ghost" className="size-8 pointer-coarse:size-11" aria-label="About roles for this status">
+              <Info size={14} aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent data-testid="card-eligible-roles-note" className="max-w-72 text-xs text-[color:var(--jd-muted)]">
+            Who may work it now, and with which model: its category&apos;s roles for this status, plus its signals&apos;.
+            Each project sets them under Roles, in the navigation.
+          </PopoverContent>
+        </Popover>
+      </div>
       {card.eligibleRoles.length > 0 ? (
-        <ul data-testid="card-eligible-roles" aria-label="Roles for this status" className="flex flex-row flex-wrap gap-1.5">
+        <ul data-testid="card-eligible-roles" aria-label="Roles for this status" className="flex flex-row flex-wrap gap-x-1 gap-y-1 pointer-coarse:gap-y-0">
           {card.eligibleRoles.map((role) => (
             <li key={role} data-role={role}>
-              <Link href={roleSheetHref(role)} className="flex min-h-11 flex-row items-center rounded-[var(--radius-jd-sm)]">
+              <Link href={roleSheetHref(role)} className="flex flex-row items-center rounded-[var(--radius-jd-sm)] pointer-coarse:min-h-11">
                 <Badge tone="neutral" fill="subtle" register="tag">
                   {roleLabel(role)}
                 </Badge>
@@ -78,12 +95,6 @@ export function CardRoles({ card }: { card: Pick<Card, "eligibleRoles" | "runCon
           ))}
         </p>
       ))}
-      {/* JAVA-519: the table these come from is global configuration, set under Roles in the
-          navigation, not from inside a card. Saying where it went keeps it findable. */}
-      <p data-testid="card-eligible-roles-note" className="mt-1.5 text-xs text-[color:var(--jd-muted)]">
-        Who may work it now, and with which model: its category&apos;s roles for this status, plus its signals&apos;.
-        Each project sets them under Roles, in the navigation.
-      </p>
     </div>
   );
 }

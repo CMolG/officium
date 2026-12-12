@@ -83,4 +83,39 @@ class EpicUnitTest {
                 .contains(Phase.ACTION);
         assertThat(EpicUnit.ofEpic(todo, List.of(e, todo), List.of())).isEmpty();
     }
+
+    @Test
+    void whileTheSweepGoesOnTheReviewCheckpointsAreAReviewUnitOfTheirOwn() {
+        Card e = epic("JAVA-1").card();
+        Card reviewed = child("JAVA-2", "JAVA-1").status(Status.REVIEW).card();
+        Card todo = child("JAVA-3", "JAVA-1").card();
+        List<EpicCheckpoints.Checkpoint> checkpoints = EpicCheckpoints.of("JAVA-1", List.of(e, reviewed, todo),
+                List.of());
+
+        assertThat(EpicUnit.inFlightReview(e, checkpoints)).hasValueSatisfying(unit -> {
+            assertThat(unit.phase()).isEqualTo(Phase.REVIEW);
+            assertThat(unit.checkpoints()).extracting(c -> c.card().key()).containsExactly("JAVA-2");
+        });
+    }
+
+    @Test
+    void thereIsNoInFlightReviewWithNothingInReviewOrOnceTheSweepIsOver() {
+        Card e = epic("JAVA-1").card();
+        Card reviewed = child("JAVA-2", "JAVA-1").status(Status.REVIEW).card();
+        Card todo = child("JAVA-3", "JAVA-1").card();
+        Card spikeInReview = child("JAVA-4", "JAVA-1").status(Status.REVIEW).category(Category.SPIKE).card();
+
+        assertThat(EpicUnit.inFlightReview(e, EpicCheckpoints.of("JAVA-1", List.of(e, todo), List.of()))).isEmpty();
+        assertThat(EpicUnit.inFlightReview(e, EpicCheckpoints.of("JAVA-1", List.of(e, reviewed), List.of())))
+                .as("a swept epic is reviewed whole").isEmpty();
+        assertThat(EpicUnit.inFlightReview(e, EpicCheckpoints.of("JAVA-1", List.of(e, spikeInReview, todo),
+                List.of()))).as("a spike is worked alone").isEmpty();
+    }
+
+    @Test
+    void anInFlightReviewIsKeyedByItsEpicAndTheKeyReadsBack() {
+        assertThat(EpicUnit.reviewKey("JAVA-1")).isEqualTo("JAVA-1@review");
+        assertThat(EpicUnit.epicKeyOf("JAVA-1@review")).contains("JAVA-1");
+        assertThat(EpicUnit.epicKeyOf("JAVA-1")).isEmpty();
+    }
 }

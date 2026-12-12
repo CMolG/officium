@@ -35,11 +35,14 @@ final class McpDocHistory {
                         + "`Authorization: Bearer <code>`, reads the pages back with the same code to compare "
                         + "hashes, and DELETEs `importUrl` to close it. For one or two pages, use docs.upsert. Pages "
                         + "follow docs.schema; each saved page comes back with its lint `findings`, which never stop "
-                        + "it from saving.",
+                        + "it from saving, unless the project set `agentFrontmatter` to refuse: then a page with "
+                        + "wrong frontmatter comes back `rejected` (`doc_frontmatter_required`, with its `findings`) "
+                        + "and the rest of the batch goes on.",
                 McpOperation.WRITE, "officium:write",
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT),
-                (caller, params) -> docImports.issue(caller.accountId(), McpParams.uuid(params, "projectId")));
+                (caller, params) -> docImports.issue(caller.accountId(), McpParams.uuid(params, "projectId"),
+                        caller.signInFamily()));
     }
 
     /** JAVA-802: who is on a page. The beat and the leave are a person's open page and have no MCP twin. */
@@ -102,7 +105,9 @@ final class McpDocHistory {
                         }),
                 new McpOperation<>("docs.settings.get",
                         "The project's documentation settings: how many days recent versions are kept "
-                                + "(`historyDays`) and the bytes of pages, history, attachments and trash.",
+                                + "(`historyDays`), the icon `iconCulture` (western or chinese), `agentFrontmatter` (warn or refuse) with its "
+                                + "`tagVocabulary`, and the bytes of pages, history, "
+                                + "attachments and trash.",
                         McpOperation.READ, "officium:read",
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")),
                         Map.of("projectId", EX_PROJECT),
@@ -110,14 +115,38 @@ final class McpDocHistory {
                 new McpOperation<>("docs.settings.update",
                         "Sets how many days (0 to 3650, default 15) the two recent versions of a page are kept; the "
                                 + "heaviest never expires. Owner only. 0 keeps only the heaviest. It applies to kept "
-                                + "versions at once.",
+                                + "versions at once. `iconCulture` (western or chinese) picks the colors of automatic icons "
+                                + "and re-colors every page the rules colored; a person's icons stay. "
+                                + "`agentFrontmatter` (warn, the default, or refuse) makes docs.upsert and docs.importCode "
+                                + "refuse an agent's page that has no frontmatter, misses a required field or uses a tag "
+                                + "outside `tagVocabulary` (kebab-case, at most 200 tags of 1 to 40 characters, empty "
+                                + "declares none); a person's writes are saved with warnings either way. Send any field.",
                         McpOperation.WRITE, "officium:write",
-                        McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "historyDays",
-                                McpSchemas.integer(), "expectedVersion", McpSchemas.integer()),
-                                List.of("projectId", "historyDays")),
+                        McpSchemas.schema(
+                                Map.of("projectId", McpSchemas.string(), "iconCulture", McpSchemas.string(),
+                                        "historyDays", McpSchemas.integer(), "expectedVersion", McpSchemas.integer(),
+                                        "agentFrontmatter", McpSchemas.stringEnum("warn", "refuse"),
+                                        "tagVocabulary", McpSchemas.array(McpSchemas.string())),
+                                List.of("projectId")),
                         Map.of("projectId", EX_PROJECT, "historyDays", 30),
                         (caller, params) -> history.updateSettings(caller.accountId(),
                                 McpParams.uuid(params, "projectId"), McpParams.integer(params, "historyDays", null),
-                                McpParams.integer(params, "expectedVersion", null), caller.actor())));
+                                McpParams.string(params, "iconCulture", null),
+                                McpParams.string(params, "agentFrontmatter", null),
+                                params.hasNonNull("tagVocabulary")
+                                        ? McpParams.stringArray(params, "tagVocabulary")
+                                        : null,
+                                McpParams.integer(params, "expectedVersion", null), caller.actor())),
+                new McpOperation<>("docs.icons.backfill",
+                        "Gives every documentation page and collection the icon and color its subject calls for "
+                                + "(`doc://contracts/doc-iconography`). Idempotent; a person's icon is never touched. "
+                                + "Owner only. `dryRun` (default true) only counts: `changed`, `skippedPerson`, "
+                                + "`uncovered`, and `byIconColor` (\"icon/color\": pages).",
+                        McpOperation.WRITE, "officium:write",
+                        McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "dryRun", McpSchemas.bool()),
+                                List.of("projectId")),
+                        Map.of("projectId", EX_PROJECT, "dryRun", true),
+                        (caller, params) -> history.backfillIcons(caller.accountId(),
+                                McpParams.uuid(params, "projectId"), McpParams.bool(params, "dryRun", true))));
     }
 }

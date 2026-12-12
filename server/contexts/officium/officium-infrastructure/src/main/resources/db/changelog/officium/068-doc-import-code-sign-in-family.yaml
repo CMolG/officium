@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - changeSet:
+      id: 068-doc-import-code-sign-in-family
+      author: javadaba
+      context: default
+      comment: >
+        JAVA-1513. The OAuth token family (the MCP client's authorization) a documentation import
+        code was minted under, so disconnecting that client closes the code. Null from anything
+        else. Expand-only: a nullable column every earlier release ignores.
+      changes:
+        - sql:
+            sql: |
+              alter table officium_doc_import_code add column if not exists oauth_family_id uuid;
+              create index if not exists officium_doc_import_code_family_idx
+                on officium_doc_import_code (oauth_family_id) where oauth_family_id is not null;

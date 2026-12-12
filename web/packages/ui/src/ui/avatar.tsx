@@ -2,6 +2,9 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "../lib/cn";
 import { inkOn } from "../lib/luminance";
+import { initialsOf, type AvatarSize } from "./avatar.shared";
+
+export { initialsOf, type AvatarSize };
 
 /*
  * Avatar — a person as an ink disc with initials (Lib-Controls `.av`): 28 / 40 / 56. With a photo
@@ -14,23 +17,11 @@ import { inkOn } from "../lib/luminance";
  * beside it ("Editing now") or in the name's label, because a dot alone is color alone.
  */
 
-export type AvatarSize = "s" | "m" | "l";
-
 const SIZES: Record<AvatarSize, string> = {
   s: "size-7 text-[10px]",
   m: "size-10 text-[13px]",
   l: "size-14 text-[17px]",
 };
-
-/** "Sam Rivera" -> "SR", "sam" -> "S", "" -> "". */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return letters
-    .map((word) => Array.from(word)[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
 
 export interface AvatarProps extends Omit<ComponentProps<"span">, "children"> {
   /** Who it is. Read out as the avatar's name. */

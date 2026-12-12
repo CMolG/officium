@@ -42,6 +42,34 @@ export interface ToastLabels {
   hide: string;
 }
 
+export interface ToastViewportProps {
+  /** Partial overrides of the English defaults (`DEFAULT_TOAST_LABELS`). */
+  labels?: Partial<ToastLabels>;
+  /** Told how many toasts are on screen as the stack changes, and 0 when it leaves the page. */
+  onVisibleChange?: (count: number) => void;
+  /** Where the stack sits (one of six places). Wins over `corner`. Default: bottom right, the web's own. */
+  position?: ToastPosition;
+  /** Older spelling of `position`: "top" is top right, "bottom" is bottom right. */
+  corner?: "bottom" | "top";
+}
+
+/** The six places a toast stack can sit (OS-Notifications 5.05, Lib-Overlays § toast.stack). */
+export const TOAST_POSITIONS = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"] as const;
+export type ToastPosition = (typeof TOAST_POSITIONS)[number];
+
+/** The place a viewport draws at: `position`, else the older `corner`, else bottom right. */
+export function resolveToastPosition(position?: ToastPosition, corner?: "bottom" | "top"): ToastPosition {
+  return position ?? (corner === "top" ? "top-right" : "bottom-right");
+}
+
+/** The Tailwind classes that pin the stack to its side from the `sm` width up; a phone keeps the full width of its gutters. */
+export const TOAST_SIDE_CLASS: Record<"left" | "center" | "right", string> = {
+  left: "sm:right-auto sm:left-4 sm:w-full sm:max-w-sm",
+  center: "sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-sm",
+  right: "sm:left-auto sm:right-4 sm:w-full sm:max-w-sm",
+};
+export const toastSide = (position: ToastPosition) => position.slice(position.indexOf("-") + 1) as "left" | "center" | "right";
+
 export const DEFAULT_TOAST_LABELS: ToastLabels = {
   dismiss: "Dismiss",
   region: "Notifications",

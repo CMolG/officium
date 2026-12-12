@@ -141,7 +141,7 @@ export function markdownExtensions(
         linkOnPaste: true,
         // A card's text comes from other people and from agents: never let a link it carries act
         // on the page that shows it.
-        HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
+        HTMLAttributes: { rel: "noopener noreferrer nofollow ugc", target: "_blank" },
         // A page's own links (JAVA-796): `doc://` to a page, `member://` to a person. Neither can
         // run anything, and without them `setLink` refuses the link and the editor draws it empty.
         isAllowedUri: (url, ctx) => ctx.defaultValidate(url) || OWN_LINK.test(url),

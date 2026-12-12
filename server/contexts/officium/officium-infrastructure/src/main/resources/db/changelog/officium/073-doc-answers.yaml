@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # JAVA-812: one row per AI answer given (a "no answer" is never recorded), to count the monthly cap and to
+  # keep the vote. It holds no question and no answer text. Expand only: a table the previous release never names.
+  - changeSet:
+      id: 073-doc-answers
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_doc_answer (
+                id uuid primary key,
+                project_id uuid not null,
+                account_id uuid not null,
+                helpful boolean,
+                created_at timestamptz not null default now()
+              );
+              create index if not exists ix_officium_doc_answer_account_month
+                on officium_doc_answer (account_id, created_at);

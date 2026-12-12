@@ -165,6 +165,14 @@ public record Card(
                 updatedBy, deletedAt, clientKey, humanEdit, next, rank, signals, subtype, rejection, workflow);
     }
 
+    /** The card with what a person typed blanked, as a caller who may not read it is allowed to match it (JAVA-871). */
+    public Card withoutText() {
+        return new Card(id, projectId, key, number, CardVisibility.PLACEHOLDER_TITLE, null, null, status, runState,
+                priority, executor, category, order, estimate, epic, List.of(), List.of(), version, createdAt,
+                updatedAt, createdBy, updatedBy, deletedAt, clientKey, null, sprintId, rank, signals, subtype, null,
+                workflow);
+    }
+
     public Card withHumanEdit(HumanEdit edit) {
         return new Card(id, projectId, key, number, title, description, actionPlan, status, runState, priority,
                 executor, category, order, estimate, epic, tags, assignees, version, createdAt, updatedAt, createdBy,

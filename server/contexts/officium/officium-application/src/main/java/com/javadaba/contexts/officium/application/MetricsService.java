@@ -1,19 +1,24 @@
 package com.javadaba.contexts.officium.application;
 
+import com.javadaba.contexts.officium.domain.AssignmentReport;
 import com.javadaba.contexts.officium.domain.Card;
 import com.javadaba.contexts.officium.domain.CardTimeEntry;
-import com.javadaba.contexts.officium.domain.Category;
 import com.javadaba.contexts.officium.domain.DeliveryFlow;
+import com.javadaba.contexts.officium.domain.ExecutionPointReport;
 import com.javadaba.contexts.officium.domain.ModelPrices;
 import com.javadaba.contexts.officium.domain.OfficiumException;
+import com.javadaba.contexts.officium.domain.ProductProgress;
 import com.javadaba.contexts.officium.domain.ProfileRecommendationSettings;
 import com.javadaba.contexts.officium.domain.ProfileTally;
 import com.javadaba.contexts.officium.domain.RejectionTally;
 import com.javadaba.contexts.officium.domain.ReviewReturn;
+import com.javadaba.contexts.officium.domain.ReviewThroughput;
+import com.javadaba.contexts.officium.domain.HoldoutTally;
+import com.javadaba.contexts.officium.domain.ports.ProtectedPathsRepository;
+import com.javadaba.contexts.officium.domain.ports.SpendCapRepository;
+import com.javadaba.contexts.officium.domain.ports.SpendStopRepository;
 import com.javadaba.contexts.officium.domain.ReviewReturnTally;
 import com.javadaba.contexts.officium.domain.Sprint;
-import com.javadaba.contexts.officium.domain.TimeConcept;
-import com.javadaba.contexts.officium.domain.TimeSource;
 import com.javadaba.contexts.officium.domain.TokenCoverage;
 import com.javadaba.contexts.officium.domain.TokenUsage;
 import com.javadaba.contexts.officium.domain.ports.ActivityRepository;
@@ -30,12 +35,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -49,7 +50,8 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class MetricsService {
 
-    static final int LONGEST_OPEN = 10;
+    /** The {@code groupBy} that keys each review by its builder and reviewer pair (card://JAVA-2964). */
+    private static final String ASSIGNMENT = "assignment";
 
     private final ProjectAccessGuard guard;
     private final CardRepository cards;
@@ -61,21 +63,32 @@ public class MetricsService {
     private final ValueService valueReport;
     private final ModelPriceTable modelPrices;
     private final QualitySettingsRepository qualitySettings;
+    private final QuotaShareReport quota;
+    private final StartContextReport startContext;
+    private final SpendCapRepository spendCaps;
+    private final SpendStopRepository spendStops;
+    private final ProtectedPathsRepository protectedPaths;
     private final Clock clock;
 
     @Inject
     public MetricsService(ProjectAccessGuard guard, CardRepository cards, CardTimeEntryRepository entries,
             ActivityRepository activity, SprintRepository sprints, CardReviewReturnRepository reviewReturns,
             QualityLedger quality, ValueService valueReport, ModelPriceTable modelPrices,
-            QualitySettingsRepository qualitySettings) {
+            QualitySettingsRepository qualitySettings, QuotaShareReport quota, StartContextReport startContext,
+            SpendCapRepository spendCaps, SpendStopRepository spendStops, ProtectedPathsRepository protectedPaths) {
         this(guard, cards, entries, activity, sprints, reviewReturns, quality, valueReport, modelPrices,
-                qualitySettings, Clock.systemUTC());
+                qualitySettings, quota, startContext, spendCaps, spendStops, protectedPaths, Clock.systemUTC());
     }
 
     MetricsService(ProjectAccessGuard guard, CardRepository cards, CardTimeEntryRepository entries,
             ActivityRepository activity, SprintRepository sprints, CardReviewReturnRepository reviewReturns,
             QualityLedger quality, ValueService valueReport, ModelPriceTable modelPrices,
-            QualitySettingsRepository qualitySettings, Clock clock) {
+            QualitySettingsRepository qualitySettings, QuotaShareReport quota, StartContextReport startContext,
+            SpendCapRepository spendCaps, SpendStopRepository spendStops, ProtectedPathsRepository protectedPaths,
+            Clock clock) {
+        this.protectedPaths = protectedPaths;
+        this.spendCaps = spendCaps;
+        this.spendStops = spendStops;
         this.guard = guard;
         this.cards = cards;
         this.entries = entries;
@@ -86,7 +99,15 @@ public class MetricsService {
         this.valueReport = valueReport;
         this.modelPrices = modelPrices;
         this.qualitySettings = qualitySettings;
+        this.quota = quota;
+        this.startContext = startContext;
         this.clock = clock;
+    }
+
+    /** The start contexts and canary alarms of a window (card://JAVA-1854), reached from here for the same reason. */
+    public StartContextReport.View startContext(UUID accountId, UUID projectId, String machine, String kind,
+            LocalDate from, LocalDate to) {
+        return startContext.view(accountId, projectId, machine, kind, from, to);
     }
 
     /** The value report of a month (card://JAVA-1047), reached from here so the MCP registry keeps its size. */
@@ -97,6 +118,12 @@ public class MetricsService {
     /** A period by dates ({@code from}/{@code to}, inclusive), or a sprint's: from when it started to
      *  when it closed, or to now while it's active. */
     public MetricsView metrics(UUID accountId, UUID projectId, LocalDate from, LocalDate to, UUID sprintId) {
+        return metrics(accountId, projectId, from, to, sprintId, null);
+    }
+
+    /** {@code groupBy}: a dimension of the execution point (card://JAVA-2193); adds the {@code executionPoints} block. */
+    public MetricsView metrics(UUID accountId, UUID projectId, LocalDate from, LocalDate to, UUID sprintId,
+            String groupBy) {
         guard.requireAccess(projectId, accountId);
         Instant now = Instant.now(clock);
         Instant start;
@@ -138,104 +165,60 @@ public class MetricsService {
         List<ReviewReturn> returns = reviewReturns.listByProject(projectId);
 
         ModelPrices prices = modelPrices.prices();
+        ProfileTally.Input profileInput = ProfileInputs.of(quality, projectId, byId, returns, timeInPeriod, start, end,
+                recorded.keySet());
+        ReviewThroughput throughput = ReviewThroughput.of(profileInput.outcomes(), moves, timeInPeriod, start, end);
         return new MetricsView(new MetricsView.Period(fromDate, toDate, sprintId), delivered.size(),
-                hours(timeInPeriod), MetricsTokens.tokens(timeInPeriod, coverage.perDelivery(), prices),
+                MetricsSections.hours(timeInPeriod), MetricsTokens.tokens(timeInPeriod, coverage.perDelivery(), prices),
                 coverage.view(), MetricsTokens.contributions(delivered, timeInPeriod, prices),
-                byCategory(delivered, byId, projectId),
-                longestOpen(byId.values(), lastArrivals, now),
-                rejected(RejectionTally.of(byId.values(), lastArrivals, start, end)),
-                reviewReturns(ReviewReturnTally.of(byId, returns, moves, start, end)),
-                ProfileTally.of(ProfileInputs.of(quality, projectId, byId, returns, timeInPeriod, start, end,
-                        recorded.keySet()),
-                        qualitySettings.profileRecommendations(projectId)
-                                .orElse(ProfileRecommendationSettings.DEFAULTS)));
-    }
-
-    /** The cards the period rejected, by reason and category (card://JAVA-1415). */
-    private static MetricsView.Rejected rejected(RejectionTally tally) {
-        return new MetricsView.Rejected(tally.total(),
-                tally.byReason().stream().map(r -> new MetricsView.ReasonCount(r.reason().wire(), r.count())).toList(),
-                tally.byCategory().stream().map(c -> new MetricsView.CategoryCount(
-                        c.category() == null ? null : c.category().wire(), c.count())).toList());
-    }
-
-    /** The send-backs of the period, by reason and category, and the first-time pass share (card://JAVA-1416). */
-    private static MetricsView.ReviewReturns reviewReturns(ReviewReturnTally tally) {
-        return new MetricsView.ReviewReturns(tally.total(),
-                tally.byReason().stream().map(r -> new MetricsView.ReasonCount(r.reason().wire(), r.count())).toList(),
-                tally.byCategory().stream().map(c -> new MetricsView.CategoryCount(
-                        c.category() == null ? null : c.category().wire(), c.count())).toList(),
-                new MetricsView.FirstTimePass(tally.firstTimePass().passed(), tally.firstTimePass().firstTime(),
-                        tally.firstTimePass().share()));
-    }
-
-    /** Imputed is every agent's, from runs and from sessions; refine, test and work split the same total
-     *  by what it was spent on (JAVA-245, JAVA-983). */
-    private static MetricsView.Hours hours(List<CardTimeEntry> time) {
-        double manual = time.stream().filter(e -> e.source() == TimeSource.MANUAL).mapToDouble(CardTimeEntry::hours)
-                .sum();
-        double total = time.stream().mapToDouble(CardTimeEntry::hours).sum();
-        double refine = time.stream().filter(e -> e.concept() == TimeConcept.REFINE)
-                .mapToDouble(CardTimeEntry::hours).sum();
-        double test = time.stream().filter(e -> e.concept() == TimeConcept.TEST)
-                .mapToDouble(CardTimeEntry::hours).sum();
-        return new MetricsView.Hours(round(total), round(total - manual), round(manual), round(refine), round(test),
-                round(total - refine - test));
-    }
-
-    /** Per category of the cards delivered. The mean of logged hours counts only cards with any: a
-     *  card nobody logged time on says nothing about how long its kind takes. */
-    private List<MetricsView.CategoryStat> byCategory(List<DeliveryFlow.Delivery> delivered, Map<UUID, Card> byId,
-            UUID projectId) {
-        if (delivered.isEmpty()) {
-            return List.of();
-        }
-        Map<UUID, Double> loggedByCard = entries.totalHoursByCard(projectId);
-        Map<Optional<Category>, List<DeliveryFlow.Delivery>> groups = new LinkedHashMap<>();
-        for (DeliveryFlow.Delivery delivery : delivered) {
-            groups.computeIfAbsent(Optional.ofNullable(byId.get(delivery.cardId()).category()),
-                    k -> new ArrayList<>()).add(delivery);
-        }
-        List<MetricsView.CategoryStat> result = new ArrayList<>();
-        for (Map.Entry<Optional<Category>, List<DeliveryFlow.Delivery>> group : groups.entrySet()) {
-            List<DeliveryFlow.Delivery> items = group.getValue();
-            Double meanCycle = mean(items.stream().map(DeliveryFlow.Delivery::cycleHours).filter(Objects::nonNull)
-                    .toList());
-            Double meanLogged = mean(items.stream().map(d -> loggedByCard.get(d.cardId()))
-                    .filter(h -> h != null && h > 0).toList());
-            result.add(new MetricsView.CategoryStat(group.getKey().map(Category::wire).orElse(null), items.size(),
-                    meanCycle, meanLogged));
-        }
-        result.sort(Comparator.comparingInt(MetricsView.CategoryStat::delivered).reversed());
-        return result;
-    }
-
-    private static List<MetricsView.OpenCard> longestOpen(java.util.Collection<Card> all,
-            Map<UUID, Instant> lastArrivals, Instant now) {
-        return all.stream()
-                .filter(c -> !c.status().finished() && !c.status().closed())
-                .sorted(Comparator.comparing(Card::createdAt))
-                .limit(LONGEST_OPEN)
-                .map(c -> new MetricsView.OpenCard(c.key(), c.title(), c.status().wire(),
-                        c.category() == null ? null : c.category().wire(),
-                        round(DeliveryFlow.hoursBetween(c.createdAt(), now)),
-                        round(DeliveryFlow.hoursBetween(lastArrivals.getOrDefault(c.id(), c.createdAt()), now))))
-                .toList();
-    }
-
-    private static Double mean(List<Double> values) {
-        return values.isEmpty() ? null : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+                delivered.isEmpty()
+                        ? List.of()
+                        : MetricsSections.byCategory(delivered, byId, entries.totalHoursByCard(projectId)),
+                MetricsSections.longestOpen(byId.values(), lastArrivals, now),
+                MetricsSections.rejected(RejectionTally.of(byId.values(), lastArrivals, start, end)),
+                MetricsSections.reviewReturns(ReviewReturnTally.of(byId, returns, moves, start, end)),
+                ProfileTally.of(profileInput, qualitySettings.profileRecommendations(projectId)
+                        .orElse(ProfileRecommendationSettings.DEFAULTS)),
+                quota.of(projectId, start, end, timeInPeriod, deliveredCards, byId, prices),
+                quality.holdoutEnabled(projectId)
+                        ? HoldoutTally.of(quality.holdout().listVerdictsBetween(projectId, start, end))
+                        : null,
+                MetricsSpendCaps.of(projectId, spendCaps, spendStops, byId, start, end),
+                MetricsProtectedPaths.of(projectId, protectedPaths, byId, start, end),
+                groupBy == null || ASSIGNMENT.equals(groupBy)
+                        ? null
+                        : ExecutionPointReport.of(ProfileInputs.withPeriodRuns(profileInput, quality, projectId),
+                                groupBy),
+                ASSIGNMENT.equals(groupBy)
+                        ? AssignmentReport.of(ProfileInputs.withDefectHistory(
+                                ProfileInputs.withPeriodRuns(profileInput, quality, projectId), quality),
+                                DeliveryFlow.approvals(moves), prices)
+                        : null,
+                throughput.approvals(), throughput.approvalsPerSlotHour(), round(throughput.loopAgentHours()),
+                throughput.rounds(),
+                ProductProgress.of(byId, lastArrivals, recorded, profileInput.defects(), start, end));
     }
 
     static double round(double hours) {
         return Math.round(hours * 100) / 100.0;
     }
 
-    /** Wire shape (contract §8.3). {@code profiles}: by AI work profile (card://JAVA-1527). */
+    /** Wire shape (contract §8.3). {@code profiles}: by AI work profile (card://JAVA-1527). {@code approvals}: cards
+     *  whose first arrival at deploy or done falls in the period; {@code approvalsPerSlotHour}: per loop agent hour
+     *  ({@code loopAgentHours}), null with none; {@code rounds}: reviews, approvals and send-backs of the card's 1st,
+     *  2nd and 3rd-or-later review (card://JAVA-2844). */
     public record MetricsView(Period period, int delivered, Hours hours, Tokens tokens,
             TokenCoverage.View tokenCoverage, List<Contribution> contributions, List<CategoryStat> byCategory,
             List<OpenCard> longestOpen,
-            Rejected rejected, ReviewReturns reviewReturns, ProfileTally.View profiles) {
+            Rejected rejected, ReviewReturns reviewReturns, ProfileTally.View profiles,
+            QuotaShareReport.View quotaShare,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) HoldoutTally.Counts holdoutChecks,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) MetricsSpendCaps spendCaps,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) MetricsProtectedPaths protectedPaths,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) ExecutionPointReport.View executionPoints,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) AssignmentReport.View assignments,
+            int approvals, Double approvalsPerSlotHour, double loopAgentHours, List<ReviewThroughput.Round> rounds,
+            ProductProgress productProgress) {
 
         public record Period(LocalDate from, LocalDate to, UUID sprintId) {
         }

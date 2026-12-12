@@ -15,6 +15,35 @@ import java.util.Optional;
  */
 public record EpicUnit(Card epic, Phase phase, List<EpicCheckpoints.Checkpoint> checkpoints) {
 
+    /** card://JAVA-2314: the key of an epic's in-flight review unit is the epic's key plus this suffix. */
+    public static final String REVIEW_SUFFIX = "@review";
+
+    public static String reviewKey(String epicKey) {
+        return epicKey + REVIEW_SUFFIX;
+    }
+
+    /** The epic key of an in-flight review unit's key, empty for any other key. */
+    public static Optional<String> epicKeyOf(String unitKey) {
+        return unitKey != null && unitKey.endsWith(REVIEW_SUFFIX)
+                ? Optional.of(unitKey.substring(0, unitKey.length() - REVIEW_SUFFIX.length()))
+                : Optional.empty();
+    }
+
+    private static boolean reviewable(EpicCheckpoints.Checkpoint checkpoint) {
+        return checkpoint.card().status() == Status.REVIEW && checkpoint.card().executor() == Executor.AI
+                && checkpoint.card().category() != Category.SPIKE;
+    }
+
+    /**
+     * card://JAVA-2314: while the sweep is live ({@link #of} answers action) the epic's Review checkpoints are a
+     * review unit of their own, so a checkpoint completed first is not held for the last one. It covers only those.
+     */
+    public static Optional<EpicUnit> inFlightReview(Card epic, List<EpicCheckpoints.Checkpoint> checkpoints) {
+        List<EpicCheckpoints.Checkpoint> waiting = checkpoints.stream().filter(EpicUnit::reviewable).toList();
+        return of(epic, checkpoints).filter(unit -> unit.phase() == Phase.ACTION && !waiting.isEmpty())
+                .map(unit -> new EpicUnit(epic, Phase.REVIEW, waiting));
+    }
+
     /** The unit {@code card} belongs to, or empty when it is worked as itself; {@code project} is the whole project. */
     public static Optional<EpicUnit> of(Card card, List<Card> project, List<CardLink> blocksEdges) {
         Optional<Phase> phase = Phase.of(card.status());
@@ -40,8 +69,7 @@ public record EpicUnit(Card epic, Phase phase, List<EpicCheckpoints.Checkpoint> 
         if (action) {
             return Optional.of(new EpicUnit(epic, Phase.ACTION, checkpoints));
         }
-        boolean review = checkpoints.stream().anyMatch(c -> c.card().status() == Status.REVIEW
-                && c.card().executor() == Executor.AI && c.card().category() != Category.SPIKE);
+        boolean review = checkpoints.stream().anyMatch(EpicUnit::reviewable);
         return review ? Optional.of(new EpicUnit(epic, Phase.REVIEW, checkpoints)) : Optional.empty();
     }
 
@@ -51,5 +79,13 @@ public record EpicUnit(Card epic, Phase phase, List<EpicCheckpoints.Checkpoint> 
             return Optional.empty();
         }
         return of(epic, EpicCheckpoints.of(epic.key(), project, blocksEdges));
+    }
+
+    /** The cards the unit is worked in, as {@link #of} groups them: agent cards in action or review. */
+    public java.util.Set<java.util.UUID> sweptCards() {
+        return checkpoints.stream().map(EpicCheckpoints.Checkpoint::card)
+                .filter(card -> card.executor() == Executor.AI && card.category() != Category.SPIKE)
+                .filter(card -> Phase.of(card.status()).filter(p -> p == Phase.ACTION || p == Phase.REVIEW).isPresent())
+                .map(Card::id).collect(java.util.stream.Collectors.toSet());
     }
 }

@@ -41,6 +41,8 @@ public record DocPage(UUID id, UUID projectId, String path, String title, String
     public static final String SEARCH_PATH = "documentation/search";
     /** The web's templates section (JAVA-801): reserved the same way. */
     public static final String TEMPLATES_PATH = "documentation/templates";
+    /** The web's capability-executions section (JAVA-1839): reserved the same way. */
+    public static final String CAPABILITY_EXECUTIONS_PATH = "documentation/capability-executions";
 
     /**
      * Officium's own pages (JAVA-783): one read-only set, shipped with the API and shown in every
@@ -140,6 +142,7 @@ public record DocPage(UUID id, UUID projectId, String path, String title, String
             case RECENT_PATH -> "your recent pages";
             case SEARCH_PATH -> "the search";
             case TEMPLATES_PATH -> "the templates";
+            case CAPABILITY_EXECUTIONS_PATH -> "the capability executions";
             default -> null;
         };
     }

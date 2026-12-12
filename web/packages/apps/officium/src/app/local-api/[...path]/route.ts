@@ -14,13 +14,16 @@ const DEFAULT_API = "http://127.0.0.1:8190";
 /** Hop-by-hop or origin-bound headers that must not travel to the API. */
 const DROPPED = ["host", "connection", "content-length", "cookie", "accept-encoding", "origin", "referer"];
 
+/** The API matches `:verb` routes on the raw path, so the colon must not be percent-encoded. */
+const encodeSegment = (segment: string) => encodeURIComponent(segment).replace(/%3A/gi, ":");
+
 type Context = { params: Promise<{ path: string[] }> };
 
 async function forward(request: NextRequest, { params }: Context): Promise<Response> {
   if (!IS_LOCAL) return new Response("Not found", { status: 404 });
   const { path } = await params;
   const base = (process.env.OFFICIUM_API_URL || DEFAULT_API).replace(/\/+$/, "");
-  const target = `${base}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
+  const target = `${base}/${path.map(encodeSegment).join("/")}${request.nextUrl.search}`;
 
   const headers = new Headers(request.headers);
   for (const name of DROPPED) headers.delete(name);

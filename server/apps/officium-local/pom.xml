@@ -12,6 +12,7 @@
     <artifactId>officium-local</artifactId>
     <name>officium-local</name>
     <dependencies>
+        <dependency><groupId>org.eclipse.microprofile.openapi</groupId><artifactId>microprofile-openapi-api</artifactId></dependency>
         <dependency><groupId>com.javadaba</groupId><artifactId>officium-infrastructure</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>com.javadaba</groupId><artifactId>platform-mcp</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>com.javadaba</groupId><artifactId>platform-scheduling</artifactId><version>${project.version}</version></dependency>

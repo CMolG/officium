@@ -18,6 +18,7 @@ import com.javadaba.contexts.officium.application.CardDetailService;
 import com.javadaba.contexts.officium.application.CardWorkflowService;
 import com.javadaba.contexts.officium.application.CardFormService;
 import com.javadaba.contexts.officium.application.CardRequestService;
+import com.javadaba.contexts.officium.application.CardRestrictionService;
 import com.javadaba.contexts.officium.application.CardService;
 import com.javadaba.contexts.officium.application.CardTimeService;
 import com.javadaba.contexts.officium.application.CardView;
@@ -25,9 +26,11 @@ import com.javadaba.contexts.officium.application.ChangelogService;
 import com.javadaba.contexts.officium.application.DocAttachmentService;
 import com.javadaba.contexts.officium.application.DocCommentService;
 import com.javadaba.contexts.officium.application.DocHistoryService;
+import com.javadaba.contexts.officium.application.DocGraphService;
 import com.javadaba.contexts.officium.application.DocMoveService;
 import com.javadaba.contexts.officium.application.DocPresenceService;
 import com.javadaba.contexts.officium.application.DocStarService;
+import com.javadaba.contexts.officium.application.DocSubscriptionService;
 import com.javadaba.contexts.officium.application.DocImportService;
 import com.javadaba.contexts.officium.application.DocLifecycleService;
 import com.javadaba.contexts.officium.application.DocSchema;
@@ -35,6 +38,12 @@ import com.javadaba.contexts.officium.application.DocService;
 import com.javadaba.contexts.officium.application.DocSearchService;
 import com.javadaba.contexts.officium.application.DocTreeService;
 import com.javadaba.contexts.officium.application.HeartbeatService;
+import com.javadaba.contexts.officium.application.HoldoutCheckService;
+import com.javadaba.contexts.officium.application.ProtectedPathsService;
+import com.javadaba.contexts.officium.application.SpendCapAdminService;
+import com.javadaba.contexts.officium.application.SpendCapAnswerService;
+import com.javadaba.contexts.officium.application.SystemaService;
+import com.javadaba.contexts.officium.application.TelemetrySettingsService;
 import com.javadaba.contexts.officium.application.ProjectMembershipService;
 import com.javadaba.contexts.officium.application.QualitySettingsService;
 import com.javadaba.contexts.officium.application.ProjectMachineService;
@@ -42,7 +51,8 @@ import com.javadaba.contexts.officium.application.AgentAttention;
 import com.javadaba.contexts.officium.application.ProjectService;
 import com.javadaba.contexts.officium.application.PrecedenceService;
 import com.javadaba.contexts.officium.application.PriorFailureService;
-import com.javadaba.contexts.officium.application.QualitySettingsService;
+import com.javadaba.contexts.officium.application.TermService;
+import com.javadaba.contexts.officium.application.WakeReasonSettings;
 import com.javadaba.contexts.officium.application.RoleMatrixService;
 import com.javadaba.contexts.officium.application.WorkProfileService;
 import com.javadaba.contexts.officium.application.AutoloopService;
@@ -52,8 +62,10 @@ import com.javadaba.contexts.officium.application.MetricsService;
 import com.javadaba.contexts.officium.application.OrganizationService;
 import com.javadaba.contexts.officium.application.SprintService;
 import com.javadaba.contexts.officium.application.TestHistoryService;
+import com.javadaba.contexts.officium.application.WritingService;
 import com.javadaba.contexts.officium.domain.SprintState;
 import com.javadaba.contexts.officium.application.backlog.BacklogImportExportService;
+import com.javadaba.contexts.officium.application.github.GithubIssueIntakeSettings;
 import com.javadaba.contexts.officium.application.github.GithubService;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.Assignee;
@@ -116,14 +128,26 @@ public class OfficiumMcpRegistry {
             DocPresenceService docPresence, DocMoveService docMoves, DocAttachmentService docFiles,
             DocSearchService docSearch, DocCommentService docComments, WorkProfileService profiles,
             AutoloopService autoloops, CardWorkflowService cardWorkflows, PrecedenceService precedence,
-            PriorFailureService priorFailures, QualitySettingsService qualitySettings) {
-        this.registry = new McpOperationRegistry<>(buildOperations(projects, members, cards, details,
-                comments, time,
-                activityService, backlog, agentWork, machines, quota, sprints, metrics, organization, docs, changelog,
-                roleMatrices, github, sessionQueue, heartbeat, testHistory, docImports, docSchema, docTree, cardForms,
-                cardRequests, attention, docHistory, docLifecycle, docPresence, docMoves, docStars, docFiles,
-                docSearch, docComments, profiles, autoloops, cardWorkflows, precedence, priorFailures,
-                qualitySettings));
+            PriorFailureService priorFailures, QualitySettingsService qualitySettings,
+            HoldoutCheckService holdoutChecks, SpendCapAdminService spendCaps, SpendCapAnswerService spendCapAnswers,
+            GithubIssueIntakeSettings issueIntake, ProtectedPathsService protectedPaths,
+            TelemetrySettingsService telemetry, WakeReasonSettings wakeReasons, DocSubscriptionService docSubscriptions,
+            CardRestrictionService restrictions, DocGraphService docGraph, TermService termStore,
+            WritingService writing, com.javadaba.contexts.officium.application.DocPublicLinkService links,
+            SystemaService systema, com.javadaba.contexts.officium.application.CardContractEvaluator contracts,
+            com.javadaba.contexts.officium.application.MatrixOptionService matrixOptions,
+            HomeReads homeMetrics,
+            SharingReads sharing,
+            CapabilityOperations caps, com.javadaba.contexts.officium.application.CardAttachmentService files) {
+        List<McpOperation<OfficiumCaller>> operations = new ArrayList<>(buildOperations(projects, members, cards,
+                details, comments, time, activityService, backlog, agentWork, machines, quota, sprints, metrics,
+                organization, docs, changelog, roleMatrices, github, sessionQueue, heartbeat, testHistory, docImports,
+                docSchema, docTree, cardForms, cardRequests, attention, docHistory, docLifecycle, docPresence, docMoves,
+                docStars, docFiles, docSearch, docComments, profiles, autoloops, cardWorkflows, precedence,
+                priorFailures, qualitySettings, wakeReasons, docSubscriptions, restrictions, termStore, writing));
+        operations.addAll(McpRegistryExtras.operations(holdoutChecks, spendCaps, spendCapAnswers, issueIntake,
+                protectedPaths, telemetry, docGraph, links, systema, matrixOptions, homeMetrics, sharing, caps, files));
+        this.registry = new McpOperationRegistry<>(McpCardContracts.decorate(operations, contracts));
     }
 
     public McpOperationRegistry<OfficiumCaller> registry() {
@@ -132,7 +156,7 @@ public class OfficiumMcpRegistry {
 
     /** Who is calling: the account an OAuth token was issued for, and the {@link Actor} every
      *  mutation records (contract §1.1) -- {@code Actor.agent(accountId, clientName)} for MCP. */
-    public record OfficiumCaller(UUID accountId, Actor actor) {
+    public record OfficiumCaller(UUID accountId, Actor actor, UUID signInFamily) {
     }
 
     // ── the table ───────────────────────────────────────────────────────────────────────────
@@ -152,7 +176,9 @@ public class OfficiumMcpRegistry {
             DocPresenceService docPresence, DocMoveService docMoves, DocStarService docStars,
             DocAttachmentService docFiles, DocSearchService docSearch, DocCommentService docComments,
             WorkProfileService profiles, AutoloopService autoloops, CardWorkflowService cardWorkflows,
-            PrecedenceService precedence, PriorFailureService priorFailures, QualitySettingsService qualitySettings) {
+            PrecedenceService precedence, PriorFailureService priorFailures, QualitySettingsService qualitySettings,
+            WakeReasonSettings wakeReasons, DocSubscriptionService docSubscriptions,
+            CardRestrictionService restrictions, TermService termStore, WritingService writing) {
         List<McpOperation<OfficiumCaller>> list = new ArrayList<>();
 
         list.add(new McpOperation<>("meta.states", "The fixed vocabulary (statuses/priorities/runStates/executors/"
@@ -213,6 +239,8 @@ public class OfficiumMcpRegistry {
 
         list.addAll(McpProjectStandards.operations(projects));
         list.addAll(McpPriorFailures.operations(priorFailures, qualitySettings));
+        list.addAll(McpWakeReasons.operations(wakeReasons));
+        list.addAll(McpTerms.operations(termStore));
 
         list.addAll(McpRoleMatrix.operations(roleMatrices));
         list.addAll(McpPrecedence.operations(precedence));
@@ -223,13 +251,13 @@ public class OfficiumMcpRegistry {
                 Map.of("projectId", EX_PROJECT),
                 (caller, params) -> members.list(caller.accountId(), McpParams.uuid(params, "projectId"))));
 
-        list.add(McpCardSearch.operation(cards));
+        list.add(McpCardSearch.operation(cards, cardRequests, agentWork, roleMatrices));
 
         list.add(new McpOperation<>("cards.get",
                 "One card's full detail (comments, time entries, attachments included) by key (\"OFF-12\") or id. "
                         + "`eligibleRoles` are the Fluxor roles that may work it now, from its category, the "
                         + "phase its status is in and its `signals` (meta.states' `roleMatrix`); `runConfigs` "
-                        + "gives each of them its {model, effort} and `toolTier`, and `runConfig` the cell's. An "
+                        + "gives each of them its {provider, model, effort} and `toolTier` (`provider` defaults to `claude-code`; meta.states lists the providers and their efforts), and `runConfig` the cell's. An "
                         + "epic also "
                         + "carries `epicChildren`, how many cards belong to it (a card whose `epic` names its key, "
                         + "or the label only this epic carries), and `epicChildrenOpen`, how many of them are not "
@@ -241,7 +269,7 @@ public class OfficiumMcpRegistry {
                         List.of("projectId", "keyOrId")),
                 Map.of("projectId", EX_PROJECT, "keyOrId", "OFF-12"),
                 (caller, params) -> details.get(caller.accountId(), McpParams.uuid(params, "projectId"),
-                        McpParams.requiredString(params, "keyOrId"))));
+                        McpParams.requiredString(params, "keyOrId"), caller.actor().kind())));
 
         list.addAll(McpCardNext.operations(agentWork));
 
@@ -249,23 +277,25 @@ public class OfficiumMcpRegistry {
                 "Cards only a person can do -- \"not yours\" by design -- still in refine, todo or doing: from "
                         + "ready on the person's part is done. Pass assignee=\"me\" for what needs YOU "
                         + "specifically. `humanEditPending: true` on one means the person changed it since an "
-                        + "agent last looked: the step it waits on may be done.",
+                        + "agent last looked: the step it waits on may be done. Also lists the AI cards an agent waits on a "
+                        + "person for through an OPEN request (`request` inline: action, detail, why); the person "
+                        + "answers it on the board and the agent closes it with cards.closeRequest.",
                 READ, SCOPE_READ,
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "assignee", McpSchemas.string()),
                         List.of("projectId")),
                 Map.of("projectId", EX_PROJECT),
-                (caller, params) -> McpWallGate.needsHuman(cards, cardForms, caller, params)));
+                (caller, params) -> McpWallGate.needsHuman(cards, cardForms, cardRequests, caller, params)));
 
         list.add(new McpOperation<>("cards.activity",
                 "The project's (or one card's) change log, newest first, with cursor paging.", READ, SCOPE_READ,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "cursor",
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "cursor",
                         McpSchemas.string(), "limit", McpSchemas.integer()), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT),
                 (caller, params) -> activityService.list(caller.accountId(), McpParams.uuid(params, "projectId"),
                         McpCardRef.optionalId(cards, caller, params), McpParams.string(params, "cursor", null),
                         McpParams.integer(params, "limit", 50))));
 
-        list.add(McpCardCreate.operation(cards, cardForms, details, agentWork, cardWorkflows));
+        list.add(McpCardCreate.operation(cards, cardForms, details, agentWork, cardWorkflows, wakeReasons));
 
         list.add(new McpOperation<>("cards.update",
                 "Partial update of a card's own fields (title/description/actionPlan/priority/category/"
@@ -307,7 +337,7 @@ public class OfficiumMcpRegistry {
                         + "reviewing the change -- whether or not you act on it. Not versioned: it never "
                         + "conflicts with a person's open edit.",
                 WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string()),
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema()),
                         List.of("projectId", "cardId")),
                 Map.of("projectId", EX_PROJECT, "cardId", "OFF-12"),
                 (caller, params) -> cards.acknowledgeHumanEdit(caller.accountId(), McpParams.uuid(params, "projectId"),
@@ -323,7 +353,7 @@ public class OfficiumMcpRegistry {
                         + "(`epic_not_workable`): work its children. " + MACHINE_HINT,
                 WRITE, SCOPE_WRITE,
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "expectedVersion",
                                 McpSchemas.integer(), "runState", runStateEnum(), "machine", McpSchemas.string()),
                         List.of("projectId", "cardId", "expectedVersion", "runState")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "expectedVersion", 1, "runState", "running"),
@@ -346,7 +376,7 @@ public class OfficiumMcpRegistry {
                         + "`human_card_not_runnable`, and `true` on an epic `epic_not_workable`. " + MACHINE_HINT,
                 WRITE, SCOPE_WRITE,
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "activelyWorking",
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "activelyWorking",
                                 McpSchemas.bool(), "machine", McpSchemas.string()),
                         List.of("projectId", "cardId", "activelyWorking")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "activelyWorking", true),
@@ -369,37 +399,20 @@ public class OfficiumMcpRegistry {
                         + "characters; the last 50 lines are kept. Not on an epic (`epic_not_workable`). "
                         + MACHINE_HINT,
                 WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "text",
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "text",
                         McpSchemas.string(), "machine", McpSchemas.string()), List.of("projectId", "cardId", "text")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "text", "Running the test suite"),
                 (caller, params) -> agentWork.reportStatus(caller.accountId(), McpParams.uuid(params, "projectId"),
                         McpParams.requiredString(params, "cardId"), McpParams.requiredString(params, "text"),
                         caller.actor())));
 
-        list.add(new McpOperation<>("cards.working",
-                "The cards an agent is actively working on right now in this project, each with its live "
-                        + "status lines (newest first). Check it before picking a card, so two agents don't work "
-                        + "the same one.",
-                READ, SCOPE_READ,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")),
-                Map.of("projectId", EX_PROJECT),
-                (caller, params) -> agentWork.active(caller.accountId(), McpParams.uuid(params, "projectId"))));
-
-        list.add(new McpOperation<>("cards.workingEverywhere",
-                "cards.working over every project you can see, grouped by project: each project with at least "
-                        + "one card an agent is working on right now, and each of those cards with its session "
-                        + "(latest status first). Projects with nothing running are left out.",
-                READ, SCOPE_READ,
-                McpSchemas.schema(Map.of(), List.of()),
-                Map.of(),
-                (caller, params) -> agentWork.activeEverywhere(caller.accountId())));
-
         list.add(new McpOperation<>("cards.resumable",
-                "The cards a session on `machine` left In progress and nobody is working now: their latest agent "
-                        + "run came from that machine and has no live session. That is what a session that died "
-                        + "mid-task leaves behind -- resume these before picking a new card (its work is usually "
-                        + "still uncommitted on that machine). Each comes with its `lastRun`. A card run from "
-                        + "another machine is never listed.",
+                "The cards your account left In progress that nobody works now (latest agent run yours, no live "
+                        + "session): resume these before picking a new card. `machine`'s come first; a `lastRun` from "
+                        + "another computer of yours has its work on the pushed branch wt/<KEY>: claim it first. "
+                        + "Another account's card is never listed; a person frees one by moving it back to To do. An "
+                        + "epic is listed only in epic mode and only when it has work now (a checkpoint to build); in "
+                        + "card mode it never is.",
                 READ, SCOPE_READ,
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "machine", McpSchemas.string()),
                         List.of("projectId", "machine")),
@@ -409,14 +422,16 @@ public class OfficiumMcpRegistry {
 
         list.add(new McpOperation<>("cards.setExecutor",
                 "Switches who can run this card. Switching to `human` defaults the assignee to the project owner "
-                        + "if none is given, and forces runState back to idle.",
+                        + "if none is given, and forces runState back to idle. An agent's switch to `human` names a "
+                        + "wake reason when the project lists them: `reason` (projects.wakeReasons).",
                 WRITE, SCOPE_WRITE,
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
-                                McpSchemas.integer(), "executor", executorEnum(), "assignee", assigneeSchema()),
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "expectedVersion",
+                                McpSchemas.integer(), "executor", executorEnum(), "assignee", assigneeSchema(),
+                                "reason", McpSchemas.string()),
                         List.of("projectId", "cardId", "expectedVersion", "executor")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "expectedVersion", 1, "executor", "human"),
-                (caller, params) -> McpWallGate.setExecutor(cards, cardForms, caller, params)));
+                (caller, params) -> McpWallGate.setExecutor(cards, cardForms, wakeReasons, caller, params)));
 
         list.add(new McpOperation<>("cards.link",
                 "Links two cards of the same project: `related` (symmetric) or `blocks` (this card blocks "
@@ -447,7 +462,7 @@ public class OfficiumMcpRegistry {
                 "Adds a comment to a card (by key or id). With `parentId` (a comment id of the same card) it is a "
                         + "reply to that comment, which may itself be a reply.",
                 WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "text",
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "text",
                         McpSchemas.string(), "parentId", McpSchemas.string()), List.of("projectId", "cardId", "text")),
                 Map.of("projectId", EX_PROJECT, "cardId", "OFF-12", "text", "Status update"),
                 (caller, params) -> {
@@ -458,33 +473,7 @@ public class OfficiumMcpRegistry {
                     return comment;
                 }));
 
-        list.add(new McpOperation<>("cards.logTime", "Logs hours against a card for a given date.", WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "date",
-                        McpSchemas.string(), "hours", McpSchemas.number(), "who", McpSchemas.string(), "note",
-                        McpSchemas.string()), List.of("projectId", "cardId", "date", "hours")),
-                Map.of("projectId", EX_PROJECT, "cardId", "OFF-12", "date", "2026-09-14", "hours", 2.5),
-                (caller, params) -> {
-                    var entry = time.add(caller.accountId(), McpParams.uuid(params, "projectId"),
-                            McpParams.requiredString(params, "cardId"),
-                            java.time.LocalDate.parse(McpParams.requiredString(params, "date")),
-                            McpParams.number(params, "hours", 0.0), McpParams.string(params, "who", null),
-                            McpParams.string(params, "note", null), caller.actor());
-                    agentWork.continues(McpParams.uuid(params, "projectId"), entry.cardId(), caller.actor());
-                    return entry;
-                }));
-
-        list.add(new McpOperation<>("cards.delete", "Soft-deletes a card.", WRITE, SCOPE_WRITE,
-                McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
-                                McpSchemas.integer()),
-                        List.of("projectId", "cardId", "expectedVersion")),
-                Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "expectedVersion", 1),
-                (caller, params) -> {
-                    cards.delete(caller.accountId(), McpParams.uuid(params, "projectId"),
-                            McpCardRef.id(cards, caller, params),
-                            McpParams.integer(params, "expectedVersion", 0), caller.actor());
-                    return Map.of("deleted", true);
-                }));
+        list.addAll(McpCardRecords.operations(cards, time, agentWork));
 
         list.add(new McpOperation<>("cards.requestHuman",
                 "Hands work to a person AS A CARD (never a comment) when you hit a wall an agent can't get past. "
@@ -495,29 +484,17 @@ public class OfficiumMcpRegistry {
                         + "cards.attachForm) and the person answers by filling it: the wall is born with it, and "
                         + "its answers come back on the card's `form`. Without one, `why` or `steps` needs a "
                         + "`No form: <reason>` line (`contract_unmet`). A review creates no cards: a "
-                        + "session reviewing the card it names in `workingOn` is refused (`review_creates_no_cards`).",
+                        + "session reviewing the card it names in `workingOn` is refused (`review_creates_no_cards`). "
+                        + "With the project's wake reasons set (projects.wakeReasons), pass `reason` (an id or a "
+                        + "name), or a line `Wakes a person: <reason>` in `why` (`contract_unmet`).",
                 WRITE, SCOPE_WRITE,
                 McpSchemas.schema(requestHumanProperties(),
                         List.of("projectId", "title", "why", "steps", "doneWhen")),
                 Map.of("projectId", EX_PROJECT, "title", "Decide on X", "why", "Needs a human judgment call",
                         "steps", "Read the doc, then decide", "doneWhen", "Decision written down", "unblocks",
                         List.of()),
-                (caller, params) -> {
-                    UUID projectId = McpParams.uuid(params, "projectId");
-                    McpWallGate.require(agentWork, caller, projectId, params);
-                    CardService.RequestHuman wall = new CardService.RequestHuman(
-                            McpParams.requiredString(params, "title"), McpParams.requiredString(params, "why"),
-                            McpParams.requiredString(params, "steps"), McpParams.requiredString(params, "doneWhen"),
-                            McpParams.stringArray(params, "unblocks"),
-                            params.hasNonNull("assignee") ? toAssignee(params.get("assignee")) : null,
-                            category(params));
-                    if (!params.hasNonNull("form")) {
-                        return cards.requestHuman(caller.accountId(), projectId, wall, caller.actor());
-                    }
-                    CardView created = cardForms.requestHuman(caller.accountId(), projectId, wall,
-                            McpCardForms.toFormSpec(params.get("form")), caller.actor());
-                    return details.get(caller.accountId(), projectId, created.key());
-                }));
+                (caller, params) -> McpWallGate.requestHuman(cards, cardForms, details, agentWork, wakeReasons,
+                        caller, params)));
 
         list.add(new McpOperation<>("cards.attachForm",
                 "Gives a `human` card the Quaestio form its person answers (the card keeps its definition: why, steps, "
@@ -540,17 +517,15 @@ public class OfficiumMcpRegistry {
 
         // JDB-235, JAVA-1657: the backlog's import and export twins live in their own class.
         list.addAll(McpBacklogOperations.operations(backlog));
+        list.add(McpCardRestrictionOperations.setRestriction(restrictions));
 
         // JDB-242: no REST twin by nature -- a browser is not a machine (contract §7, the one declared
         // exception to "one service layer, both adapters").
         list.add(new McpOperation<>("files.connect",
-                "Makes the machine you are working on the project's file host. People attach files to cards from "
-                        + "the web; the bytes never go to Javadaba's servers, they come to this machine and are "
-                        + "served back from it. Call this when you start working on a project, then run the "
-                        + "returned `command` in the background from the project's root directory and keep it "
-                        + "running while you work. Files land under `.officium/attachments/<CARD-KEY>/` (add that "
-                        + "folder to .gitignore); an attachment's `path` is relative to that folder. If you cannot "
-                        + "run a background command, tell the person files cannot be hosted from here.",
+                "Issues a one-time token for a project's file host, the process that would store card "
+                        + "attachments on the machine you work on instead of on Javadaba's servers. That host is "
+                        + "not distributed yet: the result carries no command to run, so attaching files is "
+                        + "unavailable for now. Do not retry; tell the person.",
                 WRITE, SCOPE_WRITE,
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT),
@@ -581,12 +556,12 @@ public class OfficiumMcpRegistry {
         list.addAll(McpCardRequests.operations(cardRequests));
         list.addAll(McpAttention.operations(attention));
         list.addAll(McpDocHistory.operations(docHistory, docPresence));
-        list.addAll(McpDocLifecycle.operations(docs, docLifecycle, docMoves, docStars, docFiles));
+        list.addAll(McpDocLifecycle.operations(docs, docLifecycle, docMoves, docStars, docFiles, docSubscriptions));
         list.addAll(McpDocComments.operations(docComments));
-        list.addAll(McpProfiles.operations(profiles));
+        list.addAll(McpProfiles.operations(profiles, cards));
         list.addAll(McpAutoloop.operations(autoloops));
         list.add(McpProjectLifecycle.delete(projects));
-        return McpCardAnswers.shortened(list);
+        return McpWritingNotes.noted(McpCardAnswers.shortened(list), writing);
     }
 
     /** JAVA-53 (contract §8.2): the backlog is planned from here as much as from the web. */
@@ -714,7 +689,7 @@ public class OfficiumMcpRegistry {
     private static Map<String, Object> cardEditProperties() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("projectId", McpSchemas.string());
-        props.put("cardId", McpSchemas.string());
+        props.put("cardId", McpCardRef.schema());
         props.put("expectedVersion", McpSchemas.integer());
         props.put("title", McpSchemas.string());
         props.put("description", McpSchemas.string());
@@ -735,7 +710,7 @@ public class OfficiumMcpRegistry {
     private static Map<String, Object> linkProperties() {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("projectId", McpSchemas.string());
-        props.put("cardId", McpSchemas.string());
+        props.put("cardId", McpCardRef.schema());
         props.put("expectedVersion", McpSchemas.integer());
         props.put("type", McpSchemas.stringEnum("related", "blocks"));
         props.put("target", McpSchemas.string());
@@ -754,6 +729,7 @@ public class OfficiumMcpRegistry {
         props.put("category", categoryEnum());
         props.put("form", McpCardForms.formSchema());
         props.put("workingOn", McpSchemas.string());
+        props.put("reason", McpSchemas.string());
         return props;
     }
 
@@ -845,10 +821,8 @@ public class OfficiumMcpRegistry {
     }
 
     static CardSearchCriteria.Sort sort(JsonNode params) {
-        String raw = McpParams.string(params, "sort", null);
-        return raw == null
-                ? CardSearchCriteria.Sort.ORDER
-                : CardSearchCriteria.Sort.valueOf(raw.toUpperCase(Locale.ROOT));
+        return CardSearchCriteria.Sort.parse(McpParams.string(params, "sort", null),
+                McpParams.string(params, "text", null));
     }
 
     /** JAVA-44: an agent's write also says whether it is working the card (`AgentWorkService#follow`). */

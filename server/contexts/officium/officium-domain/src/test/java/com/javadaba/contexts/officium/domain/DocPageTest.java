@@ -64,5 +64,6 @@ class DocPageTest {
         assertThat(edited.withLifecycle(edited.lifecycle().trash(person, Instant.EPOCH)).template()).isTrue();
         assertThat(DocPage.created(UUID.randomUUID(), "a", "A", "", person, Instant.EPOCH).template()).isFalse();
         assertThat(DocPage.reservedFor(DocPage.TEMPLATES_PATH)).isEqualTo("the templates");
+        assertThat(DocPage.reservedFor(DocPage.CAPABILITY_EXECUTIONS_PATH)).isEqualTo("the capability executions");
     }
 }

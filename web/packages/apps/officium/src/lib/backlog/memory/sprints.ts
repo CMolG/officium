@@ -2,12 +2,21 @@ import type { Card, Sprint, WriteResult } from "../types";
 import { isFinished } from "../link-lists";
 import { isClosed } from "../status-config";
 import { newId } from "../format";
+import { cardsByKey, effectiveSprintId } from "../effective-sprint";
 import { YOU } from "../memory-seed";
 import { now } from "./rules";
 import { ProjectRecord } from "./sample-record";
-import { MemoryRoles } from "./roles";
+import { MemoryCardRestriction } from "./card-restriction";
 
-export class MemorySprints extends MemoryRoles {
+export class MemorySprints extends MemoryCardRestriction {
+  async getThroughput(projectId: string): Promise<import("../forecast").FinishedWork[]> {
+    return [...this.requireRecord(projectId).cards.values()]
+      .filter((card) => card.status === "done")
+      .sort((a, b) => a.order - b.order)
+      .slice(0, 200)
+      .map((card) => ({ estimate: card.estimate, doneAt: card.updatedAt }));
+  }
+
   /**
    * JAVA-53/54 on the demo: a planned sprint and a closed one, so the Backlog view and a sprint
    * picker (Contributions' period select) are never completely empty. Deliberately NO active
@@ -43,7 +52,8 @@ export class MemorySprints extends MemoryRoles {
   /** `cardCount`/`openCardCount`/`estimate` are computed on read, not stored: they always agree
    *  with the cards, never a second number to keep in sync. */
   protected sprintView(record: ProjectRecord, sprint: Sprint): Sprint {
-    const cards = [...record.cards.values()].filter((c) => c.sprintId === sprint.id);
+    const byKey = cardsByKey([...record.cards.values()]);
+    const cards = [...record.cards.values()].filter((c) => effectiveSprintId(c, byKey) === sprint.id);
     return {
       ...sprint,
       cardCount: cards.length,
@@ -62,6 +72,7 @@ export class MemorySprints extends MemoryRoles {
   }
 
   async listSprints(projectId: string, state?: Sprint["state"]): Promise<Sprint[]> {
+    await this.holds.get("listSprints")?.promise;
     const record = this.requireRecord(projectId);
     const all = [...record.sprints.values()].filter((s) => !state || s.state === state);
     const active = all.filter((s) => s.state === "active");
@@ -173,7 +184,15 @@ export class MemorySprints extends MemoryRoles {
         current: { sprint: this.sprintView(record, sprint), moved: [] },
       };
     }
-    const openCards = [...record.cards.values()].filter((c) => c.sprintId === sprint.id && !isFinished(c.status) && !isClosed(c.status));
+    const inSprint = [...record.cards.values()].filter((c) => c.sprintId === sprint.id);
+    // An epic carries its cards by reading through (JAVA-2185): its finished children keep the closing sprint.
+    const epicKeys = new Set(inSprint.filter((c) => c.category === "epic").map((c) => c.key));
+    for (const card of record.cards.values()) {
+      if (card.sprintId === null && card.epic !== null && epicKeys.has(card.epic) && (isFinished(card.status) || isClosed(card.status))) {
+        card.sprintId = sprint.id;
+      }
+    }
+    const openCards = inSprint.filter((c) => !isFinished(c.status) && !isClosed(c.status));
     const moved: string[] = [];
     for (const card of openCards) {
       card.sprintId = target;
@@ -223,7 +242,6 @@ export class MemorySprints extends MemoryRoles {
     if (input.sprintId !== null) {
       const sprint = this.requireSprint(record, input.sprintId);
       if (sprint.state === "closed") throw new Error("sprint_closed");
-      if (card.category === "epic") throw new Error("epic_not_plannable");
     }
     if (card.version !== input.expectedVersion) {
       return { error: "version_conflict", message: "The card changed since you loaded it.", current: { ...card } };

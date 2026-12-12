@@ -12,6 +12,10 @@ interface Props {
   body: string;
   /** Where the page's files are read from, and what each is (JAVA-798). */
   files?: DocFileContext;
+  /** The address a page link opens; the beside pane keeps the open page in view (JAVA-809). */
+  hrefFor?: (path: string) => string;
+  /** Off in the beside pane, so two panes never carry the same heading id (JAVA-809). */
+  headingIds?: boolean;
 }
 
 /**
@@ -20,7 +24,7 @@ interface Props {
  * person, drawn as a chip and not a link; any other link is left to MarkdownView. An empty page
  * says so. An editor never sees this: the page is edited in place.
  */
-export function DocBody({ projectId, path, body, files }: Props) {
+export function DocBody({ projectId, path, body, files, hrefFor, headingIds = true }: Props) {
   if (!body.trim()) {
     return (
       <div className="flex flex-row rounded-[var(--radius-jd-lg)] border border-dashed border-[color:var(--jd-line)] px-4 py-3">
@@ -31,7 +35,7 @@ export function DocBody({ projectId, path, body, files }: Props) {
   return (
     <MarkdownView
       markdown={body}
-      headingIds
+      headingIds={headingIds}
       resolveImage={files?.resolve}
       className="text-pretty text-base leading-relaxed text-[color:var(--jd-ink)]/85"
       renderLink={(href, children) => {
@@ -55,7 +59,7 @@ export function DocBody({ projectId, path, body, files }: Props) {
           );
         }
         const target = bodyPagePath(path, href);
-        return target ? <Link href={docsPath(projectId, target)}>{children}</Link> : null;
+        return target ? <Link href={hrefFor ? hrefFor(target) : docsPath(projectId, target)}>{children}</Link> : null;
       }}
     />
   );

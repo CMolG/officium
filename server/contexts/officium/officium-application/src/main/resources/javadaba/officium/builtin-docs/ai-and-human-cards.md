@@ -90,3 +90,5 @@ A blocker counts until it reaches **Deploy** or **Completed**. Move the human ca
 - [How live status and the heartbeat work](./live-status.md) — see what an agent is doing on its card right now.
 - [How card roles work](./roles.md) — the roles an agent may take for a card.
 - [How a card moves through the board](./card-lifecycle.md) — the statuses a wall passes through.
+
+**Holdout checks.** When a project turns holdout checks on, a person sees a card's checks at every status. An agent working the card in To do or In progress does not: the checks are left out of what the card returns, and the reviewing agent reads them at Review. An agent writes them only while refining the card. This hides them from the implementer; it does not hide them from a person's session or from a session that refined the card.

@@ -48,7 +48,6 @@ import com.javadaba.contexts.officium.domain.jql.JqlCardFacts;
 import com.javadaba.contexts.officium.domain.jql.JqlEvaluator;
 import com.javadaba.contexts.officium.domain.jql.JqlParser;
 import com.javadaba.contexts.officium.domain.jql.JqlQuery;
-import com.javadaba.contexts.officium.domain.jql.JqlTextHint;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -103,6 +102,7 @@ public class CardService {
     /** Whether a card may be moved to rejected yet (card://JAVA-1415): off until a later deploy turns it on. */
     private final boolean rejectionEnabled;
     private final Clock clock;
+    private CapabilityRules capabilityRules;
 
     /**
      * {@code Instance<SearchIndexPort>} and not a direct constructor parameter on purpose: the two
@@ -120,10 +120,12 @@ public class CardService {
             SprintRepository sprints, RoleMatrixService roleMatrices, ActivityRepository activityLog,
             CardCommentRepository comments, CardFormRepository cardForms, CardRequestRepository requests,
             CardViewAssembler viewAssembler, QualityLedger quality, PrecedenceRepository precedence,
-            @ConfigProperty(name = "javadaba.officium.rejection.enabled", defaultValue = "false") boolean rejectionEnabled) {
+            RunContext runContext, CapabilityRules capabilityRules,
+            @ConfigProperty(name = "javadaba.officium.rejection.enabled", defaultValue = "true") boolean rejectionEnabled) {
         this(cards, links, batchWriter, projects, guard, directory, activity, quota, resolve(searchIndex), sprints,
                 roleMatrices, activityLog, comments, cardForms, requests, viewAssembler, quality, precedence,
-                rejectionEnabled, Clock.systemUTC());
+                runContext, rejectionEnabled, Clock.systemUTC());
+        this.capabilityRules = capabilityRules;
     }
 
     CardService(CardRepository cards, CardLinkRepository links, CardBatchWriter batchWriter,
@@ -132,8 +134,8 @@ public class CardService {
             SprintRepository sprints, RoleMatrixService roleMatrices, ActivityRepository activityLog,
             CardCommentRepository comments, CardFormRepository cardForms, CardRequestRepository requests,
             CardViewAssembler viewAssembler, QualityLedger quality, PrecedenceRepository precedence,
-            boolean rejectionEnabled, Clock clock) {
-        this.lineage = new LineageRecorder(cards, links, quality.escapedDefects(), activity);
+            RunContext runContext, boolean rejectionEnabled, Clock clock) {
+        this.lineage = new LineageRecorder(cards, links, quality, activity);
         this.epics = new EpicFollower(cards, activity, this::reindexSafely, clock);
         this.rejectionEnabled = rejectionEnabled;
         this.requests = requests;
@@ -153,8 +155,8 @@ public class CardService {
         this.comments = comments;
         this.cardForms = cardForms;
         this.reviewExits = new ReviewExitWriter(new SendBackWriter(cards, activity, roleMatrices, quota,
-                this::reindexSafely), quality.reviewOutcomes(), quality.phaseRuns(), roleMatrices,
-                viewAssembler::returnsOf, cards);
+                this::reindexSafely), quality, comments, roleMatrices,
+                viewAssembler::returnsOf, cards, requests, runContext);
         this.placement = new SprintPlacement(cards, sprints, activity, clock);
         this.precedence = new CardPrecedence(precedence, cards, sprints, placement, activity, clock);
         this.clock = clock;
@@ -166,16 +168,6 @@ public class CardService {
                     "officium.search.provider must be one of postgres|roaring (no adapter matched)");
         }
         return searchIndex.get();
-    }
-
-    /** The card's own text, as the storage quota counts it (JDB-241). */
-    private static long textBytes(String title, String description, String actionPlan, String epic,
-            List<String> tags) {
-        return StorageUsage.bytesOf(title, description, actionPlan, epic) + StorageUsage.bytesOf(tags);
-    }
-
-    private static long textBytes(Card card) {
-        return textBytes(card.title(), card.description(), card.actionPlan(), card.epic(), card.tags());
     }
 
     // ── create ──────────────────────────────────────────────────────────────────────────────
@@ -244,7 +236,6 @@ public class CardService {
             if (request.title() == null || request.title().isBlank()) {
                 throw OfficiumException.badRequest("title_required", "A card needs a title");
             }
-            CardRules.requirePlannable(request.category(), request.sprintId());
             CardRules.requireSubtypeFits(request.category(), request.subtype());
             Executor executor = request.executor() == null ? Executor.AI : request.executor();
             List<Assignee> assignees = request.assignees() == null ? List.of() : request.assignees();
@@ -252,7 +243,8 @@ public class CardService {
                 assignees = List.of(ownerAssignee(project));
             }
             CardRules.requireAssignee(executor, assignees);
-            long bytes = textBytes(request.title(), request.description(), request.actionPlan(), request.epic(),
+            long bytes = StorageUsage.cardBytes(request.title(), request.description(), request.actionPlan(),
+                    request.epic(),
                     request.tags());
             if (bytes > 0) {
                 if (runningUsage == null) {
@@ -344,10 +336,10 @@ public class CardService {
                 precedence.recordCreated(slot.card(), slot.outcome(), actor, now);
                 // An epic of this batch may have just followed its children: that one is read back.
                 result.add(epicsFollowed && slot.card().category() == Category.EPIC
-                        ? buildView(requireCard(projectId, slot.card().id().toString()), matrix)
+                        ? viewAssembler.view(requireCard(projectId, slot.card().id().toString()), matrix)
                         : viewAssembler.viewOfNewCard(slot.card(), newLinks, newStatuses, matrix, ranking));
             } else {
-                result.add(buildView(slot.card(), matrix));
+                result.add(viewAssembler.view(slot.card(), matrix));
             }
         }
         return result;
@@ -388,7 +380,6 @@ public class CardService {
         if (request.title() == null || request.title().isBlank()) {
             throw OfficiumException.badRequest("title_required", "A card needs a title");
         }
-        CardRules.requirePlannable(request.category(), request.sprintId());
         CardRules.requireSubtypeFits(request.category(), request.subtype());
         Executor executor = request.executor() == null ? Executor.AI : request.executor();
         List<Assignee> assignees = request.assignees() == null ? List.of() : request.assignees();
@@ -396,7 +387,7 @@ public class CardService {
             assignees = List.of(ownerAssignee(project));
         }
         CardRules.requireAssignee(executor, assignees);
-        quota.requireRoom(project, textBytes(request.title(), request.description(), request.actionPlan(),
+        quota.requireRoom(project, StorageUsage.cardBytes(request.title(), request.description(), request.actionPlan(),
                 request.epic(), request.tags()));
         Status status = request.status() == null
                 ? CategoryContracts.defaultStatus(request.category(), request.description())
@@ -486,7 +477,7 @@ public class CardService {
 
     private void recordCreated(UUID projectId, Card created, Actor actor) {
         activity.record(projectId, created.id(), created.key(), actor, "card.created",
-                "Card \"" + created.title() + "\" created", created.createdAt());
+                DeliveryFlow.CREATED_IN + created.status().wire() + ": " + created.title(), created.createdAt());
         activity.publish("card.created", projectId, created.id(), created.key(), created.version(), actor,
                 created.createdAt());
         lineage.record(created, null, actor, created.createdAt());
@@ -507,16 +498,20 @@ public class CardService {
      *  {@code CardAttachmentService}: those are independent aggregates, so {@code CardService}
      *  doesn't need to know about them to answer "what's this card". */
     public CardView get(UUID accountId, UUID projectId, String keyOrId) {
-        guard.requireAccess(projectId, accountId);
-        return buildView(requireCard(projectId, keyOrId));
+        Role role = guard.requireAccess(projectId, accountId).role();
+        return viewAssembler.seenBy(role, viewAssembler.detail(requireCard(projectId, keyOrId)));
     }
 
     /** Resolves a {@code keyOrId} to its {@code UUID}, checking project access first -- what the
      *  other per-card services (comments, time, attachments) need before touching a card id they
      *  received from the URL. */
     public UUID resolveCardId(UUID accountId, UUID projectId, String keyOrId) {
-        guard.requireAccess(projectId, accountId);
-        return requireCard(projectId, keyOrId).id();
+        Role role = guard.requireAccess(projectId, accountId).role();
+        Card card = requireCard(projectId, keyOrId);
+        if (viewAssembler.hiddenFrom(role, card)) {
+            throw OfficiumException.notFound("card_not_found", "No such card");
+        }
+        return card.id();
     }
 
     private Card requireCard(UUID projectId, String keyOrId) {
@@ -536,20 +531,19 @@ public class CardService {
     }
 
     public Page<CardView> search(UUID accountId, UUID projectId, SearchRequest request) {
-        guard.requireAccess(projectId, accountId);
+        Role role = guard.requireAccess(projectId, accountId).role();
         CardSearchCriteria criteria = new CardSearchCriteria(request.text(), request.status(), request.priority(),
                 request.epic(), request.tag(), resolveAssignee(request.assigneeRaw(), accountId), request.executor(),
                 request.category(), request.blocked(), request.humanEditPending(),
                 resolveSprint(projectId, request.sprintRaw()), request.sort(), request.cursor(), request.limit(),
                 request.signal(), request.rejection());
-        Page<Card> page = request.role() == null || request.role().isBlank()
-                ? searchIndex.search(projectId, criteria)
-                : CardRoleSearch.search(searchIndex, roleMatrices.effective(projectId), projectId, criteria,
-                        request.role(), cards);
-        return new Page<>(views(projectId, page.items()), page.nextCursor());
+        Page<Card> page = RestrictedCardText.search(viewAssembler, role, criteria,
+                c -> request.role() == null || request.role().isBlank()
+                        ? searchIndex.search(projectId, c)
+                        : CardRoleSearch.search(searchIndex, roleMatrices.effective(projectId), projectId, c,
+                                request.role(), cards));
+        return new Page<>(viewAssembler.seenBy(role, viewAssembler.views(projectId, page.items())), page.nextCursor());
     }
-
-    private static final int MAX_JQL_CANDIDATES = 20_000;
 
     /**
      * OQL over the project's cards (JDB-270): the same grammar, functions and error wording as
@@ -559,43 +553,27 @@ public class CardService {
      * JqlInvalidException} ({@code OfficiumExceptionMapper} turns it into {@code 400
      * {error:"jql_invalid", message, at}}, the same message and character offset the browser
      * showed). Candidates are narrowed through {@link SearchIndexPort} when the query has a
-     * top-level {@code text}/{@code summary}/{@code description} {@code ~} clause -- the same
-     * narrowing {@link #search} itself uses -- and read whole from the repository otherwise
-     * (same as the backlog export); the full predicate, sort and paging then run in memory,
-     * exactly what the browser did before this card, just on the server and over one query
-     * instead of every card the view loaded.
+     * top-level text hint, or through the project/key index for a necessary exact key.
+     * The full predicate, visibility rules, sort and paging still apply to the candidates.
      */
     public Page<CardView> searchByJql(UUID accountId, UUID projectId, String jql, String cursor, int limit) {
-        guard.requireAccess(projectId, accountId);
+        Role role = guard.requireAccess(projectId, accountId).role();
         JqlQuery query = JqlParser.parse(jql == null ? "" : jql);
-        List<Card> candidates = jqlCandidates(projectId, query.where());
+        List<Card> candidates = JqlCandidates.read(cards, searchIndex, projectId, role, query.where());
         JqlContext ctx = new JqlContext(accountId, Instant.now(clock));
         JqlCardFacts facts = new ProjectJqlFacts(this::isBlocked, () -> viewAssembler.returnsByCard(projectId));
-        List<Card> matched = candidates.stream()
-                .filter(c -> !c.deleted())
-                .filter(c -> JqlEvaluator.matches(c, query.where(), ctx, facts))
-                .toList();
-        List<Card> sorted = JqlEvaluator.sort(matched, query.orderBy());
-        return paginateJql(projectId, sorted, cursor, limit <= 0 ? 50 : limit);
+        List<Card> sorted = RestrictedCardText.matchAndSort(viewAssembler, role, candidates,
+                c -> JqlEvaluator.matches(c, query.where(), ctx, facts), m -> JqlEvaluator.sort(m, query.orderBy()));
+        return paginateJql(projectId, role, sorted, cursor, limit <= 0 ? 50 : limit);
     }
 
     private boolean isBlocked(Card card) {
         return CardRules.isBlocked(cards.blockerStatuses(card.id()));
     }
 
-    private List<Card> jqlCandidates(UUID projectId, com.javadaba.contexts.officium.domain.jql.JqlNode where) {
-        String textHint = JqlTextHint.extract(where);
-        if (textHint == null) {
-            return cards.findAllByProject(projectId);
-        }
-        CardSearchCriteria narrowing = new CardSearchCriteria(textHint, null, null, null, null, null, null, null,
-                null, null, null, CardSearchCriteria.Sort.ORDER, null, MAX_JQL_CANDIDATES);
-        return searchIndex.search(projectId, narrowing).items();
-    }
-
-    private Page<CardView> paginateJql(UUID projectId, List<Card> sorted, String cursor, int limit) {
+    private Page<CardView> paginateJql(UUID projectId, Role role, List<Card> sorted, String cursor, int limit) {
         Page<Card> page = OffsetPaging.window(sorted, cursor, limit);
-        return new Page<>(views(projectId, page.items()), page.nextCursor());
+        return new Page<>(viewAssembler.seenBy(role, viewAssembler.views(projectId, page.items())), page.nextCursor());
     }
 
     private CardSearchCriteria.SprintFilter resolveSprint(UUID projectId, String raw) {
@@ -629,7 +607,6 @@ public class CardService {
         if (current.version() != expectedVersion) {
             throw new CardVersionConflictException(buildView(current));
         }
-        CardRules.requirePlannable(current.category(), sprintId);
         UUID target = requireOpenSprint(projectId, sprintId);
         Card planned = placement.plan(projectId, current, target, position, actor, "card.sprint",
                 "Planned into " + placement.sprintName(projectId, target))
@@ -672,31 +649,38 @@ public class CardService {
      * twice costs nothing while missing one leaves the board wrong until the next change to it.
      */
     public CardChangesView changes(UUID accountId, UUID projectId, Instant since) {
-        guard.requireAccess(projectId, accountId);
+        Role role = guard.requireAccess(projectId, accountId).role();
         CardChanges changes = cards.changedSince(projectId, since == null ? null : since.minus(CHANGES_OVERLAP));
-        return new CardChangesView(changes.asOf(), viewAssembler.changeViews(projectId, changes.cards()),
+        return new CardChangesView(changes.asOf(), viewAssembler.changeViews(projectId, role, changes.cards()),
                 changes.removed());
     }
 
     static final Duration CHANGES_OVERLAP = Duration.ofMinutes(1);
 
-    public record CardChangesView(Instant asOf,
-            @com.fasterxml.jackson.annotation.JsonIgnoreProperties( {
-                    "description", "actionPlan"}) List<CardView> cards,
-            List<UUID> removed){
+    /** {@code cards.next}; {@code skip} is who is being worked right now, which only
+     *  {@link AgentWorkService#next} knows; {@code in} bounds its statuses (card://JAVA-2181), empty for all. */
+    public Optional<CardView> next(UUID accountId, UUID projectId, Set<UUID> skip, boolean beyond, Set<Status> in) {
+        Role role = guard.requireAccess(projectId, accountId).role();
+        return new ReviewReworkPicker(cards, viewAssembler, capabilityRules).next(projectId, skip, beyond, in)
+                .map(card -> viewAssembler.seenBy(role, buildView(card)));
     }
 
-    /** {@code cards.next}; {@code skip} is who is being worked right now, which only
-     *  {@link AgentWorkService#next} knows. */
-    public Optional<CardView> next(UUID accountId, UUID projectId, Set<UUID> skip, boolean beyondSprint) {
-        guard.requireAccess(projectId, accountId);
-        return new ReviewReworkPicker(cards, viewAssembler).next(projectId, skip, beyondSprint).map(this::buildView);
+    /**
+     * card://JAVA-2668: the first {@code limit} cards {@link #next} would hand out, best first: one read and one
+     * batched view, so a session that prefers its own run picks among them without asking again per candidate.
+     */
+    public List<CardView> nextTies(UUID accountId, UUID projectId, Set<UUID> skip, boolean beyond, Set<Status> in,
+            int n) {
+        return viewAssembler.seenBy(guard.requireAccess(projectId, accountId).role(), viewAssembler.views(projectId,
+                new ReviewReworkPicker(cards, viewAssembler, capabilityRules).nextTies(projectId, skip, beyond, in,
+                        n)));
     }
 
     public List<CardView> needsHuman(UUID accountId, UUID projectId, String assigneeRaw) {
-        guard.requireAccess(projectId, accountId);
+        Role role = guard.requireAccess(projectId, accountId).role();
         UUID assigneeAccountId = "me".equals(assigneeRaw) ? accountId : null;
-        return views(projectId, cards.needsHuman(projectId, assigneeAccountId));
+        return viewAssembler.seenBy(role,
+                viewAssembler.views(projectId, cards.needsHuman(projectId, assigneeAccountId)));
     }
 
     // ── update ──────────────────────────────────────────────────────────────────────────────
@@ -730,7 +714,7 @@ public class CardService {
         CardPrecedence.Outcome outcome = precedence.onEdit(access.project().id(), current, desired,
                 edit.priority() != null);
         desired = desired.withPriority(outcome.priority());
-        quota.requireRoom(access.project(), textBytes(desired) - textBytes(current));
+        quota.requireRoom(access.project(), StorageUsage.cardBytes(desired) - StorageUsage.cardBytes(current));
         applyVersioned(access.project().id(), current, desired, expectedVersion, actor, "card.updated", "Card updated");
         Card latest = desired;
         if ((!Objects.equals(current.epic(), desired.epic()) || current.category() != desired.category())
@@ -743,21 +727,7 @@ public class CardService {
         if (settled != latest) {
             reindexSafely(settled);
         }
-        return settled.category() == Category.EPIC && settled.sprintId() != null
-                ? unplanEpic(access.project().id(), settled, actor)
-                : buildView(settled);
-    }
-
-    /**
-     * A card that became an epic leaves its sprint in the same call, to the end of the backlog, and
-     * its history says why (JAVA-290): a sprint holds an epic's children, never the epic.
-     */
-    private CardView unplanEpic(UUID projectId, Card epic, Actor actor) {
-        Card unplanned = placement.unplanEpic(projectId, epic, actor)
-                .orElseThrow(() -> new CardVersionConflictException(
-                        buildView(requireCard(projectId, epic.id().toString()))));
-        reindexSafely(unplanned);
-        return buildView(unplanned);
+        return buildView(settled);
     }
 
     /**
@@ -838,8 +808,9 @@ public class CardService {
                 qualityScorecard, role, actor, now);
         newStatus = exit.landing().to();
         if (current.status() != newStatus) {
-            TransitionContracts.of(current, cards, links, comments, viewAssembler)
-                    .require(current, newStatus, actor, access.project().definitionOfDone());
+            TransitionContracts.of(current, cards, links, comments, viewAssembler, lineage.quality())
+                    .withCapabilities(capabilityRules, true)
+                    .require(current, newStatus, actor, access.project(), exit.sendBack());
             lineage.require(projectId, current.key(), current.executor(), current.category(), current.description(),
                     current.status(), newStatus, actor);
         }
@@ -851,7 +822,7 @@ public class CardService {
         }
         Card moved = requireCard(projectId, cardId.toString());
         activity.record(projectId, moved.id(), moved.key(), actor, "card.moved",
-                DeliveryFlow.MOVED_TO + newStatus.wire(), now);
+                (current.status() == newStatus ? "Card reordered in " : DeliveryFlow.MOVED_TO) + newStatus.wire(), now);
         if (rejection != null) {
             activity.record(projectId, moved.id(), moved.key(), actor, "card.rejected",
                     "Rejected as " + rejected.reason().label().toLowerCase(java.util.Locale.ROOT)
@@ -1070,14 +1041,6 @@ public class CardService {
 
     CardView buildView(Card card) {
         return viewAssembler.view(card);
-    }
-
-    private CardView buildView(Card card, RoleMatrix matrix) {
-        return viewAssembler.view(card, matrix);
-    }
-
-    private List<CardView> views(UUID projectId, List<Card> list) {
-        return viewAssembler.views(projectId, list);
     }
 
     // ── request shapes ──────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { fuzzyScore } from "@javadaba/ui/shortcuts";
 
-import { ARCHIVE_PATH, CHANGELOG_PATH, RECENT_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "./doc-path";
+import { ARCHIVE_PATH, CAPABILITY_EXECUTIONS_PATH, CHANGELOG_PATH, RECENT_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "./doc-path";
 
 /**
  * What the documentation's command menu lists, and in what order (JAVA-799). Pure: the menu component
@@ -79,6 +79,7 @@ function sections(canSeeTrash: boolean): CommandEntry[] {
   return [
     sectionEntry(CHANGELOG_PATH, "Changelog"),
     sectionEntry(TEST_HISTORY_PATH, "Test history"),
+    sectionEntry(CAPABILITY_EXECUTIONS_PATH, "Capability executions"),
     sectionEntry(RECENT_PATH, "Recent"),
     sectionEntry(UNPUBLISHED_PATH, "Unpublished drafts"),
     sectionEntry(ARCHIVE_PATH, "Archive"),

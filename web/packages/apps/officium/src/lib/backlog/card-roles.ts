@@ -1,8 +1,12 @@
 import { MEMORY_MOD_RULES } from "./memory/mod-catalog";
 import { governingWorkflow } from "./governing-workflow";
+import { phaseOf } from "./role-eligibility";
 import { eligibleRolesUnder, modsUnder, runConfigsUnder } from "./role-config";
 import { workflowProblemsUnder } from "./workflow-check";
 import type { Card, CardWorkflow, RoleMatrix } from "./types";
+
+/** card://JAVA-1470: an epic in an Action status offers no roles, its sweep carries them (`CardRoles.offersRoles`). */
+const offersRoles = (c: Card) => !(c.category === "epic" && phaseOf(c.status) === "action");
 
 /**
  * `eligibleRoles`, `runConfig`, `runConfigs` and `mods` are the server's to compute (JAVA-294, JAVA-915, JAVA-1569).
@@ -20,11 +24,15 @@ export function withEligibleRoles(
 ): Card {
   let own: CardWorkflow | null = card.workflow ?? null;
   const governing = (c: Card) => governingWorkflow(c, own, c.epic ? epicOf(c) : undefined);
-  const runs = (c: Card) => runConfigsUnder(matrixOf(c.projectId), c.category, c.subtype, c.status, c.signals);
+  const runs = (c: Card) =>
+    offersRoles(c)
+      ? runConfigsUnder(matrixOf(c.projectId), c.category, c.subtype, c.status, c.signals)
+      : { runConfig: null, runConfigs: {} };
   return Object.defineProperties(card, {
     eligibleRoles: {
       enumerable: true,
       get(this: Card) {
+        if (!offersRoles(this)) return [];
         return eligibleRolesUnder(matrixOf(this.projectId), this.category, this.subtype, this.status, this.signals);
       },
     },
@@ -43,6 +51,7 @@ export function withEligibleRoles(
     mods: {
       enumerable: true,
       get(this: Card) {
+        if (!offersRoles(this)) return {};
         return modsUnder(matrixOf(this.projectId), MEMORY_MOD_RULES, this.category, this.subtype, this.status, this.signals);
       },
     },

@@ -1,18 +1,14 @@
 package com.javadaba.contexts.officium.domain.ports;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
-/** The monthly price of an account's AI subscription (card://JAVA-1047): one per account, none by default. */
+/** The monthly price of an account's AI subscription, one per provider (cards JAVA-1047, JAVA-2230): none by default. */
 public interface AccountSubscriptionRepository {
 
-    Optional<Double> monthlyUsdOf(UUID accountId);
+    /** The account's prices by provider id; a provider without a price is absent from the map. */
+    Map<String, Double> monthlyUsdOf(UUID accountId);
 
-    /** The accounts that have a price; an account without one is absent from the map. */
-    Map<UUID, Double> monthlyUsdOf(Collection<UUID> accountIds);
-
-    void save(UUID accountId, double monthlyUsd, Instant updatedAt);
+    void save(UUID accountId, String provider, double monthlyUsd, Instant updatedAt);
 }

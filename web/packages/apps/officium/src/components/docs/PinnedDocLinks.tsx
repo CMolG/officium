@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Archive, ChevronRight, FilePen, GitMerge, History, LayoutTemplate, Timer, Trash2 } from "lucide-react";
+import { Archive, ChevronRight, FilePen, GitMerge, History, LayoutTemplate, Timer, Trash2, Workflow } from "lucide-react";
 
 import { docsPath } from "../../lib/backlog/search-links";
 import type { DocPageSummary } from "../../lib/backlog/types";
-import { ARCHIVE_PATH, CHANGELOG_PATH, RECENT_PATH, TEMPLATES_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "../../lib/docs/doc-path";
+import { ARCHIVE_PATH, CAPABILITY_EXECUTIONS_PATH, CHANGELOG_PATH, RECENT_PATH, TEMPLATES_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "../../lib/docs/doc-path";
 import { DocNodeIcon } from "./DocNodeIcon";
 import { DocSectionLink } from "./DocSectionLink";
 
@@ -45,6 +45,7 @@ export function PinnedDocLinks({
         badge: pendingCount !== null && pendingCount > 0 ? `${pendingCount} pending` : null,
       })}
       {link(TEST_HISTORY_PATH, { icon: <Timer size={14} />, label: "Test history", testId: "test-history-link" })}
+      {link(CAPABILITY_EXECUTIONS_PATH, { icon: <Workflow size={14} />, label: "Capability executions", testId: "capability-executions-link" })}
       {link(RECENT_PATH, { icon: <History size={14} />, label: "Recent", testId: "recent-link" })}
       {link(TEMPLATES_PATH, { icon: <LayoutTemplate size={14} />, label: "Templates", testId: "templates-link" })}
       {link(UNPUBLISHED_PATH, { icon: <FilePen size={14} />, label: "Unpublished drafts", testId: "unpublished-link" })}

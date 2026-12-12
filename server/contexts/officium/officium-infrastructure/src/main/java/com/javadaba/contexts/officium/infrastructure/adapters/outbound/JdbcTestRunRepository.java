@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +38,8 @@ public class JdbcTestRunRepository implements TestRunRepository {
         String insertRun = "insert into officium_test_run (id, project_id, ref, branch, machine, started_at, "
                 + "finished_at, slots, jobs, workers, recorded_by, recorded_at) "
                 + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?)";
-        String insertSuite = "insert into officium_test_suite_result (run_id, position, name, ok, seconds) "
-                + "values (?, ?, ?, ?, ?)";
+        String insertSuite = "insert into officium_test_suite_result (run_id, position, name, ok, seconds, tier, "
+                + "budget_seconds, budget_measure, cpu_seconds, carried, audited) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = dataSource.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
@@ -64,6 +65,12 @@ public class JdbcTestRunRepository implements TestRunRepository {
                     suiteStatement.setString(3, suite.name());
                     suiteStatement.setBoolean(4, suite.ok());
                     suiteStatement.setDouble(5, suite.seconds());
+                    suiteStatement.setString(6, suite.tier());
+                    suiteStatement.setObject(7, suite.budgetSeconds(), Types.DOUBLE);
+                    suiteStatement.setString(8, suite.budgetMeasure());
+                    suiteStatement.setObject(9, suite.cpuSeconds(), Types.DOUBLE);
+                    suiteStatement.setBoolean(10, suite.carried());
+                    suiteStatement.setBoolean(11, suite.audited());
                     suiteStatement.addBatch();
                 }
                 suiteStatement.executeBatch();
@@ -128,7 +135,8 @@ public class JdbcTestRunRepository implements TestRunRepository {
         // The project's last `points` runs, then every suite result in them, newest run first.
         String sql = "with recent as (select id, ref, started_at, machine, slots, jobs, workers from officium_test_run "
                 + "where project_id = ? order by started_at desc limit ?) "
-                + "select s.name, r.ref, r.started_at, s.ok, s.seconds, r.machine, r.slots, r.jobs, r.workers "
+                + "select s.name, r.ref, r.started_at, s.ok, s.seconds, r.machine, r.slots, r.jobs, r.workers, "
+                + "s.tier, s.budget_seconds, s.budget_measure, s.cpu_seconds, s.carried, s.audited "
                 + "from recent r "
                 + "join officium_test_suite_result s on s.run_id = r.id order by r.started_at desc, s.position";
         Map<String, List<SuiteTrend.Point>> result = new LinkedHashMap<>();
@@ -139,16 +147,52 @@ public class JdbcTestRunRepository implements TestRunRepository {
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
                     result.computeIfAbsent(rs.getString("name"), name -> new ArrayList<>())
-                            .add(new SuiteTrend.Point(rs.getString("ref"), rs.getTimestamp("started_at").toInstant(),
-                                    rs.getBoolean("ok"), rs.getDouble("seconds"), rs.getString("machine"),
-                                    rs.getObject("slots", Integer.class), rs.getObject("jobs", Integer.class),
-                                    rs.getObject("workers", Integer.class)));
+                            .add(point(rs));
                 }
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to read the suite series of " + projectId, ex);
         }
         return result;
+    }
+
+    @Override
+    public Map<String, SuiteTrend.Point> firstPoints(UUID projectId, Collection<String> names) {
+        // The oldest passing, not carried result of each named suite, ever recorded. One indexed probe per
+        // name, walking the project's runs oldest first, instead of sorting every result of those names:
+        // EXPLAIN on 2,000 runs x 50 suites took 133 ms (sequential scan, sort spilled to disk) and now 1 ms.
+        String sql = "select x.* from unnest(?) as n(name) cross join lateral ("
+                + "select s.name, r.ref, r.started_at, s.ok, s.seconds, r.machine, r.slots, r.jobs, r.workers, "
+                + "s.tier, s.budget_seconds, s.budget_measure, s.cpu_seconds, s.carried, s.audited "
+                + "from officium_test_run r join officium_test_suite_result s on s.run_id = r.id "
+                + "where r.project_id = ? and s.name = n.name and s.ok and not s.carried "
+                + "order by r.started_at limit 1) x";
+        Map<String, SuiteTrend.Point> result = new LinkedHashMap<>();
+        if (names.isEmpty()) {
+            return result;
+        }
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setArray(1, connection.createArrayOf("text", names.toArray()));
+            statement.setObject(2, projectId);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    result.put(rs.getString("name"), point(rs));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read the first suite points of " + projectId, ex);
+        }
+        return result;
+    }
+
+    private static SuiteTrend.Point point(ResultSet rs) throws SQLException {
+        return new SuiteTrend.Point(rs.getString("ref"), rs.getTimestamp("started_at").toInstant(),
+                rs.getBoolean("ok"), rs.getDouble("seconds"), rs.getString("machine"),
+                rs.getObject("slots", Integer.class), rs.getObject("jobs", Integer.class),
+                rs.getObject("workers", Integer.class), rs.getString("tier"),
+                rs.getObject("budget_seconds", Double.class), rs.getString("budget_measure"),
+                rs.getObject("cpu_seconds", Double.class), rs.getBoolean("carried"), rs.getBoolean("audited"));
     }
 
     private static List<TestRun> withSuites(Connection connection, List<TestRun> headers) throws SQLException {
@@ -158,13 +202,17 @@ public class JdbcTestRunRepository implements TestRunRepository {
         Map<UUID, List<TestRun.SuiteResult>> suites = new LinkedHashMap<>();
         headers.forEach(run -> suites.put(run.id(), new ArrayList<>()));
         try (PreparedStatement statement = connection.prepareStatement(
-                "select run_id, name, ok, seconds from officium_test_suite_result where run_id = any(?) "
+                "select run_id, name, ok, seconds, tier, budget_seconds, budget_measure, cpu_seconds, carried, audited "
+                        + "from officium_test_suite_result where run_id = any(?) "
                         + "order by run_id, position")) {
             statement.setArray(1, connection.createArrayOf("uuid", suites.keySet().toArray()));
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
                     suites.get(rs.getObject("run_id", UUID.class)).add(new TestRun.SuiteResult(rs.getString("name"),
-                            rs.getBoolean("ok"), rs.getDouble("seconds")));
+                            rs.getBoolean("ok"), rs.getDouble("seconds"), rs.getString("tier"),
+                            rs.getObject("budget_seconds", Double.class), rs.getString("budget_measure"),
+                            rs.getObject("cpu_seconds", Double.class), rs.getBoolean("carried"),
+                            rs.getBoolean("audited")));
                 }
             }
         }

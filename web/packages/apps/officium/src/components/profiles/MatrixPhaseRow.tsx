@@ -115,7 +115,7 @@ export function MatrixPhaseRow({
       )}
       {runs && (
         <div role="cell" data-testid="role-cell-effort" className="order-5 flex min-h-11 min-w-0 flex-row items-center @3xl:order-none @3xl:w-24 @3xl:shrink-0">
-          <Text className="text-sm wrap-anywhere">{run ? run.effort : copy.notSet}</Text>
+          <Text className="text-sm wrap-anywhere">{run ? (run.effort ?? "-") : copy.notSet}</Text>
         </div>
       )}
       <CellDialogs

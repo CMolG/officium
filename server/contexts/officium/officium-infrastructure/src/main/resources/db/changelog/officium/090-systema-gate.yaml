@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-1604: the advisory gate of a branch's last sweep, with the modules that sweep judged as changed. Expand only:
+  # nullable text columns the previous release never names.
+  - changeSet:
+      id: 090-systema-gate
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_systema_branch add column if not exists gate text;
+              alter table officium_systema_branch add column if not exists changed_modules text;
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_systema_branch drop column if exists changed_modules;
+              alter table officium_systema_branch drop column if exists gate;

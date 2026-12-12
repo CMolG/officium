@@ -23,6 +23,24 @@ export function replaceAddress(path: string): void {
   window.history.replaceState(window.history.state, "", addBasePath(path));
 }
 
+/**
+ * Adds an app route to the history without navigating (JAVA-1997): the page stays mounted, the address bar and
+ * `usePathname` follow, and Back pops the entry. The screen shows whatever the address stands for itself.
+ */
+export function pushAddress(path: string): void {
+  window.history.pushState(window.history.state, "", addBasePath(path));
+}
+
+/**
+ * Calls `listener` with the address (path and query) the history lands on after Back or Forward, and returns the way to stop.
+ * `usePathname` does not follow an address pushed with `pushAddress`, so a screen that pushes one reads the way out here.
+ */
+export function onAddressPop(listener: (address: string) => void): () => void {
+  const pop = () => listener(window.location.pathname + window.location.search);
+  window.addEventListener("popstate", pop);
+  return () => window.removeEventListener("popstate", pop);
+}
+
 export { default as Link } from "next/link";
 export { usePathname, useRouter, useSearchParams } from "next/navigation";
 export { appPathFromUrl, webUrlFor } from "./paths";

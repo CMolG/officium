@@ -67,7 +67,9 @@ Every save names the version it started from. If someone saved in between, nothi
 
 A page you create in the browser is an **unpublished draft**: only you can see it, in the tree, in search and for agents, until you select **Publish**. Its title and its row in the tree say **Draft**; a published page carries no label. **Archive** takes a published page out of the tree and the search without deleting it, and **Unarchive** brings it back. **Delete** moves a page to the **Trash** with an **Undo**, and its path is free meanwhile. A trashed page counts against your storage until it is gone, and it is deleted for good after 30 days, or at once with **Delete forever**, which asks for the title. **Unpublished drafts**, **Archive** and **Trash** sit under the changelog in the page tree; the trash is for editors.
 
-When you read a page, its title and tools stay at the top while the text scrolls, and the sidebar and **Contents** each scroll on their own. **Contents** starts closed: select it, or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd>, to list the page's headings beside the text and jump to one. Every page reads at full width. **Page options** shows its word count and reading time, and copies or downloads it as Markdown, exactly as stored. The pages under the open one are listed below its text.
+When you read a page, its title and tools stay at the top while the text scrolls, and the sidebar and **Contents** each scroll on their own. **Contents** starts closed: select it, or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd>, to list the page's headings beside the text and jump to one. Every page reads at full width. **Page options** shows its word count and reading time, and copies or downloads it as Markdown, exactly as stored, downloads it as a standalone HTML file, or prints it to save as a PDF. To take a whole collection out, open its **Actions** menu and choose **Export as Markdown (.zip)**: the pages become folders of `.md` files with links between them rewritten to relative paths, and each page's files sit beside it. The pages under the open one are listed below its text.
+
+To present a page, choose **Present** in **Page options**, or **Present this page** in the command menu. Each heading of level 1 or 2 starts a slide, shown over the whole screen, in full screen when the browser allows it, and the screen stays on while you present. Move with the arrow keys, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> or <kbd>Space</kbd>, jump with <kbd>Home</kbd> and <kbd>End</kbd>, swipe on a touch screen, or use the Previous and Next buttons. <kbd>Esc</kbd> or **Exit** returns you to the page where you were. Presenting never changes the page, so a viewer can present too.
 
 ### Finding your way
 
@@ -119,6 +121,10 @@ The changelog records itself. The project's owner selects **Connect your pipelin
 2. **Test runs** come from the computers you connected as agents in **Integrations**. Each run uses that computer's own token.
 3. **Another CI** uses a pipeline token. Select **Create token**, store it in your CI as a secret named `OFFICIUM_CHANGELOG_TOKEN`, and add the step the section shows. The token is shown once.
 
+### Clearing the changelog on its own
+
+A project can ask the board to keep its changelog clearing itself. Turn it on with **projects.setChangelogClearing** (the owner only; it is off until then). From then on, a merge that leaves entries pending opens ONE routine card for an agent, **Clear the documentation changelog**, in the active sprint: high priority, or super high once the oldest entry is a day old. It covers at most 15 entries. The agent reads each change, fixes the stale pages, and marks the entry **updated** or **reviewed**. A card moved to Done with its batch still pending goes back to To do, and when more entries remain the next card opens. Clearing never blocks a card from Done.
+
 ### Bulk import
 
 An agent can import many pages at once without sending each page through its conversation. It asks Officium for a one-time import code, which reaches this project's documentation only, lasts 15 minutes, and closes when the import is done. Every page written this way follows the same rules as a page written by hand.
@@ -156,6 +162,12 @@ They are erased once you can no longer open the project: when you are removed fr
 ### Can I see who else is on a page?
 
 Yes. People who have the page open appear as initials beside its path: up to four, then **+N**, and a tap lists everyone. Someone with the editor open is marked with a pencil and the word **editing**. You never see yourself, and an agent is never listed: it shows as the page's last editor instead. When an agent saves while you read, the new text replaces the old in place, the header says **Updated just now by** the agent, and your scroll position stays.
+
+### Can I share one page with someone outside the project?
+
+Yes, if you are an owner or an editor and the page is published: **Page options**, then **Share…**, then **Create public link**. Anyone with the link can read that one page without an account. They see its title, its text and its own files; mentions show as **@member**, links to other pages show as plain text, and its comments, history and the pages under it stay private. Archiving, renaming or moving the page keeps the link; deleting the page or choosing **Turn off sharing** ends it, and the link then answers the same "doesn't open a page" as one that never existed.
+
+Officium keeps only a fingerprint of the link, so it shows the address once, when it is created. If you lose it, turn sharing off and on again to get a new one. Officium's own pages are public already and can't be shared this way.
 
 ## Next steps
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AvatarGroup, Button, EmptyState, ListRow, Skeleton, Text } from "@javadaba/ui";
-import { Plus } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { refreshProjectList } from "../../lib/backlog/project-list";
@@ -65,7 +65,7 @@ export function TeamsPanel({ onCount }: { onCount: (count: number) => void }) {
           <Skeleton shape="block" className="h-16 w-full" />
         </div>
       ) : teams.length === 0 ? (
-        <EmptyState title="No teams yet" action={newTeam}>
+        <EmptyState title="No teams yet" action={newTeam} echo={{ icon: Users, app: "officium" }}>
           A team grants editor or viewer access to several of your projects at once.
         </EmptyState>
       ) : (

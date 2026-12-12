@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -106,7 +107,8 @@ public class TestHistoryService {
                                 .map(s -> s == null
                                         ? null
                                         : new TestRun.SuiteResult(s.name() == null ? "" : s.name(), s.ok(),
-                                                s.seconds()))
+                                                s.seconds(), s.tier(), s.budgetSeconds(), s.budgetMeasure(),
+                                                s.cpuSeconds(), s.carried(), s.audited()))
                                 .toList(),
                 recorder, now);
         var existing = runs.find(project.id(), run.machine(), run.startedAt());
@@ -119,9 +121,11 @@ public class TestHistoryService {
             return new Recorded(RunView.of(runs.find(project.id(), run.machine(), run.startedAt()).orElseThrow()),
                     false);
         }
+        long carried = run.suites().stream().filter(TestRun.SuiteResult::carried).count();
         activity.record(project.id(), null, null, run.recordedBy(), "tests.recorded", "Test run recorded: "
                 + run.suites().size() + " suites, " + run.failed() + " failed, " + Math.round(run.totalSeconds())
-                + " s of suite time, at " + shortRef(run.ref()), now);
+                + " s of suite time" + (carried == 0 ? "" : ", " + carried + " carried") + ", at "
+                + shortRef(run.ref()), now);
         activity.publish("tests.changed", project.id(), null, null, null, run.recordedBy(), now);
         return new Recorded(RunView.of(run), true);
     }
@@ -135,15 +139,21 @@ public class TestHistoryService {
 
     /**
      * Each suite's trend over its last {@code points} runs, growing ones first; with {@code suite},
-     * only that one. A suite nobody has run in the project's last {@code points} runs is not listed.
+     * only that one; with {@code tier}, only the suites of that tier. A suite nobody has run in the project's last {@code points} runs is not listed.
      */
-    public List<SuiteTrend> suites(UUID accountId, UUID projectId, String suite, Integer points) {
+    public List<SuiteTrend> suites(UUID accountId, UUID projectId, String suite, String tier,
+            Integer points) {
         guard.requireAccess(projectId, accountId);
         int size = points == null || points <= 0 ? DEFAULT_POINTS : Math.min(points, MAX_POINTS);
         String only = suite == null || suite.isBlank() ? null : suite.strip();
-        return runs.series(projectId, size).entrySet().stream()
+        String onlyTier = tier == null || tier.isBlank() ? null : tier.strip();
+        Map<String, List<SuiteTrend.Point>> series = runs.series(projectId, size);
+        Map<String, SuiteTrend.Point> firsts = runs.firstPoints(projectId, series.keySet().stream()
+                .filter(name -> only == null || name.equals(only)).toList());
+        return series.entrySet().stream()
                 .filter(entry -> only == null || entry.getKey().equals(only))
-                .map(entry -> SuiteTrend.of(entry.getKey(), entry.getValue()))
+                .map(entry -> SuiteTrend.of(entry.getKey(), entry.getValue(), firsts.get(entry.getKey())))
+                .filter(trend -> onlyTier == null || onlyTier.equals(trend.tier()))
                 .sorted(Comparator.comparing((SuiteTrend trend) -> !trend.growing()).thenComparing(SuiteTrend::suite))
                 .toList();
     }
@@ -158,7 +168,9 @@ public class TestHistoryService {
             Integer slots, Integer jobs, Integer workers, List<SuiteReport> suites) {
     }
 
-    public record SuiteReport(String name, boolean ok, double seconds) {
+    /** A suite of a run; the tier, budget, cpu time, carried and audited flags are optional (contract §8.12). */
+    public record SuiteReport(String name, boolean ok, double seconds, String tier, Double budgetSeconds,
+            String budgetMeasure, Double cpuSeconds, boolean carried, boolean audited) {
     }
 
     /** Wire shape of a {@link TestRun}. */

@@ -1,8 +1,12 @@
 import type { Card, Metrics, Sprint, WriteResult } from "../types";
 import type { Subscription, ValueView } from "../value-types";
-import { ApiPrecedence } from "./precedence";
+import { ApiCardRestriction } from "./card-restriction";
 
-export class ApiSprints extends ApiPrecedence {
+export class ApiSprints extends ApiCardRestriction {
+  async getThroughput(projectId: string): Promise<import("../forecast").FinishedWork[]> {
+    return this.request(`/projects/${projectId}/sprints/throughput`);
+  }
+
   // ---- sprints (officium-api.md §8.2) ---------------------------------------------------------
 
   async listSprints(projectId: string, state?: Sprint["state"]): Promise<Sprint[]> {
@@ -95,10 +99,10 @@ export class ApiSprints extends ApiPrecedence {
     return this.request<Subscription>("/account/subscription");
   }
 
-  async setSubscription(monthlyUsd: number): Promise<Subscription> {
+  async setSubscription(monthlyUsd: number, provider?: string): Promise<Subscription> {
     return this.request<Subscription>("/account/subscription", {
       method: "PUT",
-      body: JSON.stringify({ monthlyUsd }),
+      body: JSON.stringify(provider ? { monthlyUsd, provider } : { monthlyUsd }),
       headers: { "Content-Type": "application/json" },
     });
   }

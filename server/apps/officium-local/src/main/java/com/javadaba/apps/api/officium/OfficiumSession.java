@@ -6,8 +6,7 @@ import com.javadaba.contexts.officium.domain.Actor;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
-/** {@code jdb_session} handling shared by every Officium REST resource -- same shape as
- *  {@code FluxorTaskResource#requireAccount}, one level up since several resources need it. */
+/** Resolves the shared account session for Officium REST resources. */
 final class OfficiumSession {
 
     static final String COOKIE = "jdb_session";

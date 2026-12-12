@@ -238,9 +238,7 @@ public class CardFormService {
         Actor actor = Actor.person(accountId, person.get().name());
         CardFormAnswer answer = new CardFormAnswer(UUID.randomUUID(), link.id(), completion.responseId(), accountId,
                 person.get().name(), completion.answers(), completion.completedAt(), completion.lang());
-        if (!links.insertAnswer(answer)) {
-            return;
-        }
+        links.insertAnswer(answer);
         moveToReady(accountId, link, actor);
         try {
             comments.add(accountId, link.projectId(), card.get().key(), CardFormRules.comment(completion.answers()),

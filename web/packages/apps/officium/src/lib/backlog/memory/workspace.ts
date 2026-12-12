@@ -11,6 +11,7 @@ import type {
   WriteResult,
 } from "../types";
 import { ALL_STATUSES } from "../status-config";
+import { SEEDED_PROVIDERS } from "../providers";
 import { REJECTION_REASONS } from "../rejection";
 import { REVIEW_RETURN_REASONS } from "../review-returns";
 import { CATEGORY_GUIDE, CATEGORY_ORDER } from "../category-config";
@@ -43,6 +44,7 @@ export class MemoryWorkspace extends MemoryCore {
       signals: [...SIGNAL_ORDER],
       rejectionReasons: REJECTION_REASONS.map((entry) => ({ ...entry })),
       rejectionEnabled: true,
+      providers: SEEDED_PROVIDERS.map((entry) => ({ ...entry, efforts: [...entry.efforts] })),
       reviewReturnReasons: REVIEW_RETURN_REASONS.map((entry) => ({ ...entry })),
     };
   }
@@ -224,6 +226,7 @@ export class MemoryWorkspace extends MemoryCore {
   }
 
   async getProjectMeta(projectId: string): Promise<ProjectMeta> {
+    await this.holds.get("getProjectMeta")?.promise;
     const record = this.requireRecord(projectId);
     const epics = new Set<string>();
     const tags = new Set<string>();

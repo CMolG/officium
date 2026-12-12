@@ -23,7 +23,7 @@ export function ConfigPage({
     <main className={`officium-rise mx-auto flex w-full flex-col gap-8 px-4 py-6 sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
       <header className="flex flex-row flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Text as="h1" className="font-[family-name:var(--font-jd-display)] text-[28px] font-bold leading-none tracking-[-0.01em]">
+          <Text as="h1" className="break-words font-[family-name:var(--font-jd-display)] text-[28px] font-bold leading-none tracking-[-0.01em]">
             {title}
           </Text>
           {lede && (

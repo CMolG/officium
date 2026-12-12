@@ -11,12 +11,13 @@
 import { test as playwrightTest, expect, type Page } from "@playwright/test";
 
 import { waitForHydration } from "./hydration";
+import { fakeLegalRegistry, legalRegistryContext } from "./legal-registry";
 
 /**
  * Playwright's `test` with the failure screenshot, taken only when there IS a failure. A suite
  * that wants failure screenshots imports `test` from here (or builds on `createTest`) and sets
  * `screenshot: "off"` in its config. Some suites take no screenshots at all, on purpose
- * (curriculum, quaestio and fluxor-web, by the user's directive).
+ * (curriculum, quaestio and the old fluxor site, by the user's directive).
  *
  * Playwright's own `screenshot: "only-on-failure"` screenshots every page of every PASSING test
  * too, when the context closes, and throws the file away. Measured alone, turning it off took
@@ -29,7 +30,11 @@ import { waitForHydration } from "./hydration";
  * `browser.newContext()` is not captured.
  */
 export const test = playwrightTest.extend({
+  // A default, not a lock: a config's `use` or a spec's `test.use` still wins (see `legalRegistryContext`).
+  // (the cast: Playwright's types do not model re-declaring a built-in option's default.)
+  serviceWorkers: [legalRegistryContext.serviceWorkers, { option: true }] as never,
   page: async ({ page }, use, testInfo) => {
+    await fakeLegalRegistry(page);
     await use(page);
     if (testInfo.status === testInfo.expectedStatus) return;
     const body = await page.screenshot().catch(() => null);

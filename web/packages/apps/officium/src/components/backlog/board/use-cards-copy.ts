@@ -3,8 +3,8 @@
 import { useAuthSession } from "@javadaba/account";
 import { useEffect, useMemo, useState } from "react";
 
-import { USES_MEMORY_BACKEND } from "../../../lib/backlog/get-repository";
-import { YOU as CURRENT_USER } from "../../../lib/backlog/memory-seed";
+import { usesMemoryBackend } from "../../../lib/backlog/backend-scope";
+import { YOU as CURRENT_USER } from "../../../lib/backlog/memory-people";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import { forgetBoardStore, readBoardStore, type BoardStore } from "../../../lib/backlog/local-store/board-store";
 
@@ -31,7 +31,7 @@ export interface CardsCopy {
  */
 export function useCardsCopy({ projectId, repository }: { projectId: string | null; repository: BacklogRepository }): CardsCopy {
   const { session, resolved } = useAuthSession();
-  const accountId = session?.accountId ?? (USES_MEMORY_BACKEND ? CURRENT_USER.accountId : null);
+  const accountId = session?.accountId ?? (usesMemoryBackend() ? CURRENT_USER.accountId : null);
   // No project yet (a settings page before its project list answers): there is no copy to read.
   const keepsCopy = repository.persistent && projectId !== null;
   const key = `${accountId ?? ""}:${projectId ?? ""}`;

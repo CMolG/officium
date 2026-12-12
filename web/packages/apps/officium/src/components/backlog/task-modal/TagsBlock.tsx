@@ -42,6 +42,7 @@ export function TagsBlock({ detail, readOnly, save }: { detail: CardDetail; read
       )}
       {!readOnly && (
         <Input
+          size="sm"
           register="ui"
           aria-label="Add a tag"
           placeholder="Add a tag"

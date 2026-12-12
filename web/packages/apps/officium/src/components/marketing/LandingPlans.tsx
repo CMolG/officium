@@ -1,6 +1,7 @@
 import { Badge, Panel, Text } from "@javadaba/ui";
 
 import { LandingCompare } from "./LandingCompare";
+import { LandingLocal } from "./LandingLocal";
 import { PlanAction } from "./PlanAction";
 import { COMPANY_FROM_PEOPLE, PLANS, usd } from "./landing-pricing";
 
@@ -64,6 +65,8 @@ export function LandingPlans() {
           </li>
         ))}
       </ul>
+
+      <LandingLocal />
 
       <LandingCompare />
     </div>

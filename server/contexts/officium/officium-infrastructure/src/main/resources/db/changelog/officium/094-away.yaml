@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-2394: a person marked away until a date, and whether their return summary was shown. Per account, one row.
+  # Expand only (a new table).
+  - changeSet:
+      id: 094-away
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_away (
+                account_id uuid primary key,
+                until_date date not null,
+                since timestamptz not null,
+                ended_at timestamptz,
+                summary_seen_at timestamptz
+              );

@@ -8,12 +8,10 @@ import { getSharing, setSharing, type SharingSettings } from "../../../lib/confi
 
 /**
  * A project's sharing settings: read by every member, edited as a draft and saved by the owner under their version.
- * `unavailable` is the server not serving the setting yet (the switch then stays off and disabled).
  */
 export function useSharing(projectId: string) {
   const [settings, setSettings] = useState<SharingSettings | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
-  const [draft, setDraft] = useState(false);
+  const [draft, setDraft] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -26,9 +24,8 @@ export function useSharing(projectId: string) {
     getSharing(projectId).then(
       (value) => {
         if (cancelled) return;
-        setUnavailable(value === null);
         setSettings(value);
-        setDraft(value?.showWho ?? false);
+        setDraft(value.showWho);
         setLoadError(null);
       },
       (err: unknown) => !cancelled && setLoadError(messageOf(err)),
@@ -63,21 +60,20 @@ export function useSharing(projectId: string) {
   }
 
   return {
-    ready: settings !== null || unavailable,
-    unavailable,
+    ready: settings !== null,
     draft,
     loadError,
     saving,
     saved,
     conflict,
     saveError,
-    unchanged: (settings?.showWho ?? false) === draft,
+    unchanged: (settings?.showWho ?? true) === draft,
     edit: (value: boolean) => {
       setDraft(value);
       setSaved(false);
     },
     save,
-    cancel: () => setDraft(settings?.showWho ?? false),
+    cancel: () => setDraft(settings?.showWho ?? true),
     retry: () => setAttempt((n) => n + 1),
   };
 }

@@ -1,0 +1,18 @@
+databaseChangeLog:
+  # JAVA-1148: presence is tracked per tab and reported per device. Existing rows are kept, each as the
+  # one tab of its device (tab_id = device_id), which is also what a client that sends no tab id is.
+  # Not pure expand, on purpose: the key changes, so the previous release's beat (conflict target
+  # account, device) fails for the minute or two of the rolling deploy. A beat is best-effort and
+  # repeats every 60 s, so the next one after the swap lands.
+  - changeSet:
+      id: 078-presence-tabs
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_presence add column if not exists tab_id uuid;
+              update officium_presence set tab_id = device_id where tab_id is null;
+              alter table officium_presence alter column tab_id set not null;
+              alter table officium_presence drop constraint if exists officium_presence_pkey;
+              alter table officium_presence add primary key (account_id, device_id, tab_id);

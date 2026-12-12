@@ -15,6 +15,8 @@ interface TourStepCardProps {
   tour: TourDefinition;
   step: TourStep;
   index: number;
+  visibleIndex: number;
+  total: number;
   box: Box | null;
   name: string | null;
   viewport: Size;
@@ -31,53 +33,86 @@ function floatingStyle(placement: ReturnType<typeof placeCard> | null): CSSPrope
  * One step's card: measured, placed around the lit part, focused, and listening for the action the
  * step asked for. Keyed by the step, so what it remembers (the action was done) starts over.
  */
-export function TourStepCard({ tour, step, index, box, name, viewport }: TourStepCardProps) {
+export function TourStepCard({ tour, step, index, visibleIndex, total, box, name, viewport }: TourStepCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [tried, setTried] = useState(false);
   const sheet = viewport.width > 0 && viewport.width < PHONE_MAX_WIDTH;
+  const last = visibleIndex + 1 >= total;
+  const placement = size && viewport.width > 0 ? placeCard({ target: box, card: size, viewport, preferred: step.placement }) : null;
+  const visible = sheet || placement !== null;
 
   useLayoutEffect(() => {
     const card = ref.current;
     if (card) setSize({ width: card.offsetWidth, height: card.offsetHeight });
   }, [step, sheet]);
 
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[data-jd-tour-next]")?.focus({ preventScroll: true });
-  }, []);
+  // Keep bottom-docked controls above the interactive sheet without moving the sheet itself.
+  useLayoutEffect(() => {
+    const card = ref.current;
+    if (!sheet || !step.tryIt || !card) return;
+    const body = document.body;
+    const before = body.style.getPropertyValue("--jd-tour-bottom-reserve");
+    const measure = () => body.style.setProperty("--jd-tour-bottom-reserve", `${viewport.height - card.getBoundingClientRect().top}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      if (before) body.style.setProperty("--jd-tour-bottom-reserve", before);
+      else body.style.removeProperty("--jd-tour-bottom-reserve");
+    };
+  }, [sheet, step.tryIt, viewport.height]);
 
-  const on = step.tryIt?.on;
   useEffect(() => {
-    if (!on) return;
+    // Floating cards are hidden until measured, and the browser ignores focus while hidden.
+    if (!visible) return;
+    const next = ref.current?.querySelector<HTMLElement>("[data-jd-tour-next]");
+    if (!next) return;
+    let frame = 0;
+    const focus = () => {
+      if (getComputedStyle(next).visibility === "hidden") {
+        frame = requestAnimationFrame(focus);
+        return;
+      }
+      next.focus({ preventScroll: true });
+    };
+    focus();
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
+
+  const actionEvent = step.tryIt?.on?.event;
+  const actionScope = step.tryIt?.on?.within ?? step.target;
+  useEffect(() => {
+    if (!actionEvent) return;
     let pause: ReturnType<typeof setTimeout> | undefined;
     const heard = (event: Event) => {
-      const scope = on.within ?? step.target;
       const from = event.target instanceof Element ? event.target : null;
-      if (scope && !from?.closest(scope)) return;
+      if (actionScope && !from?.closest(actionScope)) return;
       setTried(true);
+      clearTimeout(pause);
       pause = setTimeout(() => advanceTour(step.id ?? String(index)), TRIED_PAUSE_MS);
     };
-    document.addEventListener(on.event, heard, true);
+    document.addEventListener(actionEvent, heard, true);
     return () => {
-      document.removeEventListener(on.event, heard, true);
+      document.removeEventListener(actionEvent, heard, true);
       clearTimeout(pause);
     };
-  }, [on, step.id, step.target, index]);
-
-  const placement = size && viewport.width > 0 ? placeCard({ target: box, card: size, viewport, preferred: step.placement }) : null;
+  }, [actionEvent, actionScope, step.id, index]);
 
   return (
     <TourCard
       ref={ref}
       tour={tour}
       step={step}
-      index={index}
-      total={tour.steps.length}
+      index={visibleIndex}
+      total={total}
+      last={last}
       tried={tried}
       highlightedName={name}
       variant={sheet ? "sheet" : "card"}
       onBack={prevTourStep}
-      onNext={nextTourStep}
+      onNext={last ? endTour : nextTourStep}
       onEnd={endTour}
       style={sheet ? undefined : floatingStyle(placement)}
       className={cn("z-[201]", sheet && "fixed inset-x-2 bottom-2")}

@@ -8,6 +8,7 @@ import com.javadaba.contexts.officium.application.CardService;
 import com.javadaba.contexts.officium.application.CardView;
 import com.javadaba.contexts.officium.application.CardWorkflowService;
 import com.javadaba.contexts.officium.application.ReviewCreationGuard;
+import com.javadaba.contexts.officium.application.WakeReasonSettings;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.contexts.officium.domain.CardWorkflow;
 import com.javadaba.contexts.officium.domain.HumanCardContract;
@@ -31,7 +32,8 @@ final class McpCardCreate {
     }
 
     static McpOperation<OfficiumCaller> operation(CardService cards, CardFormService cardForms,
-            CardDetailService details, AgentWorkService agentWork, CardWorkflowService workflows) {
+            CardDetailService details, AgentWorkService agentWork, CardWorkflowService workflows,
+            WakeReasonSettings wakes) {
         return new McpOperation<>("cards.create",
                 "Creates one card, or several at once with `cards: [...]` (each shaped like the top-level fields, "
                         + "max 50). Pass `clientKey` to make a retry idempotent: the same key returns the FIRST "
@@ -40,8 +42,7 @@ final class McpCardCreate {
                         + "rules it brings, and `signals` for what about the work brings roles the category alone "
                         + "does not (e.g. `touches-ui`). A spike takes a `subtype`, `technical` (the default) or "
                         + "`ux-ui`, which picks its roles; any other category refuses one (`subtype_not_allowed`). "
-                        + "An epic is never created into a sprint "
-                        + "(`epic_not_plannable`). With no `status` a card is born in `refine`, a `routine` one in "
+                        + "With no `status` a card is born in `refine`, a `routine` one in "
                         + "`todo`, and yours needs a description line `Runbook: <path | URL | card key>` to start "
                         + "there (`contract_unmet`). A `technicalDebt` card of yours created in `todo` or `doing` "
                         + "needs two: `Slows down: ...` or `Risk: ...`, and `Cost of not paying: ...`; a "
@@ -70,7 +71,10 @@ final class McpCardCreate {
                         + "create is refused (`review_creates_no_cards`) and the card is sent back instead. Any other "
                         + "session, on the same computer or not, creates as usual. A `workflow` (as cards.setWorkflow "
                         + "takes it) is checked against its card before anything is created (`workflow_invalid`, "
-                        + "nothing created), then set on the card.",
+                        + "nothing created), then set on the card. With the project's wake reasons set "
+                        + "(projects.wakeReasons), an agent's `human` card names one: pass `reason` (an id or a "
+                        + "name) or a description line `Wakes a person: <reason>` (`contract_unmet`, the answer "
+                        + "lists them).",
                 McpOperation.WRITE, "officium:write",
                 McpSchemas.schema(properties(), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT, "title", "New card"),
@@ -91,6 +95,8 @@ final class McpCardCreate {
                             check(workflows, projectId, card, document);
                             HumanCardContract.requireForm(caller.actor().kind(), card.executor(), false,
                                     card.description());
+                            card = McpWakeGate.amend(card, McpWakeGate.line(wakes, caller, projectId,
+                                    card.executor(), McpParams.string(item, "reason", null), card.description()));
                             batch.add(card);
                             documents.add(document);
                         }
@@ -107,11 +113,13 @@ final class McpCardCreate {
                     check(workflows, projectId, card, document);
                     HumanCardContract.requireForm(caller.actor().kind(), card.executor(), params.hasNonNull("form"),
                             card.description());
+                    card = McpWakeGate.amend(card, McpWakeGate.line(wakes, caller, projectId, card.executor(),
+                            McpParams.string(params, "reason", null), card.description()));
                     if (params.hasNonNull("form")) {
                         CardView created = cardForms.create(caller.accountId(), projectId, card,
                                 McpCardForms.toFormSpec(params.get("form")), caller.actor());
                         return details.get(caller.accountId(), projectId,
-                                attach(workflows, caller, projectId, created, document).key());
+                                attach(workflows, caller, projectId, created, document).key(), caller.actor().kind());
                     }
                     return attach(workflows, caller, projectId,
                             cards.create(caller.accountId(), projectId, card, caller.actor()), document);
@@ -138,6 +146,7 @@ final class McpCardCreate {
         Map<String, Object> props = new LinkedHashMap<>(OfficiumMcpRegistry.newCardProperties(true));
         props.put("workingOn", McpSchemas.string());
         props.put("workflow", CardWorkflow.schema());
+        props.put("reason", McpSchemas.string());
         return props;
     }
 }

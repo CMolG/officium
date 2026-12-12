@@ -1,6 +1,6 @@
 // The guided tour (Library 15, 16): one engine, a registration per product.
 export { TOUR_LABELS_EN, TOUR_LABELS_ES } from "./labels";
-export { configureTourSeen, forgetTour, hasSeenTour, markTourSeen, type TourSeenStore } from "./seen";
+export { browserTourSeen, configureTourSeen, forgetTour, hasSeenTour, markTourSeen, type TourSeenStore } from "./seen";
 export {
   advanceTour,
   defineTour,
@@ -28,3 +28,4 @@ export {
   type TourStep,
   type TourTryIt,
 } from "./types";
+export { visibleTourSteps } from "./visible-steps";

@@ -1,7 +1,9 @@
 import type { ModSheet, ModSummary, RoleMatrix, RoleMatrixView, RoleSheet, RoleSummary, WriteResult } from "../types";
 import { ApiError } from "../api-error";
+import type { MatrixOption } from "../role-repository";
 import { DEFAULT_ROLE_MATRIX } from "../role-config";
 import { isValidOverrides } from "../role-matrix";
+import { SEEDED_PROVIDERS, providerRunError } from "../providers";
 import { YOU } from "../memory-seed";
 import { activeProfileId, activeProfileMatrix } from "../../profiles/memory-profiles";
 import { ownerCanEdit } from "../../billing/owner-plan";
@@ -53,6 +55,9 @@ export class MemoryRoles extends MemoryPrecedence {
     if (!isValidOverrides(input.overrides, DEFAULT_ROLE_MATRIX)) {
       throw new ApiError("invalid_role_matrix", "Unknown row, phase or signal, a malformed role, model or effort, or more than 20 in a cell", 400);
     }
+    const refused = Object.values(input.overrides.runs ?? {}).flatMap((cells) => Object.values(cells))
+      .flatMap((run) => [run, ...Object.values(run.roles ?? {})]).map((run) => providerRunError(SEEDED_PROVIDERS, run)).find(Boolean);
+    if (refused) throw new ApiError("invalid_role_matrix", refused, 400);
     if (record.roleMatrix.version !== input.expectedVersion) {
       return {
         error: "version_conflict",
@@ -100,6 +105,12 @@ export class MemoryRoles extends MemoryPrecedence {
     await this.holds.get("listRoles")?.promise;
     this.count("listRoles");
     return memoryRoleSummaries();
+  }
+
+  /** The memory backend has no market to import from: a project's options are always empty. */
+  async listMatrixOptions(projectId: string): Promise<MatrixOption[]> {
+    this.requireRecord(projectId);
+    return [];
   }
 
   async getRole(projectId: string, roleId: string): Promise<RoleSheet> {

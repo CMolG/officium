@@ -23,7 +23,8 @@ export function AgentsConnect() {
           <a href="/developers/docs/officium-mcp" className="font-semibold underline underline-offset-4">
             Officium MCP guide
           </a>{" "}
-          have each command and what the client does after the paste.
+          have each command and what the client does after the paste. The setup needs Python 3, and Node.js 20 or
+          later for the session report (token counts and times, never content).
         </Text>
       </div>
     </section>

@@ -65,7 +65,8 @@ final class SendBackWriter {
                                     + checked.findings() + escalation,
                             now, now);
                     ReviewReturn entry = new ReviewReturn(UUID.randomUUID(), current.projectId(), current.id(), now,
-                            actor, checked.role(), current.status(), landing.to(), checked.reasons(), commentId);
+                            actor, checked.role(), current.status(), landing.to(), checked.reasons(), commentId,
+                            checked.severity());
                     quota.requireRoom(project, StorageUsage.bytesOf(findings.text()));
                     return new SendBack(entry, findings);
                 });

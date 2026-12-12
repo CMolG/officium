@@ -5,7 +5,7 @@ type: explanation
 status: stable
 audience:
   - end-user
-last_updated: 2026-10-14
+last_updated: 2026-10-20
 tags:
   - categories
   - cards
@@ -59,14 +59,14 @@ When a card fits several, the order is: hotfix, security, regression, bug, spike
 
 ### Where you read a category's rules
 
-The card shows its category's one-line hint. Select the **i** button next to it to read **Before work starts**, **Done means**, and when a card is not of that category. The **Categories** page in the sidebar has one sheet per category: **Is it this category?**, **The contract** and **Who works it**.
+The card shows its category's one-line hint. Select the **i** button next to it to read **Before work starts**, **Done means**, and when a card is not of that category. The **Categories** page of Configuration has one sheet per category: **Is it this category?** (with its place in the tie-break order), **The contract**, **Who works it** on Officium's default table, and a worked example from a real card.
 
 ### What Officium enforces
 
 Most of a contract is guidance that agents follow. Officium checks these rules itself:
 
 - A `routine` card created without a status starts in **To do**, and so does a `hotfix` whose description already has its entry lines; any other card starts in **Refine**.
-- An epic with no children stays in **Refine**, is never planned into a sprint and is never run.
+- An epic with no children stays in **Refine** and is never run.
 - An AI card leaves **Refine** for **To do** or **In progress** only with an action plan; routine cards, hotfixes and epics are exempt.
 - A spike never enters **Deploy**: its review approves it straight to **Completed**, and a move of a spike to **Deploy** is refused (`spike_skips_deploy`).
 

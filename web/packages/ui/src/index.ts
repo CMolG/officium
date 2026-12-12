@@ -57,6 +57,7 @@ export * from "./ui/collapsible-sidebar";
 
 // Radix primitives (shadcn), now resolved against the surface tokens.
 export * from "./ui/progress";
+export * from "./ui/storage-meter";
 export * from "./ui/skeleton";
 export * from "./ui/loading-region";
 // A timeline whose segment widths are seconds (JAVA-1290).
@@ -72,6 +73,7 @@ export * from "./ui/checkbox";
 export * from "./ui/radio";
 export * from "./ui/icon-button";
 export * from "./ui/spinner";
+export * from "./ui/developing-image";
 // The small stroked shapes the controls draw themselves with (tick, status shapes, eye, chevron).
 export * from "./ui/glyph";
 // Quiet Bento display pieces (Lib-Controls, Lib-Display): notices, people, money, lists, tables, nav.
@@ -100,6 +102,7 @@ export * from "./ui/presence";
 // Transient news: non-blocking, one line each, stacked with the newest in front (JAVA-1620). A reversible action in place is UndoNotice's.
 export { toast, type ToastAction, type ToastLabels, type ToastOptions, type ToastVariant } from "./ui/toast";
 export { ToastViewport, type ToastViewportProps } from "./ui/toast-viewport";
+export { TOAST_POSITIONS, type ToastPosition } from "./ui/toast.shared";
 export { setMenuUnread, useMenuUnread } from "./ui/menu-unread";
 export * from "./ui/account-dialog";
 export * from "./ui/popover";
@@ -169,3 +172,10 @@ export * from "./ui/echo-feature";
 // The bar Oleum and Oeconomicis share: wordmark, places inline, search, the Javadaba menu; and its phone twin (Ole-Page, Oec-Page).
 export * from "./ui/product-top-bar";
 export type { TopBarTrail } from "./ui/top-bar-phone";
+// The product page pieces (Web-Product 3.06, JAVA-2404).
+export * from "./ui/vignette";
+export * from "./ui/vignette-step";
+export * from "./ui/chapter-rail";
+export * from "./ui/term";
+export { Roadmap, type RoadmapProps } from "./ui/roadmap";
+export type { RoadmapEntry, RoadmapColumn, RoadmapState } from "./ui/roadmap.shared";

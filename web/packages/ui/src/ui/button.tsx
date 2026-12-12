@@ -5,6 +5,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva } from "class-variance-authority";
 
 import { cn } from "../lib/cn";
+import { COMPACT_CONTROL } from "../lib/control-density";
 import { accentFill, type ButtonFill } from "../lib/accent-fill";
 import { FOCUS_RING } from "../lib/focus-ring";
 import type { SurfaceAccent } from "../surface";
@@ -91,8 +92,7 @@ export const buttonVariants = cva(
         register: "ui",
         size: "sm",
         className:
-          "min-h-8 px-3 text-[13px] rounded-[var(--radius-jd-sm)] " +
-          "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:content-['']",
+          COMPACT_CONTROL + " px-3 text-[13px] rounded-[var(--radius-jd-sm)]",
       },
       { register: "ui", size: "md", className: "min-h-10 px-4 text-sm" },
       { register: "ui", size: "lg", className: "min-h-12 px-5 text-[15px]" },

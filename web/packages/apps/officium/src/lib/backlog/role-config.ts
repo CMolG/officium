@@ -1,7 +1,10 @@
 import roleMatrix from "./role-matrix.json";
 import type { ModRules } from "./mod-types";
 import { resolveMods } from "./role-mods";
-import type { Category, Phase, RoleMatrix, RunConfig, Signal, SpikeSubtype, Status } from "./types";
+import { eligibleRolesUnder, phaseOf, runConfigsUnder, SIGNAL_ORDER } from "./role-eligibility";
+import type { Category, Phase, RoleMatrix, Signal, SpikeSubtype, Status } from "./types";
+
+export { SIGNAL_ORDER, eligibleRolesUnder, runConfigsUnder };
 
 /**
  * Which roles may work a card (JAVA-294). The API computes it: every card it returns carries
@@ -10,14 +13,6 @@ import type { Category, Phase, RoleMatrix, RunConfig, Signal, SpikeSubtype, Stat
  * has no server -- the same computation over `role-matrix.json`, a copy of the server's default
  * that `scripts/test/officium-role-matrix.test.mjs` keeps identical to `RoleMatrix.java`.
  */
-export const SIGNAL_ORDER: readonly Signal[] = [
-  "touches-auth-permissions-or-personal-data",
-  "touches-ui",
-  "touches-hot-paths-or-heavy-queries",
-  "touches-data-schema",
-  "touches-infrastructure",
-];
-
 /** What each signal means in the words of a person picking it. */
 export const SIGNAL_LABEL: Record<Signal, string> = {
   "touches-auth-permissions-or-personal-data": "Auth, permissions or personal data",
@@ -70,63 +65,8 @@ export function roleLabel(id: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** What `Phase.of(Status)` says on the server: the phase a status asks for, or none for Done and Rejected. */
-function phaseOf(status: Status): string | null {
-  switch (status) {
-    case "todo":
-    case "doing":
-      return "action";
-    case "done":
-    case "rejected":
-      return null;
-    default:
-      return status;
-  }
-}
-
 /** The server's default matrix, which a project with no override gets. */
 export const DEFAULT_ROLE_MATRIX = roleMatrix as RoleMatrix;
-
-/** `RoleMatrix.eligible` over a project's effective matrix, for the in-memory repository. */
-export function eligibleRolesUnder(
-  matrix: RoleMatrix,
-  category: Category | null,
-  subtype: SpikeSubtype | null,
-  status: Status,
-  signals: readonly Signal[],
-): string[] {
-  const phase = phaseOf(status) as Phase | null;
-  if (!phase) return [];
-  const present = SIGNAL_ORDER.filter((s) => signals.includes(s));
-  const roles = new Set<string>();
-  if (category) {
-    // `RoleMatrix.rowFor`: a ux-ui spike reads its own row; a signal adds roles, never picks the row.
-    const row = category === "spike" && subtype === "ux-ui" ? "spike/ux-ui" : category;
-    for (const role of matrix.categories[row]?.[phase] ?? []) roles.add(role);
-  }
-  for (const signal of present) for (const role of matrix.signals[signal]?.[phase] ?? []) roles.add(role);
-  return [...roles];
-}
-
-/** `RoleMatrix.runConfig` and `runConfigs` (JAVA-915): the category cell's model and effort in the
- *  status's phase, and each eligible role's (its override in that cell, else the cell's). */
-export function runConfigsUnder(
-  matrix: RoleMatrix,
-  category: Category | null,
-  subtype: SpikeSubtype | null,
-  status: Status,
-  signals: readonly Signal[],
-): { runConfig: RunConfig | null; runConfigs: Record<string, RunConfig> } {
-  const phase = phaseOf(status) as Phase | null;
-  const cell = phase && category ? matrix.runs?.[category === "spike" && subtype === "ux-ui" ? "spike/ux-ui" : category]?.[phase] : null;
-  if (!cell) return { runConfig: null, runConfigs: {} };
-  const runConfigs: Record<string, RunConfig> = {};
-  for (const role of eligibleRolesUnder(matrix, category, subtype, status, signals)) {
-    const own = cell.roles?.[role];
-    runConfigs[role] = { model: (own ?? cell).model, effort: (own ?? cell).effort };
-  }
-  return { runConfig: { model: cell.model, effort: cell.effort }, runConfigs };
-}
 
 /** `RoleMatrix.modsByRole` (card://JAVA-1569): each eligible role's mods, its required ones first, then the cell's and the
  *  signals' that do not exclude one already kept. A role with none is absent. */

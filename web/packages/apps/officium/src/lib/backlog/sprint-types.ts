@@ -26,3 +26,10 @@ export interface Sprint {
   /** Sum of its cards' hours. */
   estimate: number;
 }
+
+/** The sprint reads shared by planning and its forecast. */
+export interface SprintReads {
+  /** Active first, then planned by `order`, then closed newest first. */
+  listSprints(projectId: string, state?: Sprint["state"]): Promise<Sprint[]>;
+  getThroughput(projectId: string): Promise<import("./forecast").FinishedWork[]>;
+}

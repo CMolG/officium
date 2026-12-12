@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { pagePath, shareAddress } from "./address";
 import { SHARE_CONTENT_TYPE, SHARE_SIZE } from "./spec";
 
 /*
@@ -11,10 +12,10 @@ import { SHARE_CONTENT_TYPE, SHARE_SIZE } from "./spec";
  * Made when the page is published, in the page's language: og:locale and every word on the card
  * follow the page (Tributa in Spanish, the rest in English).
  *
- * TODO(backend): the design stores each card at `/og/{path}.png`, rendered on the server when the
- * page is published and versioned when it changes so caches refresh. No endpoint stores or versions
- * images yet, so every page serves its card from its own `opengraph-image` route, which Next
- * prerenders and revalidates with the page.
+ * The card's address is the design's `{basePath}/og/{path}.png` (`address.ts`), which each project
+ * rewrites to the page's own `opengraph-image` route (`@javadaba/brand/share/rewrite`): no image
+ * store, Next prerenders the card and revalidates it with the page. A page in a project that has not
+ * added the rewrite leaves `card` unset and keeps the address Next derives.
  */
 
 /** Export these from `opengraph-image.tsx`: `export const { size, contentType } = shareImage;`. */
@@ -30,13 +31,16 @@ export interface ShareMetadataInput {
   locale?: "en_US" | "es_ES";
   /** `article` for a dish, a post or a guide; `website` for a home. */
   type?: "website" | "article";
+  /** Name the card by its `/og/...png` address; the project must have `shareRewrites()`. */
+  card?: { basePath?: string; revision?: string };
 }
 
-export function shareMetadata({ title, description, url, locale = "en_US", type = "website" }: ShareMetadataInput): Metadata {
+export function shareMetadata({ title, description, url, locale = "en_US", type = "website", card }: ShareMetadataInput): Metadata {
+  const image = card && new URL(shareAddress({ path: pagePath(url, card.basePath), ...card }), url).toString();
   return {
     title,
     description,
-    openGraph: { type, siteName: "Javadaba", title, description, url, locale },
-    twitter: { card: "summary_large_image", title, description },
+    openGraph: { type, siteName: "Javadaba", title, description, url, locale, ...(image && { images: [image] }) },
+    twitter: { card: "summary_large_image", title, description, ...(image && { images: [image] }) },
   };
 }

@@ -57,7 +57,7 @@ export function RoleDoesSection({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-3 md:flex-row">
+        <div className="flex flex-col gap-3 @2xl:flex-row">
           <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-[var(--radius-jd-xl)] bg-[color:var(--jd-ok-bg)] p-6">
             <Text id="role-achieve" className={KICKER}>
               Must achieve

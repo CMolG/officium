@@ -24,8 +24,8 @@ public final class RejectionRules {
     /**
      * Checks {@code card}'s move to {@code to} and answers the rejection it must carry once moved: the
      * new one when the move rejects it, the one it keeps when it is reordered among the rejected, and
-     * empty when it ends anywhere but rejected. {@code enabled} gates new rejections only (the rollout
-     * flag, card://JAVA-1491); a move out of rejected is never gated.
+     * empty when it ends anywhere but rejected. {@code enabled} gates new rejections only (the kill
+     * switch, card://JAVA-1491); a move out of rejected is never gated.
      *
      * @param liveCard a key or id of this project to its live card, empty when there is none
      */
@@ -51,7 +51,7 @@ public final class RejectionRules {
                     "A completed card shipped, so it isn't rejected: undo its work with a new card");
         }
         if (!enabled) {
-            throw OfficiumException.conflict("rejection_disabled", "Rejecting cards is not turned on here yet. "
+            throw OfficiumException.conflict("rejection_disabled", "Rejecting cards is turned off here. "
                     + "Leave the card where it is, with a comment naming why it would be rejected");
         }
         if (request == null || request.reason() == null || request.reason().isBlank()) {

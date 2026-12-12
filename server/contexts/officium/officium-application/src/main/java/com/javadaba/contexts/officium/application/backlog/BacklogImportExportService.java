@@ -82,6 +82,7 @@ public class BacklogImportExportService {
     private final ActivityPublisher activity;
     private final StorageQuotaService quota;
     private final SearchIndexPort searchIndex;
+    private final RestrictedCardFilter readable;
     private final Clock clock;
 
     /** {@code Instance<SearchIndexPort>} for the same reason {@code CardService} uses it -- see its
@@ -92,15 +93,15 @@ public class BacklogImportExportService {
     public BacklogImportExportService(CardRepository cards, CardLinkRepository links, CardCommentRepository comments,
             CardAttachmentRepository attachments, CardBatchWriter batchWriter, AccountDirectory directory,
             ProjectAccessGuard guard, ActivityPublisher activity, StorageQuotaService quota,
-            Instance<SearchIndexPort> searchIndex) {
+            Instance<SearchIndexPort> searchIndex, RestrictedCardFilter readable) {
         this(cards, links, comments, attachments, batchWriter, directory, guard, activity, quota,
-                resolve(searchIndex), Clock.systemUTC());
+                resolve(searchIndex), readable, Clock.systemUTC());
     }
 
     BacklogImportExportService(CardRepository cards, CardLinkRepository links, CardCommentRepository comments,
             CardAttachmentRepository attachments, CardBatchWriter batchWriter, AccountDirectory directory,
             ProjectAccessGuard guard, ActivityPublisher activity, StorageQuotaService quota,
-            SearchIndexPort searchIndex, Clock clock) {
+            SearchIndexPort searchIndex, RestrictedCardFilter readable, Clock clock) {
         this.cards = cards;
         this.links = links;
         this.comments = comments;
@@ -111,6 +112,7 @@ public class BacklogImportExportService {
         this.activity = activity;
         this.quota = quota;
         this.searchIndex = searchIndex;
+        this.readable = readable;
         this.clock = clock;
     }
 
@@ -293,12 +295,10 @@ public class BacklogImportExportService {
     }
 
     public List<BacklogFile> exportMarkdown(UUID accountId, UUID projectId) {
-        guard.requireAtLeast(projectId, accountId, Role.VIEWER);
-        List<BacklogFile> files = new ArrayList<>();
-        for (Card card : cards.findAllByProject(projectId)) {
-            files.add(new BacklogFile(card.key() + ".md", BacklogMarkdown.serialize(toBacklogCard(card))));
-        }
-        return files;
+        Role role = guard.requireAtLeast(projectId, accountId, Role.VIEWER).role();
+        return readable.of(role, cards.findAllByProject(projectId)).stream()
+                .map(card -> new BacklogFile(card.key() + ".md", BacklogMarkdown.serialize(toBacklogCard(card))))
+                .toList();
     }
 
     private BacklogCard toBacklogCard(Card card) {

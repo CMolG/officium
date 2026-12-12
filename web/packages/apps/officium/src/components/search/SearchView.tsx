@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, usePathname, useRouter, useSearchParams } from "@javadaba/ui/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Link2Off, Search, UserRound } from "lucide-react";
 
-import { Button, Input, Select, Text, ToggleGroup, ToggleGroupItem } from "@javadaba/ui";
+import { Button, Input, LoadingRegion, Select, Text, ToggleGroup, ToggleGroupItem } from "@javadaba/ui";
+import { NoSearchResults } from "./NoSearchResults";
+import { SearchRowsSkeleton } from "./skeletons/SearchRowsSkeleton";
 
 import { ProjectBadgeSelect } from "../projects/ProjectBadgeSelect";
 
@@ -333,22 +335,9 @@ export function SearchView({ projectId }: { projectId: string }) {
                 Fix the query above to see results.
               </p>
             ) : results === null ? (
-              <p className="py-10 text-center text-sm text-[color:var(--jd-muted)]" role="status">Loading the cards…</p>
+              <LoadingRegion loading label="Loading the cards…" fallback={<SearchRowsSkeleton />} />
             ) : results.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 rounded-[var(--radius-jd-lg)] border border-dashed border-[color:var(--jd-line)] px-6 py-12 text-center">
-                <p className="text-sm font-semibold">
-                  {projectHasCards === false ? "This project has no cards yet" : "No cards match this search"}
-                </p>
-                {ranJql ? (
-                  <Button type="button" register="ui" variant="outline" size="sm" onClick={() => run("")}>
-                    Show every card
-                  </Button>
-                ) : (
-                  <Button asChild register="ui" size="sm">
-                    <Link href={`/app/p/${projectId}`}>Go to the board</Link>
-                  </Button>
-                )}
-              </div>
+              <NoSearchResults projectId={projectId} projectHasCards={projectHasCards} ranJql={ranJql} onShowEvery={() => run("")} />
             ) : (
               <>
                 <p className="mb-2 text-xs font-medium text-[color:var(--jd-muted)]" role="status">

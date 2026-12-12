@@ -73,6 +73,22 @@ const THEME_CSS = `
   .edgeLabel rect { fill: var(--jd-page) !important; }
 `;
 
+/**
+ * A diagram as a standalone SVG string, for an export that cannot run mermaid later (JAVA-811). Strict mode and the
+ * light theme: the page it lands in is white paper, not the app's tokens.
+ */
+export async function renderMermaidSvg(source: string): Promise<string | null> {
+  try {
+    const mermaid = await loadMermaid();
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
+    await mermaid.parse(source);
+    const { svg } = await mermaid.render(`jd-export-${Math.random().toString(36).slice(2)}`, source);
+    return svg;
+  } catch {
+    return null;
+  }
+}
+
 type DiagramState =
   | { kind: "drawing" }
   | { kind: "drawn"; svg: string }

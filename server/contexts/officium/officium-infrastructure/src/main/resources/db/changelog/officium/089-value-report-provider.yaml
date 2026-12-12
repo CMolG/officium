@@ -1,0 +1,25 @@
+databaseChangeLog:
+  # JAVA-2230: the value report states a provider. Expand only: a nullable provider on time entries and session
+  # overhead (null reads as claude-code, no row is rewritten), and the account subscription becomes one price per
+  # (account, provider). Existing subscription rows get the claude-code default, which is their meaning today.
+  - changeSet:
+      id: 089-value-report-provider
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry add column if not exists provider text;
+              alter table officium_session_overhead add column if not exists provider text;
+              alter table officium_account_subscription add column if not exists provider text not null default 'claude-code';
+              alter table officium_account_subscription drop constraint if exists officium_account_subscription_pkey;
+              alter table officium_account_subscription add primary key (account_id, provider);
+      rollback:
+        - sql:
+            sql: |
+              delete from officium_account_subscription where provider <> 'claude-code';
+              alter table officium_account_subscription drop constraint if exists officium_account_subscription_pkey;
+              alter table officium_account_subscription add primary key (account_id);
+              alter table officium_account_subscription drop column if exists provider;
+              alter table officium_session_overhead drop column if exists provider;
+              alter table officium_card_time_entry drop column if exists provider;

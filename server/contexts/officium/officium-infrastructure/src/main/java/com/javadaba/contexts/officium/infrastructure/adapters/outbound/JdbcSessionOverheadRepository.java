@@ -1,7 +1,6 @@
 package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
 import com.javadaba.contexts.officium.domain.SessionOverhead;
-import com.javadaba.contexts.officium.domain.TokenUsage;
 import com.javadaba.contexts.officium.domain.ports.SessionOverheadRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -22,7 +21,7 @@ public class JdbcSessionOverheadRepository implements SessionOverheadRepository 
 
     private static final String COLUMNS = "id, project_id, account_id, session_ref, subagent, model, effort, "
             + "started_at, ended_at, tokens_in, cached_tokens_in, reasoning_tokens, tokens_out, attended, "
-            + "cache_write_5m_tokens, cache_write_1h_tokens";
+            + "cache_write_5m_tokens, cache_write_1h_tokens, session_kind, provider, " + UsageColumns.NAMES;
 
     private final DataSource dataSource;
 
@@ -33,7 +32,7 @@ public class JdbcSessionOverheadRepository implements SessionOverheadRepository 
     @Override
     public void insert(SessionOverhead row) {
         String sql = "insert into officium_session_overhead (" + COLUMNS + ") "
-                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, row.id());
@@ -52,6 +51,9 @@ public class JdbcSessionOverheadRepository implements SessionOverheadRepository 
             statement.setObject(14, row.attended());
             statement.setLong(15, row.tokens().cacheWrite5mTokens());
             statement.setLong(16, row.tokens().cacheWrite1hTokens());
+            statement.setString(17, row.sessionKind());
+            statement.setString(18, row.provider());
+            UsageColumns.bind(statement, 19, row.tokens());
             statement.executeUpdate();
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to insert overhead of session " + row.sessionRef(), ex);
@@ -95,10 +97,9 @@ public class JdbcSessionOverheadRepository implements SessionOverheadRepository 
         return new SessionOverhead(rs.getObject("id", UUID.class), rs.getObject("project_id", UUID.class),
                 rs.getObject("account_id", UUID.class), rs.getString("session_ref"), rs.getString("subagent"),
                 rs.getString("model"), rs.getString("effort"), instant(rs, "started_at"), instant(rs, "ended_at"),
-                new TokenUsage(rs.getLong("tokens_in"), rs.getLong("cached_tokens_in"),
-                        rs.getLong("reasoning_tokens"), rs.getLong("tokens_out"), rs.getLong("cache_write_5m_tokens"),
-                        rs.getLong("cache_write_1h_tokens")),
-                rs.getObject("attended", Boolean.class));
+                UsageColumns.usage(rs),
+                rs.getObject("attended", Boolean.class), rs.getString("session_kind"),
+                rs.getString("provider"));
     }
 
     private static Timestamp timestamp(Instant value) {

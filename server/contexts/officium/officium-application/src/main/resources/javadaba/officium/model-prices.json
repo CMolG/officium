@@ -1,5 +1,5 @@
 {
-  "$comment": "Officium's API-equivalent price table for the value report and Contributions (card://JAVA-1047, JAVA-1777). Versioned: a model's row holds from its date until the next row of the same model. A model with no row is listed as unpriced, never guessed. USD per million tokens: inputPerMillion is fresh input, cacheWrite5mPerMillion and cacheWrite1hPerMillion are the two TTL buckets of cache writes, cacheReadPerMillion is cache hits, outputPerMillion includes reasoning. Every row cites its source and the day it was checked.",
+  "$comment": "Officium's API-equivalent price table for the value report and Contributions (card://JAVA-1047, JAVA-1777). Versioned: a model's row holds from its date until the next row of the same model. A model with no row is listed as unpriced, never guessed. USD per million tokens: inputPerMillion is fresh input, cacheWrite5mPerMillion and cacheWrite1hPerMillion are the two TTL buckets of cache writes, cacheReadPerMillion is cache hits, outputPerMillion includes reasoning. A row may name serviceTier (absent means standard), a longPrompt.aboveTokens threshold, and cacheWrites, a map of named TTL buckets (30m, 12h) for models whose buckets are not 5m and 1h. A usage whose tier, threshold or cache-write bucket the row cannot match is unpriced. Every row cites its source and the day it was checked.",
   "prices": [
     {
       "model": "claude-opus-5-5",
@@ -31,8 +31,52 @@
       "cacheWrite1hPerMillion": 0.20,
       "cacheReadPerMillion": 0.01,
       "outputPerMillion": 0.50,
-      "source": "https://platform.claude.com/docs/en/about-claude/pricing (Claude Haiku 5.5, prompts up to 100,000 tokens). Prompts over 100,000 tokens cost more ($0.50 input, $0.625 and $1 cache writes, $0.05 cache reads, $2.50 output) and a session's usage does not say which prompt was which, so this understates them. No effective date on the page: taken from the start of 2026.",
-      "checkedOn": "2026-10-21"
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing (Claude Haiku 5.5, prompts up to 100,000 tokens). The longPrompt rates are the ones the page gives for prompts over 100,000 tokens; a usage reports which part of it was spent by such calls (card://JAVA-1844), and rows recorded before that carry no split and price at the base rates. No effective date on the page: taken from the start of 2026.",
+      "checkedOn": "2026-10-21",
+      "longPrompt": {
+        "aboveTokens": 100000,
+        "inputPerMillion": 0.50,
+        "cacheWrite5mPerMillion": 0.625,
+        "cacheWrite1hPerMillion": 1,
+        "cacheReadPerMillion": 0.05,
+        "outputPerMillion": 2.50
+      }
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "serviceTier": "standard",
+      "from": "2026-12-04",
+      "inputPerMillion": 2.0,
+      "cacheWrites": { "30m": 2.5, "12h": 5.0 },
+      "cacheReadPerMillion": 0.1,
+      "outputPerMillion": 10.0,
+      "source": "https://developers.openai.com/api/docs/pricing and https://developers.openai.com/api/docs/models/gpt-6.2-sol (GPT-6.2 Sol, standard service tier, short context up to 272,000 input tokens; above it the longPrompt rates apply to the whole request: 2x input, cached input and cache writes, 1.5x output). Cache writes are billed per 30-minute and 12-hour TTL; the usage wire carries no such buckets, so a usage with cache writes stays unpriced.",
+      "checkedOn": "2026-12-04",
+      "longPrompt": {
+        "aboveTokens": 272000,
+        "inputPerMillion": 4.0,
+        "cacheWrites": { "30m": 5.0, "12h": 10.0 },
+        "cacheReadPerMillion": 0.2,
+        "outputPerMillion": 15.0
+      }
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "serviceTier": "priority",
+      "from": "2026-12-04",
+      "inputPerMillion": 4.0,
+      "cacheWrites": { "30m": 5.0, "12h": 10.0 },
+      "cacheReadPerMillion": 0.2,
+      "outputPerMillion": 20.0,
+      "source": "https://developers.openai.com/api/docs/pricing and https://developers.openai.com/api/docs/models/gpt-6.2-sol (GPT-6.2 Sol, priority service tier, short context up to 272,000 input tokens; above it the longPrompt rates apply to the whole request: 2x input, cached input and cache writes, 1.5x output). Cache writes are billed per 30-minute and 12-hour TTL; the usage wire carries no such buckets, so a usage with cache writes stays unpriced.",
+      "checkedOn": "2026-12-04",
+      "longPrompt": {
+        "aboveTokens": 272000,
+        "inputPerMillion": 8.0,
+        "cacheWrites": { "30m": 10.0, "12h": 20.0 },
+        "cacheReadPerMillion": 0.4,
+        "outputPerMillion": 30.0
+      }
     }
   ]
 }

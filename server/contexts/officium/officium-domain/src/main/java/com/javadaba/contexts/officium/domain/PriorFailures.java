@@ -64,7 +64,7 @@ public record PriorFailures(List<Item> items, List<Recurring> recurring, int dro
     public record Recurring(ReviewReturnReason reason, Area area, int count, List<String> cards) {
     }
 
-    /** {@code kind} is {@code category}, {@code signal} or {@code path}. */
+    /** {@code kind} is {@code category}, {@code signal}, {@code path} or {@code rule}. */
     public record Area(String kind, String value) {
     }
 
@@ -108,7 +108,8 @@ public record PriorFailures(List<Item> items, List<Recurring> recurring, int dro
                 }
             }
         }
-        return new PriorFailures(items, recurring(others, paths, settings.recurrenceThreshold()), droppedCards.size(),
+        return new PriorFailures(items, recurring(others, paths, lens, settings.recurrenceThreshold()),
+                droppedCards.size(),
                 droppedFindings);
     }
 
@@ -148,18 +149,21 @@ public record PriorFailures(List<Item> items, List<Recurring> recurring, int dro
     private record Recurrence(ReviewReturnReason reason, Area area) {
     }
 
-    private static List<Recurring> recurring(List<Failure> rows, Map<String, Set<String>> paths, int threshold) {
+    private static List<Recurring> recurring(List<Failure> rows, Map<String, Set<String>> paths,
+            Set<QualityDimension> lens, int threshold) {
         Map<Recurrence, Set<UUID>> ids = new LinkedHashMap<>();
         Map<Recurrence, Set<String>> cards = new LinkedHashMap<>();
         for (Failure failure : rows) {
-            if (failure.kind() != Failure.Kind.SEND_BACK || !failure.learns()) {
+            if (!failure.learns()) {
                 continue;
             }
-            for (ReviewReturnReason reason : failure.reasons()) {
+            boolean escaped = failure.kind() == Failure.Kind.ESCAPED_DEFECT;
+            List<ReviewReturnReason> reasons = escaped ? List.of(ReviewReturnReason.REGRESSION) : failure.reasons();
+            for (ReviewReturnReason reason : reasons) {
                 if (reason == ReviewReturnReason.INTEGRATION_FAILED) {
                     continue;
                 }
-                for (Area area : areas(failure, paths)) {
+                for (Area area : areas(failure, paths, lens)) {
                     Recurrence recurrence = new Recurrence(reason, area);
                     ids.computeIfAbsent(recurrence, k -> new LinkedHashSet<>()).add(failure.id());
                     cards.computeIfAbsent(recurrence, k -> new LinkedHashSet<>()).add(failure.cardKey());
@@ -178,12 +182,18 @@ public record PriorFailures(List<Item> items, List<Recurring> recurring, int dro
                 .toList();
     }
 
-    private static List<Area> areas(Failure failure, Map<String, Set<String>> paths) {
+    private static List<Area> areas(Failure failure, Map<String, Set<String>> paths, Set<QualityDimension> lens) {
         List<Area> areas = new ArrayList<>();
-        if (failure.category() != null) {
+        // An escape is evidence about the broken rule or shared path, not every card of its category.
+        if (failure.kind() == Failure.Kind.ESCAPED_DEFECT) {
+            failure.ruleViolations().stream().filter(rule -> lens.contains(rule.dimension()))
+                    .forEach(rule -> areas.add(new Area("rule", rule.id())));
+        } else if (failure.category() != null) {
             areas.add(new Area("category", failure.category().wire()));
         }
-        failure.signals().forEach(signal -> areas.add(new Area("signal", signal.wire())));
+        if (failure.kind() == Failure.Kind.SEND_BACK) {
+            failure.signals().forEach(signal -> areas.add(new Area("signal", signal.wire())));
+        }
         paths.forEach((path, keys) -> {
             if (keys.contains(failure.cardKey())) {
                 areas.add(new Area("path", path));

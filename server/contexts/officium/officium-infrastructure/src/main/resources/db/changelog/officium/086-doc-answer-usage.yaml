@@ -1,0 +1,22 @@
+databaseChangeLog:
+  # JAVA-812: every ask is recorded with how it ended, what it cost and what it cited, still with no question text
+  # (only a digest). The cap now counts a project's answered rows. Expand only: new defaulted columns.
+  - changeSet:
+      id: 086-doc-answer-usage
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_doc_answer
+                add column if not exists outcome text not null default 'answered',
+                add column if not exists question_hash text,
+                add column if not exists cited_paths text,
+                add column if not exists model text,
+                add column if not exists sources integer not null default 0,
+                add column if not exists latency_ms bigint not null default 0,
+                add column if not exists tokens_in integer not null default 0,
+                add column if not exists tokens_out integer not null default 0,
+                add column if not exists cost_usd double precision not null default 0;
+              create index if not exists ix_officium_doc_answer_project_month
+                on officium_doc_answer (project_id, outcome, created_at);

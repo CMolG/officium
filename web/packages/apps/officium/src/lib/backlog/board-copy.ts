@@ -1,4 +1,4 @@
-import type { Card, CardChanges } from "./types";
+import type { Card, CardChanges, Role } from "./types";
 import { isClosed } from "./status-config";
 
 /**
@@ -9,9 +9,15 @@ import { isClosed } from "./status-config";
  * The copy lives in IndexedDB (`local-store/board-store.ts`, JAVA-1575). This file keeps the
  * shapes and the catch-up's merge, and the one `localStorage` copy an earlier version left behind.
  */
+export interface BoardProjection {
+  role: Role;
+  sharingVersion?: number;
+}
+
 export interface BoardCopy {
   asOf: string;
   cards: BoardCard[];
+  projection?: BoardProjection;
 }
 
 /** What the board keeps of a card: `changes` sends no `description` or `actionPlan`; the modal reads them from `getCard`. */

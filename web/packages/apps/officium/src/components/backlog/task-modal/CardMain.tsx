@@ -5,6 +5,8 @@
 
 import { AlignLeft, ListChecks } from "lucide-react";
 
+import { Text } from "@javadaba/ui";
+
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import type { AgentWork, Card, CardDetail } from "../../../lib/backlog/types";
 import { useCurrentAccountId } from "../../../lib/backlog/use-current-account";
@@ -13,7 +15,10 @@ import { AttachmentsSection } from "../AttachmentsSection";
 import { CardFormSection } from "../CardFormSection";
 import { CheckpointsSection } from "../CheckpointsSection";
 import { DevelopmentSection } from "../DevelopmentSection";
+import { HoldoutChecksSection } from "../HoldoutChecksSection";
+import { SpendCapSection } from "../SpendCapSection";
 import { LinksSection } from "../LinksSection";
+import { RestrictedMarker } from "../RestrictedMarker";
 import { QualityLineageSection } from "../QualityLineageSection";
 import { SentBackSection } from "../SentBackSection";
 import { WaitingForYouSection } from "../WaitingForYouSection";
@@ -46,7 +51,20 @@ export interface CardMainProps {
 
 /** The main column: the card's texts, attachments, links and comments. */
 export function CardMain({ projectId, repository, detail, agentWork, accountId, linkable, text, comments, onChanged, onOpenOther, reportConflict, setError }: CardMainProps) {
-  const { isEditing, focusField, startEditing, setTextDrafts, saveEdits } = text;
+  const { isEditing, baseline, focusField, startEditing, setTextDrafts, saveEdits } = text;
+  const revealField = text.writing.notes.some(({ field }) => field === focusField)
+    ? focusField
+    : text.writing.notes[0]?.field;
+  if (detail.visibility?.level === "redacted") {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col gap-3 pb-6 md:self-start" data-testid="card-restricted">
+        <RestrictedMarker visibility={detail.visibility} />
+        <Text as="p" className="text-sm">
+          Only this project&apos;s owner and editors can read it until it is completed.
+        </Text>
+      </div>
+    );
+  }
   // The scroll ends with air under the comment box (user report, 2026-09-23: it was
   // pressed against the dialog's edge). The cause was not a small margin: in the row
   // layout this column STRETCHED to the scroller's height, its content overflowed it,
@@ -56,7 +74,7 @@ export function CardMain({ projectId, repository, detail, agentWork, accountId, 
     <TextSection
       title="Action plan"
       icon={<ListChecks size={16} />}
-      markdown={detail.actionPlan ?? ""}
+      markdown={(baseline ? baseline.actionPlan : detail.actionPlan) ?? ""}
       editing={isEditing}
       editorKey="actionPlan"
       autoFocus={focusField === "actionPlan"}
@@ -64,6 +82,9 @@ export function CardMain({ projectId, repository, detail, agentWork, accountId, 
       startLabel="Write the plan"
       placeholder={showsRefineSlots(detail) ? REFINE_PLAN_PLACEHOLDER : "How will this be tackled? Steps, checks, risks…"}
       hosted={showsRefineSlots(detail)}
+      suggestChangelog
+      writing={text.writing}
+      revealNotes={revealField === "actionPlan"}
       onStart={() => startEditing("actionPlan")}
       onChange={(change) => setTextDrafts((d) => ({ ...d, actionPlan: change }))}
       onSubmit={() => void saveEdits()}
@@ -80,13 +101,15 @@ export function CardMain({ projectId, repository, detail, agentWork, accountId, 
       <TextSection
         title="Description"
         icon={<AlignLeft size={16} />}
-        markdown={detail.description ?? ""}
+        markdown={(baseline ? baseline.description : detail.description) ?? ""}
         editing={isEditing}
         editorKey="description"
         autoFocus={focusField === "description"}
         empty="No description yet."
         startLabel="Add a description"
         placeholder="What is this card about, and why does it matter?"
+        writing={text.writing}
+        revealNotes={revealField === "description"}
         onStart={() => startEditing("description")}
         onChange={(change) => setTextDrafts((d) => ({ ...d, description: change }))}
         onSubmit={() => void saveEdits()}
@@ -115,6 +138,8 @@ export function CardMain({ projectId, repository, detail, agentWork, accountId, 
         reportConflict={reportConflict}
         onError={setError}
       />
+      <HoldoutChecksSection projectId={projectId} repository={repository} detail={detail} onChanged={onChanged} />
+      <SpendCapSection projectId={projectId} repository={repository} detail={detail} onChanged={onChanged} />
       <QualityLineageSection detail={detail} linkable={linkable} onOpenOther={onOpenOther} />
       <SentBackSection detail={detail} />
       <CommentsSection detail={detail} comments={comments} />

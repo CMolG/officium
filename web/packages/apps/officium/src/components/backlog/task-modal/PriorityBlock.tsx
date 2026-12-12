@@ -20,6 +20,7 @@ export function PriorityBlock({ detail, readOnly, save }: { detail: CardDetail; 
           </span>
         ) : (
           <Select
+            size="sm"
             aria-label="Priority"
             value={detail.priority}
             onChange={(next) => void save(next as Priority)}

@@ -20,6 +20,8 @@ export interface ActiveProfile {
   yours: boolean;
   activatedAt: string;
   shuffle: boolean;
+  /** The phases shuffle draws for (JAVA-2316); set through MCP `profiles.activate`, no UI control. */
+  shufflePhases?: string[];
 }
 
 /** `editable`: the caller's plan lets them customize a profile (JAVA-1007). */

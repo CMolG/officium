@@ -19,6 +19,7 @@ function notesOf(checkpoint: Checkpoint): string[] {
   if (checkpoint.executor === "human") notes.push("A person's");
   if (checkpoint.category === "spike") notes.push("Research");
   if (checkpoint.state !== "completed" && !checkpoint.ready) notes.push("Blocked");
+  if (checkpoint.sentBack) notes.push("Sent back");
   return notes;
 }
 

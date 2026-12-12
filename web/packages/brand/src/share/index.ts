@@ -10,10 +10,12 @@
  *                                        Satori-safe parts for an item's own picture
  *   shareSealArt · shareAppIcons         the seal over its echo, a row of seals: art while a product has none
  *   shareInk · shareGradient             the product's colors on the card
+ *   stamp.ts (`@javadaba/brand/share/stamp`)  ShareEchoBox · ShareEchoIcon alone, safe in a Client Component chain (no next/og)
  *   trace.mjs (`@javadaba/brand/share/trace`)  `outputFileTracingIncludes` for the app's next.config
  */
 export { renderShareCard, type RenderOptions } from "./render";
 export { SHARE_HOMES, shareHomeCard, type ShareHomeId } from "./homes";
+export { pagePath, shareAddress, type ShareAddressInput } from "./address";
 export { shareImage, shareMetadata, type ShareMetadataInput } from "./meta";
 export {
   SHARE_CONTENT_TYPE,

@@ -10,6 +10,8 @@ export interface StorageUsage {
   freeBytes: number;
   sharedBytes: number;
   sharedAvailableBytes: number;
+  /** The room the account's subscription gives (JAVA-1008): 0 when it has no plan. */
+  planBytes: number;
   otherApps: { app: string; usedBytes: number }[];
   /** An operator account: no limit applies, and `limitBytes` is the largest long. */
   unlimited?: boolean;

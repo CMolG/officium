@@ -5,6 +5,7 @@ import com.javadaba.contexts.officium.domain.ExecutionMode;
 import com.javadaba.contexts.officium.domain.ExecutionPreview;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
+import com.javadaba.contexts.officium.domain.WorkflowAuthor;
 import com.javadaba.contexts.officium.domain.VersionConflict;
 import com.javadaba.contexts.officium.domain.ports.CardLinkRepository;
 import com.javadaba.contexts.officium.domain.ports.CardRepository;
@@ -66,7 +67,17 @@ public class ExecutionModeSettings {
      */
     public SetView set(UUID accountId, UUID projectId, ExecutionMode mode, int expectedVersion, boolean dryRun,
             Actor actor) {
+        return set(accountId, projectId, mode, null, expectedVersion, dryRun, actor);
+    }
+
+    /** The same, with the workflow author the client sent; {@code null} keeps the one stored (card://JAVA-2187). */
+    public SetView set(UUID accountId, UUID projectId, ExecutionMode requested, WorkflowAuthor author,
+            int expectedVersion, boolean dryRun,
+            Actor actor) {
         guard.requireAtLeast(projectId, accountId, Role.OWNER);
+        ExecutionMode mode = author != null
+                ? requested.withWorkflowAuthor(author)
+                : requested.withWorkflowAuthor(effective(projectId).workflowAuthor());
         SettingsView current = view(projectId);
         if (current.version() != expectedVersion) {
             throw new ExecutionModeVersionConflictException(current);
@@ -85,7 +96,8 @@ public class ExecutionModeSettings {
             throw new ExecutionModeVersionConflictException(view(projectId));
         }
         activity.record(projectId, null, null, actor, "project.executionMode", "Execution mode set to "
-                + mode.mode().wire() + (mode.epic() ? " (implementer " + mode.implementerRole() + ")" : ""), now);
+                + mode.mode().wire() + (mode.epic() ? " (implementer " + mode.implementerRole() + ")" : "")
+                + (mode.serverWritesWorkflows() ? ", the server writes workflows" : ""), now);
         activity.publish("project.executionMode", projectId, null, null, expectedVersion + 1, actor, now);
         return new SetView(view(projectId), preview, true);
     }
@@ -93,13 +105,16 @@ public class ExecutionModeSettings {
     private SettingsView view(UUID projectId) {
         return modes.find(projectId)
                 .map(stored -> new SettingsView(stored.mode().mode().wire(), stored.mode().implementerRole(),
+                        stored.mode().workflowAuthor().wire(),
                         stored.version(), stored.updatedAt()))
-                .orElse(new SettingsView(ExecutionMode.CARD.mode().wire(), ExecutionMode.CARD.implementerRole(), 0,
+                .orElse(new SettingsView(ExecutionMode.CARD.mode().wire(), ExecutionMode.CARD.implementerRole(),
+                        ExecutionMode.CARD.workflowAuthor().wire(), 0,
                         null));
     }
 
     /** {@code {mode, implementerRole, version, updatedAt}}: version 0 is a project that never set it. */
-    public record SettingsView(String mode, String implementerRole, int version, Instant updatedAt) {
+    public record SettingsView(String mode, String implementerRole, String workflowAuthor, int version,
+            Instant updatedAt) {
     }
 
     /** {@code applied} is false on a dry run, whose {@code setting} is the one still in force. */

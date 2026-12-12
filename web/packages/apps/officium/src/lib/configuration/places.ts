@@ -17,9 +17,11 @@ export const PROJECT_SECTIONS = [
   "work-rules",
   "precedence",
   "integration-gate",
+  "protected-paths",
   "sharing",
   "capabilities",
   "wake-reasons",
+  "observability",
   "glossary",
 ] as const;
 
@@ -45,9 +47,11 @@ export const CONFIGURATION_ENTRIES: readonly { id: ConfigurationSection; group: 
   { id: "work-rules", group: "project" },
   { id: "precedence", group: "project" },
   { id: "integration-gate", group: "project" },
+  { id: "protected-paths", group: "project" },
   { id: "sharing", group: "project" },
   { id: "capabilities", group: "project" },
   { id: "wake-reasons", group: "project" },
+  { id: "observability", group: "project" },
   { id: "glossary", group: "project" },
   { id: "roles", group: "reference" },
   { id: "categories", group: "reference" },

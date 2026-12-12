@@ -20,6 +20,7 @@ export class ApiCardWrites extends ApiCardReads {
       tags?: string[];
       assignees?: Assignee[];
       sprintId?: string | null;
+      clientKey?: string;
     },
   ): Promise<Card> {
     return this.request<Card>(`/projects/${projectId}/cards`, { method: "POST", body: JSON.stringify(input) });

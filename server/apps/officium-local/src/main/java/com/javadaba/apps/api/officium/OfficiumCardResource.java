@@ -7,7 +7,7 @@ import com.javadaba.apps.api.account.AccountSession;
 import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.contexts.officium.application.AgentWorkService;
 import com.javadaba.contexts.officium.application.AgentWorkView;
-import com.javadaba.contexts.officium.application.CardAttachmentService;
+import com.javadaba.contexts.officium.application.CardChangesView;
 import com.javadaba.contexts.officium.application.CardCommentService;
 import com.javadaba.contexts.officium.application.CardDetailService;
 import com.javadaba.contexts.officium.application.CardDetailView;
@@ -24,13 +24,11 @@ import com.javadaba.contexts.officium.domain.CardSearchCriteria;
 import com.javadaba.contexts.officium.domain.CardTimeEntry;
 import com.javadaba.contexts.officium.domain.Category;
 import com.javadaba.contexts.officium.domain.Executor;
-import com.javadaba.contexts.officium.domain.LinkType;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Page;
 import com.javadaba.contexts.officium.domain.Priority;
 import com.javadaba.contexts.officium.domain.RejectionReason;
 import com.javadaba.contexts.officium.domain.Signal;
-import com.javadaba.contexts.officium.domain.RunState;
 import com.javadaba.contexts.officium.domain.Status;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.CookieParam;
@@ -51,8 +49,8 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code /officium/v1/projects/{projectId}/cards/**} (contract §3): the card, its comments, time
- *  entries and attachments -- one class because they all nest under the same URL prefix. */
+/** {@code /officium/v1/projects/{projectId}/cards/**} (contract §3): the card, its comments and
+ *  time entries -- one class because they all nest under the same URL prefix. */
 @Path("/officium/v1/projects/{projectId}/cards")
 @Produces(MediaType.APPLICATION_JSON)
 public class OfficiumCardResource {
@@ -61,24 +59,20 @@ public class OfficiumCardResource {
     private final CardDetailService details;
     private final CardCommentService comments;
     private final CardTimeService time;
-    private final CardAttachmentService attachments;
     private final AgentWorkService agentWork;
-    private final OfficiumFileSwitchboard switchboard;
     private final SessionQueueService sessionQueue;
     private final AccountSessionCodec codec;
     private final CardFormService cardForms;
 
     public OfficiumCardResource(CardService cards, CardDetailService details, CardCommentService comments,
-            CardTimeService time, CardAttachmentService attachments, AgentWorkService agentWork,
-            OfficiumFileSwitchboard switchboard, SessionQueueService sessionQueue, AccountSessionCodec codec,
+            CardTimeService time, AgentWorkService agentWork, SessionQueueService sessionQueue,
+            AccountSessionCodec codec,
             CardFormService cardForms) {
         this.cards = cards;
         this.details = details;
         this.comments = comments;
         this.time = time;
-        this.attachments = attachments;
         this.agentWork = agentWork;
-        this.switchboard = switchboard;
         this.sessionQueue = sessionQueue;
         this.codec = codec;
         this.cardForms = cardForms;
@@ -107,9 +101,7 @@ public class OfficiumCardResource {
                 status == null ? null : Status.fromWire(status), priority == null ? null : Priority.fromWire(priority),
                 epic, tag, assignee, executor == null ? null : Executor.fromWire(executor),
                 category == null ? null : Category.fromWire(category), blocked, humanEditPending,
-                sort == null
-                        ? CardSearchCriteria.Sort.ORDER
-                        : CardSearchCriteria.Sort.valueOf(sort.toUpperCase(java.util.Locale.ROOT)),
+                CardSearchCriteria.Sort.parse(sort, q),
                 cursor, limit == null ? 50 : limit, sprint, signal == null ? null : Signal.fromWire(signal),
                 rejection == null ? null : RejectionReason.fromWire(rejection), role);
         return cards.search(accountId, projectId, request);
@@ -135,12 +127,12 @@ public class OfficiumCardResource {
     public Response createBatch(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, BatchRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        if (request != null && request.cards().stream().anyMatch(c -> c.form() != null)) {
+        List<NewCardRequest> batch = OfficiumRequired.field(request.cards(), "cards");
+        if (batch.stream().anyMatch(c -> c.form() != null)) {
             throw OfficiumException.badRequest("form_not_in_batch",
                     "A form goes on one card: create the card with its form on its own");
         }
-        List<CardService.NewCard> newCards = (request == null ? List.<NewCardRequest>of() : request.cards()).stream()
-                .map(OfficiumCardRequests::toNewCard).toList();
+        List<CardService.NewCard> newCards = batch.stream().map(OfficiumCardRequests::toNewCard).toList();
         List<CardView> created = cards.createBatch(account.accountId(), projectId, newCards,
                 OfficiumSession.actorOf(account));
         return Response.status(Response.Status.CREATED).entity(created).build();
@@ -170,26 +162,8 @@ public class OfficiumCardResource {
     public Response next(@CookieParam(OfficiumSession.COOKIE) String session, @PathParam("projectId") UUID projectId,
             @QueryParam("beyondSprint") boolean beyondSprint) {
         UUID accountId = OfficiumSession.require(codec, session).accountId();
-        return agentWork.pick(accountId, projectId, beyondSprint, List.of()).<Response>map(view -> Response.ok(view)
-                .build()).orElseGet(() -> Response.noContent().build());
-    }
-
-    @GET
-    @Path("/needs-human")
-    public List<CardView> needsHuman(@CookieParam(OfficiumSession.COOKIE) String session,
-            @PathParam("projectId") UUID projectId, @QueryParam("assignee") String assignee) {
-        UUID accountId = OfficiumSession.require(codec, session).accountId();
-        return cards.needsHuman(accountId, projectId, assignee);
-    }
-
-    /** Contract §4.1: the cards an agent is actively working on right now, with their live status
-     *  lines. In-memory monitoring -- never part of the card or its history. */
-    @GET
-    @Path("/working")
-    public List<AgentWorkView> working(@CookieParam(OfficiumSession.COOKIE) String session,
-            @PathParam("projectId") UUID projectId) {
-        UUID accountId = OfficiumSession.require(codec, session).accountId();
-        return agentWork.active(accountId, projectId);
+        return agentWork.pick(accountId, projectId, beyondSprint, List.of(), java.util.Set.of(), java.util.Set.of())
+                .map(Response::ok).orElseGet(Response::noContent).build();
     }
 
     /** JAVA-200: the cards a session on {@code machine} left In progress and nobody is working now. */
@@ -205,16 +179,14 @@ public class OfficiumCardResource {
      *  {@code since}, everything the board shows. */
     @GET
     @Path("/changes")
-    public CardService.CardChangesView changes(@CookieParam(OfficiumSession.COOKIE) String session,
+    public CardChangesView changes(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, @QueryParam("since") String since) {
         UUID accountId = OfficiumSession.require(codec, session).accountId();
-        Instant from;
         try {
-            from = since == null || since.isBlank() ? null : Instant.parse(since);
+            return cards.changes(accountId, projectId, since == null || since.isBlank() ? null : Instant.parse(since));
         } catch (DateTimeParseException ex) {
             throw OfficiumException.badRequest("invalid_since", "since must be an ISO-8601 instant");
         }
-        return cards.changes(accountId, projectId, from);
     }
 
     @GET
@@ -257,7 +229,7 @@ public class OfficiumCardResource {
             @PathParam("cardId") UUID cardId, OfficiumMoveRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return cards.move(account.accountId(), projectId, cardId, request.expectedVersion(),
-                Status.fromWire(request.status()), request.position(), request.rejection(),
+                OfficiumRequired.status(request.status()), request.position(), request.rejection(),
                 request.reviewReturn(), request.qualityScorecard(), request.role(), OfficiumSession.actorOf(account));
     }
 
@@ -278,7 +250,7 @@ public class OfficiumCardResource {
             @PathParam("projectId") UUID projectId, @PathParam("cardId") UUID cardId, RunStateRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return cards.setRunState(account.accountId(), projectId, cardId, request.expectedVersion(),
-                RunState.fromWire(request.runState()), OfficiumSession.actorOf(account));
+                OfficiumRequired.runState(request.runState()), OfficiumSession.actorOf(account));
     }
 
     @POST
@@ -288,7 +260,7 @@ public class OfficiumCardResource {
             @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId,
             ActivelyWorkingRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        if (request == null || request.activelyWorking() == null) {
+        if (request.activelyWorking() == null) {
             throw OfficiumException.badRequest("actively_working_required", "activelyWorking must be true or false");
         }
         return agentWork.setActivelyWorking(account.accountId(), projectId, keyOrId, request.activelyWorking(),
@@ -301,11 +273,11 @@ public class OfficiumCardResource {
     @PUT
     @Path("/{keyOrId}/queue")
     @Consumes(MediaType.APPLICATION_JSON)
-    public SessionQueueService.QueuedCardView queue(@CookieParam(OfficiumSession.COOKIE) String session,
+    public Response queue(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId, QueueRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        return sessionQueue.queue(account.accountId(), projectId, keyOrId,
-                request == null ? null : request.sessionId(), OfficiumSession.actorOf(account));
+        return Response.ok(sessionQueue.queue(account.accountId(), projectId, keyOrId,
+                request.sessionId(), OfficiumSession.actorOf(account))).build();
     }
 
     @DELETE
@@ -324,7 +296,7 @@ public class OfficiumCardResource {
             @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId, TextRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return agentWork.reportStatus(account.accountId(), projectId, keyOrId,
-                request == null ? null : request.text(), OfficiumSession.actorOf(account));
+                request.text(), OfficiumSession.actorOf(account));
     }
 
     @POST
@@ -335,7 +307,7 @@ public class OfficiumCardResource {
         AccountSession account = OfficiumSession.require(codec, session);
         Assignee assignee = request.assignee() == null ? null : toAssignee(request.assignee());
         return cards.setExecutor(account.accountId(), projectId, cardId, request.expectedVersion(),
-                Executor.fromWire(request.executor()), assignee, OfficiumSession.actorOf(account));
+                OfficiumRequired.executor(request.executor()), assignee, OfficiumSession.actorOf(account));
     }
 
     @POST
@@ -345,7 +317,7 @@ public class OfficiumCardResource {
             @PathParam("cardId") UUID cardId, LinkRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return cards.link(account.accountId(), projectId, cardId, request.expectedVersion(),
-                LinkType.valueOf(request.type().toUpperCase(java.util.Locale.ROOT)), request.target(),
+                OfficiumRequired.linkType(request.type()), request.target(),
                 OfficiumSession.actorOf(account));
     }
 
@@ -356,7 +328,7 @@ public class OfficiumCardResource {
             @PathParam("cardId") UUID cardId, LinkRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return cards.unlink(account.accountId(), projectId, cardId, request.expectedVersion(),
-                LinkType.valueOf(request.type().toUpperCase(java.util.Locale.ROOT)), request.target(),
+                OfficiumRequired.linkType(request.type()), request.target(),
                 OfficiumSession.actorOf(account));
     }
 
@@ -404,7 +376,7 @@ public class OfficiumCardResource {
             @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId, CommentRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         CardComment created = comments.add(account.accountId(), projectId, keyOrId,
-                request == null ? null : request.text(), request == null ? null : request.parentId(),
+                request.text(), request.parentId(),
                 OfficiumSession.actorOf(account));
         return Response.status(Response.Status.CREATED).entity(created).build();
     }
@@ -417,7 +389,7 @@ public class OfficiumCardResource {
             @PathParam("commentId") UUID commentId, TextRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return comments.edit(account.accountId(), projectId, keyOrId, commentId,
-                request == null ? null : request.text(), OfficiumSession.actorOf(account));
+                request.text(), OfficiumSession.actorOf(account));
     }
 
     @DELETE
@@ -438,7 +410,7 @@ public class OfficiumCardResource {
     public Response addTime(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId, TimeRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        if (request == null || request.date() == null) {
+        if (request.date() == null) {
             throw OfficiumException.badRequest("date_required", "date is required");
         }
         CardTimeEntry created = time.add(account.accountId(), projectId, keyOrId, LocalDate.parse(request.date()),
@@ -467,25 +439,6 @@ public class OfficiumCardResource {
             @PathParam("entryId") UUID entryId) {
         AccountSession account = OfficiumSession.require(codec, session);
         time.delete(account.accountId(), projectId, keyOrId, entryId, OfficiumSession.actorOf(account));
-        return Response.noContent().build();
-    }
-
-    // ── attachments ─────────────────────────────────────────────────────────────────────────
-    //
-    // No upload or download here (JDB-242): the bytes travel browser <-> the project's machine
-    // through WS /officium/v1/projects/{id}/files (OfficiumFilesSocket). Deleting is plain REST;
-    // the machine is told to remove its copy when it is online, and an offline one keeps an
-    // orphan file in its own directory, never on our disk.
-
-    @DELETE
-    @Path("/{keyOrId}/attachments/{attachmentId}")
-    public Response deleteAttachment(@CookieParam(OfficiumSession.COOKIE) String session,
-            @PathParam("projectId") UUID projectId, @PathParam("keyOrId") String keyOrId,
-            @PathParam("attachmentId") UUID attachmentId) {
-        AccountSession account = OfficiumSession.require(codec, session);
-        var removed = attachments.delete(account.accountId(), projectId, keyOrId, attachmentId,
-                OfficiumSession.actorOf(account));
-        switchboard.deleteOnMachine(projectId, removed.path());
         return Response.noContent().build();
     }
 

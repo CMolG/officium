@@ -21,7 +21,7 @@ export function LinkView({ mark, children }: { mark: { attrs: Record<string, unk
   const safe = isAllowedUri(href) ? href : "";
   return (
     resolved ?? (
-      <a href={safe} target="_blank" rel="noopener noreferrer nofollow">
+      <a href={safe} target="_blank" rel="noopener noreferrer nofollow ugc">
         {children}
       </a>
     )

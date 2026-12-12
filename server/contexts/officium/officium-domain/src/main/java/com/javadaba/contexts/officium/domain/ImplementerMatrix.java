@@ -51,7 +51,9 @@ public final class ImplementerMatrix {
             row.remove(Phase.ACTION);
             signals.put(signal, row);
         });
-        return new RoleMatrix(rows, signals, matrix.runs(), matrix.mods(), implementer);
+        // card://JAVA-2611: the epic profile's phase placements join the project's mods, self-review excluded.
+        return new RoleMatrix(rows, signals, matrix.runs(), matrix.mods().union(PhaseModDefaults.PLACEMENTS),
+                implementer);
     }
 
     /**

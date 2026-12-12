@@ -5,6 +5,7 @@ import { CheckCircle2, ClipboardList, ExternalLink } from "lucide-react";
 
 import { Button } from "@javadaba/ui";
 
+import { useReadOnly } from "../../lib/backlog/read-only-context";
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { CardDetail, CardForm, FormAnswer } from "../../lib/backlog/types";
 import { STATUS_CONFIG } from "../../lib/backlog/status-config";
@@ -70,6 +71,7 @@ export function CardFormSection({
   accountId: string | undefined;
   onChanged: (next: CardDetail) => void | Promise<void>;
 }) {
+  const readOnly = useReadOnly();
   const [filling, setFilling] = useState(false);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<"read" | "unmoved" | null>(null);
@@ -77,6 +79,8 @@ export function CardFormSection({
   if (!form || detail.executor !== "human") return null;
 
   const isAssignee = accountId !== undefined && detail.assignees.some((a) => a.accountId === accountId);
+
+  const canAnswer = !readOnly && isAssignee;
 
   // The modal closes as soon as the form says it finished: what the server decided, and any problem
   // reading it back, is shown here in the card, not behind the form.
@@ -104,7 +108,7 @@ export function CardFormSection({
               <ClipboardList size={16} aria-hidden="true" /> Answer this card
             </h3>
             <div className="flex flex-row flex-wrap items-center gap-3">
-              {isAssignee && (
+              {canAnswer && (
                 <a
                   href={form.fillPath}
                   target="_blank"
@@ -114,17 +118,17 @@ export function CardFormSection({
                   <ExternalLink size={14} aria-hidden="true" /> <span>Open the form in its own tab</span>
                 </a>
               )}
-              <Button type="button" register="ui" size="sm" disabled={!isAssignee} onClick={() => setFilling(true)}>
+              <Button type="button" register="ui" size="sm" disabled={!canAnswer} onClick={() => setFilling(true)}>
                 {answerLabel(form.questionCount)}
               </Button>
             </div>
           </div>
-          {!isAssignee && (
+          {!canAnswer && (
             <p data-testid="card-form-reason" className="text-sm text-[color:var(--jd-muted)]">
-              Only the assignee answers this card.
+              {readOnly ? "Ask the project’s owner for editor access to answer." : "Only the assignee answers this card."}
             </p>
           )}
-          {isAssignee && (
+          {canAnswer && (
             <CardFormModal
               open={filling}
               onOpenChange={setFilling}

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Javadaba brand icon/logo system: the color-trapping rombo as a parametric SVG component (JavadabaLogo) + brand registry. Figma values are converted to a relative 850-unit viewBox. Consumed by the landing and the Host (javadaba-web-os) via workspace:*.",
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -23,6 +24,10 @@
       "types": "./src/doodles/og.ts",
       "default": "./src/doodles/og.ts"
     },
+    "./doodles/library": {
+      "types": "./src/doodles/library.ts",
+      "default": "./src/doodles/library.ts"
+    },
     "./share": {
       "types": "./src/share/index.ts",
       "default": "./src/share/index.ts"
@@ -31,7 +36,15 @@
       "types": "./src/share/unfurl/index.ts",
       "default": "./src/share/unfurl/index.ts"
     },
-    "./share/trace": "./src/share/trace.mjs"
+    "./share/stamp": {
+      "types": "./src/share/stamp.ts",
+      "default": "./src/share/stamp.ts"
+    },
+    "./share/trace": "./src/share/trace.mjs",
+    "./share/rewrite": {
+      "types": "./src/share/rewrite.d.mts",
+      "default": "./src/share/rewrite.mjs"
+    }
   },
   "files": [
     "src"

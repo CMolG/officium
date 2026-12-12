@@ -6,9 +6,8 @@
  * product keeps it per account by handing `configureTourSeen` a store of its own, so the tour does
  * not come back on another device.
  *
- * TODO(backend): a per-account record of seen tours (read on sign-in, `PUT` on ending) so
- * `configureTourSeen` can be backed by the account instead of the browser; until it exists a
- * signed-in person sees each tour once per browser.
+ * Per account (JAVA-1903): `@javadaba/account`'s `syncUiPreferences` hands `configureTourSeen` a
+ * store that also writes the account's `toursSeen`, so the tour does not come back on another device.
  */
 
 export interface TourSeenStore {

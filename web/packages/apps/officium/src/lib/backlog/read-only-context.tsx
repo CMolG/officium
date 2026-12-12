@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 
 /**
  * Whether the person is only a viewer of the project in view (Off-Shell, "Viewers are told"). A
@@ -14,4 +14,15 @@ export const ReadOnlyProvider = ReadOnlyContext.Provider;
 
 export function useReadOnly(): boolean {
   return useContext(ReadOnlyContext);
+}
+
+/** Write callbacks retained by a dialog must still check access when invoked. */
+export function useWritePermission(blocked = false) {
+  const canEdit = !useReadOnly() && !blocked;
+  const canWrite = useRef(false);
+  useLayoutEffect(() => {
+    canWrite.current = canEdit;
+    return () => { canWrite.current = false; };
+  }, [canEdit]);
+  return canWrite;
 }

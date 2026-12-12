@@ -13,9 +13,8 @@ import { useSharing } from "./use-sharing";
 const SWITCH_LABEL = "sharing-show-who";
 
 /**
- * Configuration, Sharing (Off-Shell 9.03): who did each card, an agent or a person, is hidden from viewers unless the
- * project turns it on, so a board can be shared with stakeholders as it is. The owner edits; every member reads. When
- * the API does not serve the setting yet the switch stays off, disabled, and the page says why.
+ * Configuration, Sharing (Off-Shell 9.03): who did each card, an agent or a person, is hidden from viewers when the
+ * project turns the switch off, so a board can be shared with stakeholders as it is. The owner edits; every member reads.
  */
 export function SharingView({ projectId }: { projectId: string }) {
   const { isOwner } = useProjectOwner(projectId);
@@ -34,18 +33,12 @@ export function SharingView({ projectId }: { projectId: string }) {
                 Show viewers who did the work
               </Text>
               <Text className="text-sm text-[color:var(--jd-muted)]">
-                Off by default: viewers see each card without whether an AI agent or a person did it, the assignees, or who changed it last.
+                Turn it off and viewers see each card without whether an AI agent or a person did it, the assignees, or who changed it last. Members always see them.
               </Text>
             </div>
-            <Switch checked={s.draft} disabled={!isOwner || s.unavailable} onCheckedChange={s.edit} aria-labelledby={SWITCH_LABEL} />
+            <Switch checked={s.draft} disabled={!isOwner} onCheckedChange={s.edit} aria-labelledby={SWITCH_LABEL} />
           </div>
-          {s.unavailable && (
-            // TODO(backend): GET/PUT /projects/{id}/sharing (see lib/configuration/sharing.ts).
-            <Note tone="neutral">
-              <strong>Not available yet.</strong> The server does not keep this setting, so viewers do not see who did the work.
-            </Note>
-          )}
-          {!isOwner && !s.unavailable && (
+          {!isOwner && (
             <Note tone="neutral">
               <strong>Read only.</strong> Owners change what viewers see.
             </Note>
@@ -65,7 +58,7 @@ export function SharingView({ projectId }: { projectId: string }) {
               <strong>Saved.</strong> Viewers see the board this way now.
             </Note>
           )}
-          {isOwner && !s.unavailable && (
+          {isOwner && (
             <div className="flex flex-row gap-2">
               <Button type="button" register="ui" variant="ghost" className="min-h-11" disabled={s.unchanged || s.saving} onClick={s.cancel}>
                 Cancel

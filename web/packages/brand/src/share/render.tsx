@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 
+import { brandRegistry } from "../registry";
 import { toolFor } from "../tools";
 import { assertBrand, tileDataUri } from "./assets";
 import { ClientCard } from "./client-card";
@@ -29,6 +30,8 @@ export interface RenderOptions {
 
 /** "cibus-iter" -> "CIBUS ITER" for a wordmark; "email-editor" -> "Email editor" for a tool. */
 function defaultName(slug: string): string {
+  const displayName = brandRegistry[slug]?.displayName;
+  if (displayName) return displayName.toUpperCase();
   const words = slug.replace(/-/g, " ");
   return toolFor(slug) ? words.charAt(0).toUpperCase() + words.slice(1) : words.toUpperCase();
 }

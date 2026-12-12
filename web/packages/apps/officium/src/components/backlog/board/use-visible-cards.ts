@@ -8,6 +8,7 @@ import { useCallback, useMemo } from "react";
 import { compareCards, groupByStatus } from "../../../lib/backlog/board-order";
 import type { BoardCard } from "../../../lib/backlog/board-copy";
 import type { Sprint } from "../../../lib/backlog/types";
+import { cardsByKey, effectiveSprintId } from "../../../lib/backlog/effective-sprint";
 import type { ViewMode } from "../TopBar";
 import type { BoardFilters } from "./use-board-filters";
 
@@ -30,11 +31,12 @@ export function useVisibleCards({ cards, previewCards, activeSprint, filters, vi
 
   const displayCards = useMemo(() => {
     const base = previewCards ?? cards ?? [];
+    const byKey = cardsByKey(base);
     // Until the sprint is known, nothing shows: the whole backlog is never the first picture.
     if (activeSprint === undefined) return [];
     // officium-api.md §8.2: with an active sprint, the board is scoped to IT -- with none, every
     // card, exactly as before sprints existed, so nothing disappears from a board on deploy.
-    return activeSprint ? base.filter((card) => card.sprintId === activeSprint.id) : base;
+    return activeSprint ? base.filter((card) => effectiveSprintId(card, byKey) === activeSprint.id) : base;
   }, [previewCards, cards, activeSprint]);
 
   const compare = useMemo(() => compareCards(sortKey, loggedOf), [sortKey, loggedOf]);

@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 // build time ("You're importing a component that imports react-dom/server"), and the edge
 // entry point is the same renderer without that rule. No page is being rendered here, just an
 // SVG being serialized to text. And the stream API, not `renderToStaticMarkup`: under webpack
-// (fluxor-web) Next aliases `server.edge` in a route handler to a stub whose legacy APIs throw
+// (fluxor, then webpack) Next aliases `server.edge` in a route handler to a stub whose legacy APIs throw
 // "do not use legacy react-dom/server APIs" (JAVA-225). For the seal both give the same bytes.
 import { renderToReadableStream } from "react-dom/server.edge";
 

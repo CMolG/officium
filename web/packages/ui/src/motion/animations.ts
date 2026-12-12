@@ -12,8 +12,9 @@ import { useSyncExternalStore } from "react";
  * - Every open tab follows: the `storage` event carries a change to the others.
  * - `data-jd-animations="paused"` on <html> lets plain CSS animations hold their frame.
  *
- * TODO(backend): with an account, every device and every app follows it. There is no preferences
- * endpoint yet, so the setting lives in this browser only.
+ * With an account, every device follows it: a signed-in product hands `configureAnimationsSync` the
+ * account's store (`@javadaba/account`, `syncUiPreferences`, JAVA-1903). Without one the setting
+ * lives in this browser only.
  */
 
 const KEY = "jd-animations";
@@ -31,6 +32,18 @@ const PAUSED_BY_USER: AnimationsState = { paused: true, source: "user" };
 const PAUSED_BY_SYSTEM: AnimationsState = { paused: true, source: "system" };
 
 const listeners = new Set<() => void>();
+
+let onChoice: ((paused: boolean) => void) | null = null;
+
+/** Where a person's choice is ALSO written (the account); the browser keeps its own copy regardless. */
+export function configureAnimationsSync(write: ((paused: boolean) => void) | null): void {
+  onChoice = write;
+}
+
+/** Applies a choice that came from the account, without writing it back. */
+export function applyAnimationsChoice(paused: boolean): void {
+  saveLocal(paused);
+}
 
 function saved(): "paused" | "playing" | null {
   try {
@@ -59,6 +72,11 @@ function publish(state: AnimationsState) {
 
 /** Pauses (or resumes) every animation on the site; this and every other open tab follow. */
 export function setAnimationsPaused(paused: boolean) {
+  saveLocal(paused);
+  onChoice?.(paused);
+}
+
+function saveLocal(paused: boolean) {
   try {
     window.localStorage.setItem(KEY, paused ? "paused" : "playing");
   } catch {

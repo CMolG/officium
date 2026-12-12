@@ -3,6 +3,7 @@ package com.javadaba.apps.api.officium;
 import com.javadaba.apps.api.account.AccountSession;
 import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.contexts.officium.application.DocHistoryService;
+import com.javadaba.contexts.officium.application.DocIconAssigner;
 import com.javadaba.contexts.officium.application.DocService;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.CookieParam;
@@ -17,6 +18,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -79,14 +81,28 @@ public class OfficiumDocHistoryResource {
     public DocHistoryService.SettingsView updateSettings(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, SettingsRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        SettingsRequest body = request == null ? new SettingsRequest(null, null) : request;
-        return history.updateSettings(account.accountId(), projectId, body.historyDays(), body.expectedVersion(),
+        SettingsRequest body = request == null ? new SettingsRequest(null, null, null, null, null) : request;
+        return history.updateSettings(account.accountId(), projectId, body.historyDays(), body.iconCulture(),
+                body.agentFrontmatter(), body.tagVocabulary(), body.expectedVersion(),
                 OfficiumSession.actorOf(account));
+    }
+
+    @POST
+    @Path("/docs:icons")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public DocIconAssigner.Backfill backfillIcons(@CookieParam(OfficiumSession.COOKIE) String session,
+            @PathParam("projectId") UUID projectId, BackfillRequest request) {
+        boolean dryRun = request == null || request.dryRun() == null || request.dryRun();
+        return history.backfillIcons(OfficiumSession.require(codec, session).accountId(), projectId, dryRun);
+    }
+
+    public record BackfillRequest(Boolean dryRun) {
     }
 
     public record RestoreRequest(UUID revisionId, Integer expectedVersion) {
     }
 
-    public record SettingsRequest(Integer historyDays, Integer expectedVersion) {
+    public record SettingsRequest(Integer historyDays, String iconCulture, String agentFrontmatter,
+            List<String> tagVocabulary, Integer expectedVersion) {
     }
 }

@@ -11,11 +11,13 @@ import { WorkingNowMarker } from "./WorkingNowMarker";
 import { WaitingForYouMarker } from "./WaitingForYouMarker";
 import { WakeReasonMark } from "./WakeReasonMark";
 import { PrecedenceMark } from "./PrecedenceMark";
+import { RestrictedMarker } from "./RestrictedMarker";
 import { EpicBadge, useEpicRef } from "./EpicBadge";
 import { EpicProgressBadge } from "./EpicProgressBadge";
 import { checkpointsCompleted } from "../../lib/backlog/checkpoints";
 import { useHideWho } from "../../lib/backlog/hide-who-context";
 import { useWaitingForYou } from "./CardRequestsContext";
+import { MUTED_TILE } from "./card-styles";
 
 export interface TaskCardProps extends HTMLAttributes<HTMLElement> {
   card: BoardCard;
@@ -60,7 +62,7 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
   const waitingForYou = useWaitingForYou(card.id);
   // A viewer is not told who did the work unless the project shows it (Configuration, Sharing).
   const hideWho = useHideWho();
-  const hasFlags = activelyWorking || waitingForYou || card.blockedBy.length > 0 || Boolean(card.wakeReason);
+  const hasFlags = activelyWorking || waitingForYou || card.blockedBy.length > 0 || Boolean(card.wakeReason) || Boolean(card.visibility && card.visibility.level !== "open");
 
   function handleKeyDown(e: KeyboardEvent<HTMLElement>) {
     // The drag handle's own keydown (Space to pick up, arrows to move) runs first; only if it
@@ -93,13 +95,13 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
       // press is how a card is picked up on a phone, so it must not select text or open the
       // system's callout menu first; `touch-manipulation` drops the double-tap-zoom wait.
       className={`jd-motion group relative flex cursor-pointer touch-manipulation select-none flex-col gap-2 rounded-[var(--radius-jd-md)] bg-[color:var(--jd-raised)] p-3 shadow-[0_1px_2px_rgba(17,17,17,0.06),0_0_0_1px_var(--jd-line)] transition duration-[var(--jd-dur-base)] ease-[var(--ease-jd)] [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--jd-focus)] active:scale-[0.98] active:duration-[var(--jd-dur-instant)] ${
-        muted ? "opacity-40 grayscale hover:opacity-70" : "hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(17,17,17,0.06),0_0_0_1px_var(--jd-control-border),0_8px_20px_rgba(17,17,17,0.08)]"
+        muted ? MUTED_TILE : "hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(17,17,17,0.06),0_0_0_1px_var(--jd-control-border),0_8px_20px_rgba(17,17,17,0.08)]"
       } ${className ?? ""}`}
     >
       {activelyWorking && <WorkingSnake radius={14} />}
       <div className="flex flex-row items-start justify-between gap-2">
         {/* The epic sits by the key on every face, compact included (JAVA-291): a sprint holds
-            the children and never the epic (JAVA-290), so this is where the child says whose it is. */}
+            an epic's children through it (JAVA-2185), so this is where the child says whose it is. */}
         <div className="flex min-w-0 flex-row items-center gap-2">
           <span className="shrink-0 font-[family-name:var(--font-jd-kicker)] text-xs uppercase tracking-widest text-[color:var(--jd-muted)]">
             {card.key}
@@ -143,6 +145,7 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
           {/* `blockedBy` holds only the blockers still open (finished ones are in `relatedBy`). */}
           <BlockedMarker blockedBy={card.blockedBy} />
           <WakeReasonMark reason={card.wakeReason} />
+          <RestrictedMarker visibility={card.visibility} />
         </div>
       )}
 
@@ -174,7 +177,7 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
       {/* JDB-226: "a subtle 'updated by Claude Code' marker using the activity actor." Only
           when the LAST write was an agent's -- a person editing after an agent's turn clears it,
           which is the point: it says who to credit for what's on screen right now. */}
-      {!hideWho && card.updatedBy.kind === "agent" && (
+      {!hideWho && card.updatedBy?.kind === "agent" && card.updatedBy.agentName && (
         <span className="flex flex-row items-center gap-1 text-xs font-medium text-[color:var(--jd-muted)]">
           <Bot size={11} aria-hidden="true" />
           Updated by {card.updatedBy.agentName}

@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
  * <ol>
  *   <li>Auth. When {@code OFFICIUM_LOCAL_TOKEN} is set, a request must carry
  *       {@code Authorization: Bearer <token>} or it is answered 401. When it is unset there is no
- *       auth (the server then binds to 127.0.0.1 by default). The heartbeat endpoint is the one
- *       exception: it checks its own per-machine token inside the heartbeat service.</li>
+ *       auth (the server then binds to 127.0.0.1 by default). Heartbeats and usage reports carry a separate
+ *       device token. Pairing needs separate approval and redemption requires a one-time code.
+ *       Direct issue, setup, approval and revocation still require the Local token.</li>
  *   <li>Features of Officium Cloud. A route that belongs to a feature Local does not ship answers
  *       501 {@code feature_unavailable_in_local}.</li>
  * </ol>
@@ -37,7 +38,7 @@ public class LocalGateFilter implements ContainerRequestFilter {
 
     /** Routes of features that exist only in Officium Cloud. */
     private static final Pattern CLOUD_ONLY = Pattern.compile("^/officium/v1/("
-            + "summons|sessions|agent-sessions|usage|presence|account/subscription|github(/.*)?|changelog/ingest|tests/ingest"
+            + "summons|sessions|usage|presence|account/subscription|github(/.*)?|changelog/ingest|tests/ingest"
             + "|projects/[^/]+/(members|summons|tests|changelog|integration-gate|github(/.*)?|doc-rooms(/.*)?)"
             + "|projects/[^/]+/cards/[^/]+/(prior-failures|queue)"
             + "|projects/[^/]+/docs/.+/_presence"
@@ -60,7 +61,11 @@ public class LocalGateFilter implements ContainerRequestFilter {
         if (!normal.startsWith("/officium")) {
             return;
         }
-        if (token != null && !normal.startsWith("/officium/v1/heartbeat") && !bearerMatches(request)) {
+        boolean deviceProtocol = "POST".equals(request.getMethod())
+                && (normal.equals("/officium/v1/heartbeat") || normal.equals("/officium/v1/agent-sessions")
+                        || normal.equals("/officium/v1/heartbeat/tokens/pending")
+                        || normal.equals("/officium/v1/heartbeat/tokens/redeem"));
+        if (token != null && !deviceProtocol && !bearerMatches(request)) {
             request.abortWith(Response.status(401).type(MediaType.APPLICATION_JSON)
                     .header("WWW-Authenticate", "Bearer realm=\"officium-local\"")
                     .entity(Map.of("error", "unauthenticated",

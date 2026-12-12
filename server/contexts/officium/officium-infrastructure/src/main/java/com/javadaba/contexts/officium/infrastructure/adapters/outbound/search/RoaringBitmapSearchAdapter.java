@@ -142,8 +142,10 @@ public class RoaringBitmapSearchAdapter implements SearchIndexPort {
             }
             cardsByPosition.put(position, card);
             clearTokens(card.id(), position);
+            // The key too (card://JAVA-2624): a search for "JAVA-2213" finds that card, not only the cards citing it.
             Set<String> tokens = CardTokenizer.tokenize(card.title(), card.description(), card.actionPlan(),
                     String.join(" ", card.tags()));
+            tokens.addAll(CardTokenizer.tokenizeKey(card.key()));
             for (String token : tokens) {
                 byToken.computeIfAbsent(token, ignored -> new RoaringBitmap()).add(position);
             }

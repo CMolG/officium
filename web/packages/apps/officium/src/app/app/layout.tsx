@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Suspense } from "react";
 import { RecordAppOpen } from "@javadaba/account";
 import { ReleaseGate } from "@javadaba/account/release-gate";
 
@@ -30,11 +29,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // the desktop's window, which draws its own chrome. Read on the server so the product bar is
   // decided before the first paint, not flashed and removed -- Curriculum's `/app` does the same.
   const embedded = (await headers()).get("sec-fetch-dest") === "iframe";
+  const released = isOfficiumReleased();
 
-  // `useSearchParams` inside `AppShellClient` (the deep link's `view`/`params`) needs a
-  // Suspense boundary above it or `next build` aborts this subtree's prerender -- same reason as
-  // `packages/apps/curriculum/src/app/app/page.tsx`.
-  //
   // The release gate wraps EVERYTHING below it -- `.harness/rules/projects` precedent JDB-201:
   // an anonymous or non-admin GET of `/officium/app/**` must never receive the tool's markup at
   // all, not just a hidden one. `/officium` is outside this layout and stays
@@ -44,11 +40,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       <ForgetBoardCopyOnSignOut />
-      <ReleaseGate released={isOfficiumReleased()} product="Officium">
+      <ReleaseGate released={released} product="Officium">
         <RecordAppOpen app="officium" />
-        <Suspense fallback={null}>
-          <AppShellClient embedded={embedded}>{children}</AppShellClient>
-        </Suspense>
+        <AppShellClient embedded={embedded} serverVerifiedSession={!released}>{children}</AppShellClient>
       </ReleaseGate>
     </>
   );

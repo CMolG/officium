@@ -6,6 +6,7 @@ import { ToastViewport } from "@javadaba/ui";
 import { useRouter, useSearchParams } from "@javadaba/ui/navigation";
 
 import { cardPath } from "../../lib/backlog/search-links";
+import { useProjectList } from "../../lib/backlog/project-list";
 import { useCurrentAccountId } from "../../lib/backlog/use-current-account";
 import { useCopy } from "../../lib/i18n/use-copy";
 import { SUMMONS_PARAMS, type Summons, type SummonsItem } from "../../lib/summons/summons";
@@ -13,7 +14,9 @@ import {
   announceSnoozed,
   dismissLoadFailed,
   dismissToasts,
+  elsewhereToastId,
   planToasts,
+  raiseElsewhere,
   raiseItem,
   raiseLoadFailed,
   toastIdOf,
@@ -36,7 +39,8 @@ export function SummonsHost() {
   const [named] = useState(() => (searchParams.get("view") === "summons" ? searchParams.get("summons") : null));
   const copy = useCopy().summons;
   const accountId = useCurrentAccountId();
-  const { shown, failed, refresh, later } = useSummons(named);
+  const { shown, elsewhere, failed, refresh, later } = useSummons(named);
+  const projects = useProjectList();
   const { open, answer, close } = useSummonsAnswer(accountId, copy, refresh);
   // Toast id to the round that raised it: a toast the person dismissed stays out until a new round.
   const raised = useRef(new Map<string, number>());
@@ -60,7 +64,7 @@ export function SummonsHost() {
     (summons: Summons) => {
       dismissToasts(summons.items.map(toastIdOf));
       announceSnoozed(copy);
-      later();
+      later(summons);
     },
     [copy, later],
   );
@@ -82,6 +86,23 @@ export function SummonsHost() {
     };
     for (const item of plan.raise) raiseItem(shown, item, copy, handlers);
   }, [shown, copy, answer, onLater, router]);
+
+  // One cue per other project with a round waiting; it leaves when the person enters that project.
+  const cues = useRef(new Map<string, number>());
+  useEffect(() => {
+    const next = new Map<string, number>();
+    for (const round of elsewhere) {
+      const id = elsewhereToastId(round);
+      next.set(id, round.round);
+      if (cues.current.get(id) === round.round) continue;
+      raiseElsewhere(round, projects?.find((p) => p.id === round.projectId)?.name ?? null, copy, {
+        open: () => router.push(`/app/p/${round.projectId}`),
+        later: () => onLater(round),
+      });
+    }
+    dismissToasts([...cues.current.keys()].filter((id) => !next.has(id)));
+    cues.current = next;
+  }, [elsewhere, projects, copy, router, onLater]);
 
   useEffect(() => {
     if (failed && shown) raiseLoadFailed(copy, refresh);

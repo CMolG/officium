@@ -17,16 +17,17 @@ import { ProjectMenuRow } from "./ProjectMenuRow";
  */
 export function ProjectTile({
   project,
-  working,
+  working: liveWorking,
   glance,
   now,
 }: {
   project: Project;
   /** Cards an agent is working in this project right now. */
-  working: number;
+  working?: number;
   glance?: ProjectGlance;
   now: number;
 }) {
+  const working = liveWorking ?? glance?.working ?? 0;
   return (
     <ProjectMenuRow projectId={project.id} name={project.name}>
       <Link href={`/app/p/${project.id}`} className="block h-full">

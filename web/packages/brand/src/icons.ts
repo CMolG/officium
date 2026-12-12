@@ -78,7 +78,7 @@ export const ICONS: Record<string, IconNode> = {
   "hand-fist": HandFist,
   // Officium (user decision, 2026-09-15).
   layers: Layers,
-  // Adiutor (JAVA-145), provisional like its gradient.
+  // Memorandum (JAVA-145), provisional like its gradient.
   "calendar-check": CalendarCheck,
   soup: Soup,
   orbit: Orbit,

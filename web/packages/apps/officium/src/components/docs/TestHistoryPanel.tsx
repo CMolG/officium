@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge, Button } from "@javadaba/ui";
+import { Button } from "@javadaba/ui";
 import { Timer } from "lucide-react";
 
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import { formatDate } from "../../lib/backlog/format";
 import type { SuiteTrend, TestRun } from "../../lib/backlog/test-history-types";
+import { SuiteRow } from "./SuiteRow";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
-
-const seconds = (value: number) => (value >= 100 ? `${Math.round(value)} s` : `${value.toFixed(1)} s`);
 
 /**
  * The test-run history (JAVA-766, officium-api.md §8.12): every full run the project's runner
@@ -25,6 +24,7 @@ export function TestHistoryPanel({ projectId, repository }: { projectId: string;
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [tick, setTick] = useState(0);
+  const [tier, setTier] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +50,10 @@ export function TestHistoryPanel({ projectId, repository }: { projectId: string;
     [projectId, repository],
   );
 
-  const growing = suites?.filter((suite) => suite.growing).length ?? 0;
+  const tiers = [...new Set((suites ?? []).flatMap((suite) => (suite.tier ? [suite.tier] : [])))].sort();
+  const shown = suites?.filter((suite) => tier === null || suite.tier === tier) ?? [];
+  const overBudget = shown.filter((suite) => suite.growing && suite.rule === "budget").length;
+  const slower = shown.filter((suite) => suite.growing && suite.rule !== "budget").length;
 
   return (
     <section aria-labelledby="test-history-heading" className="flex flex-col gap-4">
@@ -61,7 +64,7 @@ export function TestHistoryPanel({ projectId, repository }: { projectId: string;
         <p className="max-w-prose text-sm text-[color:var(--jd-muted)]">
           How long each test suite takes, run after run, so a suite that slowly gets slower shows up before it
           costs everyone minutes. A suite is flagged when its latest passing run is clearly above its own recent
-          median.
+          median, or over its budget when it has one.
         </p>
       </div>
 
@@ -94,83 +97,39 @@ export function TestHistoryPanel({ projectId, repository }: { projectId: string;
       ) : (
         <>
           <p role="status" className="text-sm font-medium" data-testid="test-history-summary">
-            {growing === 0
+            {overBudget + slower === 0
               ? `No suite is getting slower. Last run ${formatDate(runs[0].startedAt)} on ${runs[0].machine || "an unnamed machine"}, ${runs[0].failed === 0 ? "all passing" : `${runs[0].failed} failing`}.`
-              : `${growing} ${growing === 1 ? "suite is" : "suites are"} getting slower.`}
+              : [
+                  overBudget > 0 && `${overBudget} ${overBudget === 1 ? "suite is" : "suites are"} over budget.`,
+                  slower > 0 && `${slower} ${slower === 1 ? "suite is" : "suites are"} getting slower.`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
           </p>
+          {tiers.length > 0 && (
+            <div role="group" aria-label="Filter by tier" className="flex flex-row flex-wrap gap-2">
+              {[null, ...tiers].map((name) => (
+                <Button
+                  key={name ?? "all"}
+                  type="button"
+                  register="ui"
+                  variant={tier === name ? "solid" : "outline"}
+                  size="sm"
+                  aria-pressed={tier === name}
+                  onClick={() => setTier(name)}
+                >
+                  <span>{name ?? "All tiers"}</span>
+                </Button>
+              ))}
+            </div>
+          )}
           <ul className="flex flex-col gap-3" aria-label="Suites">
-            {suites.map((suite) => (
+            {shown.map((suite) => (
               <SuiteRow key={suite.suite} trend={suite} />
             ))}
           </ul>
         </>
       )}
     </section>
-  );
-}
-
-/** One suite: its latest time, its median, and its recent runs as bars, oldest on the left. The
- *  verdict is words as well as color (interface-psychology #4). */
-function SuiteRow({ trend }: { trend: SuiteTrend }) {
-  const latest = trend.latest;
-  const oldestFirst = [...trend.points].reverse();
-  const max = Math.max(...oldestFirst.map((point) => point.seconds), 1);
-  // The verdict measures the latest PASSING run, as the API does: a failed run is fast for the wrong reason.
-  const measured = trend.points.find((point) => point.ok) ?? null;
-  const delta =
-    trend.median !== null && measured !== null && trend.median > 0
-      ? Math.round(((measured.seconds - trend.median) / trend.median) * 100)
-      : null;
-
-  return (
-    <li
-      data-testid="suite-row"
-      data-suite={trend.suite}
-      className="flex flex-col gap-3 rounded-[var(--radius-jd-lg)] bg-[color:var(--jd-card)] p-4"
-    >
-      <div className="flex flex-row flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">{trend.suite}</span>
-        {latest !== null && !latest.ok && (
-          <Badge register="tag" tone="danger" fill="subtle">
-            <span>Last run failed</span>
-          </Badge>
-        )}
-        {trend.growing && (
-          <Badge register="tag" tone="warning" fill="subtle">
-            <span>{`Getting slower${delta !== null ? `: +${delta}% vs median` : ""}`}</span>
-          </Badge>
-        )}
-        {!trend.growing && (latest === null || latest.ok) && (
-          <Badge register="tag" tone="success" fill="subtle">
-            <span>Steady</span>
-          </Badge>
-        )}
-      </div>
-      <div className="flex flex-row flex-wrap gap-x-6 gap-y-1 text-sm">
-        <span>
-          <span className="text-[color:var(--jd-muted)]">Latest </span>
-          <span className="font-semibold">{latest ? seconds(latest.seconds) : "—"}</span>
-        </span>
-        <span>
-          <span className="text-[color:var(--jd-muted)]">Recent median </span>
-          <span className="font-semibold">{trend.median !== null ? seconds(trend.median) : "not enough runs yet"}</span>
-        </span>
-        <span className="text-[color:var(--jd-muted)]">{`${trend.points.length} ${trend.points.length === 1 ? "run" : "runs"}`}</span>
-      </div>
-      <div
-        role="img"
-        aria-label={`${trend.suite}, oldest to newest: ${oldestFirst.map((point) => `${seconds(point.seconds)}${point.ok ? "" : " failed"}`).join(", ")}`}
-        className="flex h-10 flex-row items-end gap-0.5"
-      >
-        {oldestFirst.map((point) => (
-          <div
-            key={`${point.ref}-${point.startedAt}`}
-            title={`${point.ref} · ${formatDate(point.startedAt)} · ${seconds(point.seconds)}${point.ok ? "" : " · failed"}`}
-            className={`min-w-1 flex-1 rounded-t-sm ${point.ok ? "bg-[color:var(--jd-ink)]/30" : "bg-destructive/70"}`}
-            style={{ height: `${Math.max(4, (point.seconds / max) * 100)}%` }}
-          />
-        ))}
-      </div>
-    </li>
   );
 }

@@ -26,6 +26,8 @@ export type CalendarItem = {
    * own source knows the event has no time; until the endpoint carries it, personal events read as timed.
    */
   allDay?: boolean;
+  /** Where it stands, in the source app's words ("Due", "Renews", "Sent"): Departures' State column. */
+  state?: string;
 };
 
 function compareItems(a: CalendarItem, b: CalendarItem): number {
@@ -60,6 +62,17 @@ export function eventsByDay(
 /** The `count` days from `first` on, in order (the cells an agenda of the next N days lists). */
 export function daysFrom(first: CivilDate, count: number): CivilDate[] {
   return Array.from({ length: count }, (_, offset) => addDays(first, offset));
+}
+
+/**
+ * What leaves next, for Departures (Lib-Calendar, P35): every item from today on, in time order, an
+ * all-day item first within its day. What is already past today is not a departure.
+ */
+export function departures(items: readonly CalendarItem[], now: Date, zone: string): CalendarItem[] {
+  const today = dayKey(now, zone);
+  return items
+    .filter((item) => dayKey(item.startsAt, zone) >= today)
+    .sort((a, b) => dayKey(a.startsAt, zone).localeCompare(dayKey(b.startsAt, zone)) || compareItems(a, b));
 }
 
 /** The earliest item that starts later today (in `zone`) at or after `now`, or null. */

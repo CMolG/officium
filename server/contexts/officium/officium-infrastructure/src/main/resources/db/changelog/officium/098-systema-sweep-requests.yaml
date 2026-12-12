@@ -1,0 +1,28 @@
+databaseChangeLog:
+  # JAVA-1615: a request to sweep a control branch from Systema. Expand only: one new table the previous release never
+  # names. A branch has at most one pending (queued or running) request, enforced by the partial unique index.
+  - changeSet:
+      id: 098-systema-sweep-requests
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_systema_sweep_request (
+                id uuid primary key,
+                project_id uuid not null references officium_project (id) on delete cascade,
+                branch text not null,
+                state text not null,
+                runner_kind text,
+                runner_ref text,
+                requested_by text not null,
+                requested_at timestamptz not null,
+                started_at timestamptz,
+                finished_at timestamptz,
+                failure_reason text,
+                sweep_id uuid
+              );
+              create unique index if not exists officium_systema_sweep_request_pending
+                on officium_systema_sweep_request (project_id, branch) where state in ('queued', 'running');
+              create index if not exists officium_systema_sweep_request_project
+                on officium_systema_sweep_request (project_id, requested_at desc);

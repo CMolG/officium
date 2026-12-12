@@ -3,15 +3,18 @@
 import { useRef, useState } from "react";
 import { Button, Input, Text } from "@javadaba/ui";
 
-import { DEFAULT_ROLE_MATRIX, roleLabel } from "../../lib/backlog/role-config";
+import { DEFAULT_ROLE_MATRIX, PHASE_LABEL, roleLabel } from "../../lib/backlog/role-config";
+import { roleCountsByPhase } from "../../lib/backlog/role-counts";
 import { PHASES, mainPhase, roleSuggestions } from "../../lib/backlog/role-matrix";
 import type { RoleSummary } from "../../lib/backlog/mod-types";
 import { useModCatalog } from "../../lib/backlog/use-mods";
-import { type RoleCatalog, useRoleCatalog } from "../../lib/backlog/use-roles";
+import { useRoleCatalog } from "../../lib/backlog/use-roles";
+import { useProjectList } from "../../lib/backlog/project-list";
 import type { Phase } from "../../lib/backlog/types";
 import { ConfigPage } from "../configuration/ConfigPage";
 import { ModsIndexSection } from "./ModsIndexSection";
 import { PREVIEW, RolePhaseSection } from "./RolePhaseSection";
+import { RoleGuide } from "./RoleGuide";
 import { KICKER, SectionHead } from "./SheetParts";
 import { RolePhaseFilter, type PhaseChoice } from "./RolePhaseFilter";
 
@@ -22,35 +25,33 @@ function phaseTagOf(role: RoleSummary | undefined): Phase | null {
   return PHASES.find((phase) => phase === tag) ?? null;
 }
 
-/** The roles the default matrix names, and the catalog's roles tagged `board` (card://JAVA-534): the board's own. */
-function rolesOf(catalog: RoleCatalog): string[] {
-  const board = catalog.state === "ready" ? catalog.roles.filter((r) => r.tags.includes("board")).map((r) => r.roleId) : [];
-  return [...new Set([...roleSuggestions(DEFAULT_ROLE_MATRIX), ...board])].sort();
-}
-
-/** Where a role's row goes: the phase it works most in the default table, else its catalog tag, else Refine. */
-function groupOf(role: string, entries: Map<string, RoleSummary>): Phase {
-  return mainPhase(DEFAULT_ROLE_MATRIX, role) ?? phaseTagOf(entries.get(role)) ?? "refine";
+/** Older board entries may have a matrix cell but no phase tag. */
+function groupOf(role: string, entries: Map<string, RoleSummary>): Phase | null {
+  return phaseTagOf(entries.get(role)) ?? mainPhase(DEFAULT_ROLE_MATRIX, role);
 }
 
 /**
  * Roles, in Configuration (JAVA-519, rebuilt to JAVA-516's design by JAVA-517; JAVA-1626 moved it under
- * `/app/configuration`): every role, grouped by the phase it works most, each leading to its sheet. A
- * project's matrix is reached through Configuration's project selector, not from this page.
+ * `/app/configuration`; JAVA-1628 made it study material): how a card reaches a role, then every role, grouped by
+ * the phase it works most, each leading to its sheet. Changing a project's cells happens in its Work Profile.
  */
 export function RolesIndexView() {
+  const projects = useProjectList();
+  const owned = projects?.find((p) => p.archivedAt === null && p.role === "owner") ?? null;
   const [filter, setFilter] = useState("");
   const [phaseChoice, setPhaseChoice] = useState<PhaseChoice>("all");
-  const [opened, setOpened] = useState<ReadonlySet<Phase>>(new Set());
+  const [opened, setOpened] = useState<ReadonlySet<Phase | null>>(new Set());
   const filterField = useRef<HTMLInputElement>(null);
   const everyRoleHeading = useRef<HTMLHeadingElement>(null);
   const catalog = useRoleCatalog();
   // The same catalog read the Mods list below uses (one request per project): its length is the status line's mod count.
   const modCatalog = useModCatalog();
   const entries = new Map(catalog.state === "ready" ? catalog.roles.map((r) => [r.roleId, r] as const) : []);
-  // TODO(backend): MIG-B044 the catalog read must serve all 49 roles (with their phase) and the 58 mods; until it does the
-  // roles are the default table's plus the catalog's `board` ones, and the mod count is whatever the read returns.
-  const roles = rolesOf(catalog);
+  const roles = (catalog.state === "ready" ? [...entries.keys()] : roleSuggestions(DEFAULT_ROLE_MATRIX)).sort();
+  const byPhase = roleCountsByPhase(roles, (role) => groupOf(role, entries));
+  const unassignedCount = roles.length - byPhase.reduce((sum, { count }) => sum + count, 0);
+  const perPhase = byPhase.filter((c) => c.count > 0).map((c) => `${PHASE_LABEL[c.phase]} ${c.count}`);
+  if (unassignedCount > 0) perPhase.push(`No board phase ${unassignedCount}`);
   const query = filter.trim().toLowerCase();
   const shown = roles.filter(
     (role) =>
@@ -60,6 +61,8 @@ export function RolesIndexView() {
 
   return (
     <ConfigPage wide title="Roles" lede="Who can work a card, grouped by the phase each usually works. Read only.">
+      <RoleGuide owned={owned} />
+
       <section aria-labelledby="roles-all" className="flex flex-col gap-6">
         <SectionHead id="roles-all" headingRef={everyRoleHeading}>Every role</SectionHead>
         {catalog.state === "none" && (
@@ -98,6 +101,7 @@ export function RolesIndexView() {
           />
           {/* A status message (WCAG 4.1.3): the count, and "0 of N" for no match, are announced as the filter changes. */}
           <Text role="status" className={KICKER}>{`${shown.length} of ${roles.length} roles${modCatalog.state === "ready" ? ` · ${modCatalog.mods.length} mods` : ""}`}</Text>
+          {perPhase.length > 0 && <Text className={KICKER} data-testid="roles-per-phase">{perPhase.join(" · ")}</Text>}
         </div>
         <RolePhaseFilter value={phaseChoice} onChange={setPhaseChoice} />
         {shown.length === 0 ? (
@@ -119,14 +123,14 @@ export function RolesIndexView() {
             </Button>
           </div>
         ) : (
-          PHASES.map((phase) => {
+          [...PHASES, null].map((phase) => {
             const inPhase = shown.filter((role) => groupOf(role, entries) === phase);
             if (inPhase.length === 0) return null;
             // Narrowed by a word or a phase, a phase shows everything it matched; otherwise it opens on a few.
             const folded = !query && phaseChoice === "all" && !opened.has(phase) && inPhase.length > PREVIEW;
             return (
               <RolePhaseSection
-                key={phase}
+                key={phase ?? "unassigned"}
                 phase={phase}
                 roles={inPhase}
                 folded={folded}

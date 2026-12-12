@@ -14,16 +14,9 @@ import {
   setToastOwnerLabels,
   subscribeToastOwners,
 } from "./toast-owner";
-import { DEFAULT_TOAST_LABELS, type ToastLabels } from "./toast.shared";
+import { DEFAULT_TOAST_LABELS, resolveToastPosition, type ToastLabels, type ToastViewportProps } from "./toast.shared";
 
-export interface ToastViewportProps {
-  /** Partial overrides of the English defaults (`DEFAULT_TOAST_LABELS`). */
-  labels?: Partial<ToastLabels>;
-  /** Told how many toasts are on screen as the stack changes, and 0 when it leaves the page. */
-  onVisibleChange?: (count: number) => void;
-  /** The edge the stack hangs from. Javadaba OS passes "top" (top right, OS-Notifications); a page keeps the bottom. */
-  corner?: "bottom" | "top";
-}
+export type { ToastViewportProps };
 
 /**
  * Mounts once per page, as a direct child of the app root (or inside `JavadabaMenu`). The toasts live in
@@ -31,7 +24,7 @@ export interface ToastViewportProps {
  * one renders nothing until the holder unmounts, then takes the page over (JAVA-1620, D9). While a modal
  * `Dialog` is open it draws nothing either: the dialog draws the stack inside itself (see `toast-owner`).
  */
-export function ToastViewport({ labels, onVisibleChange, corner }: ToastViewportProps) {
+export function ToastViewport({ labels, onVisibleChange, position, corner }: ToastViewportProps) {
   const token = React.useRef({}).current;
   const container = usePortalContainer() ?? portalRoot();
   const merged = React.useMemo<ToastLabels>(() => ({ ...DEFAULT_TOAST_LABELS, ...labels }), [labels]);
@@ -50,5 +43,5 @@ export function ToastViewport({ labels, onVisibleChange, corner }: ToastViewport
   React.useEffect(() => () => releaseToastOwner(token), [token]);
 
   if (top?.token !== token || !container) return null;
-  return createPortal(<ToastStack labels={merged} onVisibleChange={onVisibleChange} corner={corner} />, container);
+  return createPortal(<ToastStack labels={merged} onVisibleChange={onVisibleChange} position={resolveToastPosition(position, corner)} />, container);
 }

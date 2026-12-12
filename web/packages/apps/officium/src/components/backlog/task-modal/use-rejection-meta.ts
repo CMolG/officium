@@ -7,7 +7,7 @@ import type { RejectionReasonEntry } from "../../../lib/backlog/types";
 import { readMeta } from "../../../lib/backlog/meta-cache";
 
 export interface RejectionMeta {
-  /** False until a deployment turns rejections on (JAVA-1491): the Reject action is then hidden. */
+  /** False when a deployment turns rejections off (the JAVA-1491 kill switch): the Reject action is then hidden. */
   enabled: boolean;
   reasons: readonly RejectionReasonEntry[];
 }

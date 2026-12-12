@@ -12,6 +12,7 @@ import com.javadaba.platform.mcp.McpParams;
 import com.javadaba.platform.mcp.McpSchemas;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -58,25 +59,35 @@ final class McpDocs {
                         + "filters: `collection` (a top-level path like `contracts`), `author` (an account id; "
                         + "its agents count), `updatedAfter` / `updatedBefore` (ISO-8601), `state` (`published`, "
                         + "`unpublished` = your own drafts, `archived`), `limit` (1-100) and `offset`. Left out, "
-                        + "every match comes back. No bodies: read one with docs.get.",
+                        + "every match comes back. Frontmatter filters (JAVA-2245): `type`, `docStatus`, and "
+                        + "`tags` / `audience` (arrays; a page must carry every value). A value outside the closed "
+                        + "lists answers `invalid_filter`. With a filter `text` may be left out: the pages come back "
+                        + "newest first; with neither, `text_required`. Each hit carries its `frontmatter` "
+                        + "(`type`, `status`, `tags`, `audience`, `description`), null when the page has none. "
+                        + "`mode` (JAVA-1669): `hybrid` (default) also ranks by meaning when the project has "
+                        + "semantic search on, adding a `section` anchor of the best-matching heading; it is the "
+                        + "lexical ranking whenever that is off or unavailable. `lexical` never does; anything "
+                        + "else answers `invalid_mode`. "
+                        + "No bodies: read one with docs.get.",
                 READ, SCOPE_READ,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "text", McpSchemas.string(),
-                        "collection", McpSchemas.string(), "author", McpSchemas.string(), "updatedAfter",
-                        McpSchemas.string(), "updatedBefore", McpSchemas.string(), "state", McpSchemas.string(),
-                        "limit", McpSchemas.integer(), "offset", McpSchemas.integer()),
-                        List.of("projectId", "text")),
+                McpSchemas.schema(searchProperties(), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT, "text", "deploy"),
                 (caller, params) -> search.search(caller.accountId(), McpParams.uuid(params, "projectId"),
-                        DocSearchQuery.of(McpParams.requiredString(params, "text"),
+                        DocSearchQuery.of(McpParams.string(params, "text", null),
                                 McpParams.string(params, "collection", null), McpParams.string(params, "author", null),
                                 McpParams.string(params, "updatedAfter", null),
                                 McpParams.string(params, "updatedBefore", null),
                                 McpParams.string(params, "state", null), McpParams.integer(params, "limit", null),
-                                McpParams.integer(params, "offset", null)))));
+                                McpParams.integer(params, "offset", null), McpParams.string(params, "type", null),
+                                McpParams.string(params, "docStatus", null), McpParams.stringArray(params, "tags"),
+                                McpParams.stringArray(params, "audience")),
+                        McpParams.string(params, "mode", null))));
 
         list.add(new McpOperation<>("docs.upsert",
                 "Writes the page at `path` (lower-case segments joined by /, like procedures/deploy). Read "
-                        + "docs.schema before writing a page: it is how every page is laid out. To create, "
+                        + "docs.schema before writing a page: it is how every page is laid out. A project can refuse "
+                        + "an agent's page whose frontmatter is missing, incomplete or uses an undeclared tag "
+                        + "(`doc_frontmatter_required`, with `findings`; nothing is written). To create, "
                         + "leave `expectedVersion` out and send a `title`; to change a page, send the version you "
                         + "read -- a stale or missing one answers `version_conflict` with `current`, the page to "
                         + "merge onto. `title`/`body` left out keep the page's. Markdown; add an image or file with docs.attachments.upload and refer to it as `doc://<path>/_files/<name>`. The answer is "
@@ -86,6 +97,13 @@ final class McpDocs {
                         + "see it) until docs.publish. `editSession` (up to 64 letters, digits and hyphens) groups "
                         + "autosaves: the writes of one session by you within 5 minutes of its first keep one "
                         + "history version and one activity entry; leave it out and every write is its own. "
+                        + "Decision pages freeze accepted content (`decision_immutable`, 409). Accepting B with "
+                        + "`supersedes: adr/a` atomically marks A superseded with `supersededBy: adr/b`. "
+                        + "Missing or invisible A is `decision_predecessor_not_found` (404), an ineligible A is "
+                        + "`decision_predecessor_ineligible` (409). B must be published, live and not a template "
+                        + "(`decision_successor_ineligible`, 409). Forged links are `decision_relationship_invalid` "
+                        + "(409), invalid frontmatter is `decision_invalid` (400), a paired race is "
+                        + "`decision_save_conflict` (409). Refusals write nothing. "
                         + "Templates, on create only: `template: true` makes the page a template (out of the tree "
                         + "and search, listed by docs.templates.list; never a draft); `fromTemplate: <path>` (no "
                         + "`body`) writes the template's body, and its title unless you send one, with `{date}`, "
@@ -117,12 +135,13 @@ final class McpDocs {
                 (caller, params) -> docs.templates(caller.accountId(), McpParams.uuid(params, "projectId"))));
 
         list.add(new McpOperation<>("docs.schema",
-                "Officium's documentation page schema, as Markdown: the four page types, the sections each one "
+                "Officium's documentation page schema, as Markdown: the five page types, the sections each one "
                         + "needs and their order, the frontmatter, and how to format, block and word a page. Read it "
                         + "before writing or importing pages. It is part of the contract, not a page: no docs.list "
-                        + "shows it.",
-                READ, SCOPE_READ, McpSchemas.schema(Map.of(), List.of()), Map.of(),
-                (caller, params) -> docSchema.schema()));
+                        + "shows it. Send `projectId` to also get the tag vocabulary that project declared, if any.",
+                READ, SCOPE_READ, McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of()),
+                Map.of("projectId", EX_PROJECT),
+                (caller, params) -> docSchema.schema(caller.accountId(), McpParams.optionalUuid(params, "projectId"))));
 
         list.add(new McpOperation<>("docs.lint",
                 "Checks Markdown against the page schema's mechanical rules (docs.schema): send it as `body`, or "
@@ -187,5 +206,22 @@ final class McpDocs {
                     return Map.of("deleted", true);
                 }));
         return list;
+    }
+
+    /** The parameters of docs.search: more than {@link Map#of} takes, so the frontmatter filters (JAVA-2245) fit. */
+    private static Map<String, Object> searchProperties() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("projectId", McpSchemas.string());
+        properties.put("text", McpSchemas.string());
+        for (String name : List.of("collection", "author", "updatedAfter", "updatedBefore", "state", "type",
+                "docStatus")) {
+            properties.put(name, McpSchemas.string());
+        }
+        properties.put("tags", McpSchemas.array(McpSchemas.string()));
+        properties.put("audience", McpSchemas.array(McpSchemas.string()));
+        properties.put("limit", McpSchemas.integer());
+        properties.put("offset", McpSchemas.integer());
+        properties.put("mode", McpSchemas.string());
+        return properties;
     }
 }

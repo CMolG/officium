@@ -1,6 +1,7 @@
 import { Activity } from "lucide-react";
 
 import { runsOn } from "../../lib/backlog/format";
+import { useHideWho } from "../../lib/backlog/hide-who-context";
 import type { AgentWork } from "../../lib/backlog/types";
 
 /**
@@ -9,7 +10,8 @@ import type { AgentWork } from "../../lib/backlog/types";
  * why the section says so instead of looking like one more part of the record.
  */
 export function AgentStatusSection({ work }: { work: AgentWork }) {
-  const agent = work.actor.agentName ?? work.actor.name;
+  const hideWho = useHideWho();
+  const agent = (!hideWho && (work.actor.agentName ?? work.actor.name)) || "An agent";
   const model = runsOn(work.model, work.effort);
   return (
     <section aria-label="Live agent status" className="rounded-[var(--radius-jd-lg)] border border-[color:var(--officium-agent)]/40 bg-[color:var(--officium-agent)]/[0.05] p-4">

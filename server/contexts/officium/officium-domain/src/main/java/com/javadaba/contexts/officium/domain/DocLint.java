@@ -1,7 +1,5 @@
 package com.javadaba.contexts.officium.domain;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,7 +27,7 @@ public final class DocLint {
     public record Finding(String rule, int line, String message) {
     }
 
-    static final Set<String> TYPES = Set.of("tutorial", "how-to", "reference", "explanation");
+    static final Set<String> TYPES = Set.of("tutorial", "how-to", "reference", "explanation", "decision");
     static final Set<String> STATUSES = Set.of("draft", "beta", "stable", "deprecated");
     static final Set<String> LEVELS = Set.of("beginner", "intermediate", "advanced");
     static final Set<String> AUDIENCES = Set.of("developer", "admin", "end-user");
@@ -61,12 +59,12 @@ public final class DocLint {
     }
 
     /** One pass over one page: the state a line-by-line reading carries. */
-    private static final class Run {
+    static final class Run {
 
         private final String[] lines;
         private final List<Finding> findings = new ArrayList<>();
-        private final Map<String, Object> fields = new LinkedHashMap<>();
-        private final Map<String, Integer> fieldLines = new LinkedHashMap<>();
+        final Map<String, Object> fields = new LinkedHashMap<>();
+        final Map<String, Integer> fieldLines = new LinkedHashMap<>();
         private final Deque<OpenList> lists = new ArrayDeque<>();
         private int bodyStart;
         private String type;
@@ -107,7 +105,7 @@ public final class DocLint {
 
         // ── Frontmatter ──
 
-        private void frontmatter() {
+        void frontmatter() {
             if (lines.length == 0 || !lines[0].strip().equals("---")) {
                 add("frontmatter.missing", 0, "The page has no frontmatter: it opens with a YAML block between two "
                         + "`---` lines carrying title, description, type, status, audience and last_updated");
@@ -178,7 +176,10 @@ public final class DocLint {
                 }
             }
             type = scalarIn("type", TYPES);
-            status = scalarIn("status", STATUSES);
+            status = scalarIn("status", "decision".equals(type) ? DocLintDecision.STATUSES : STATUSES);
+            if ("decision".equals(type)) {
+                DocLintDecision.check(fields, fieldLines, lines, findings);
+            }
             scalarIn("level", LEVELS);
             scalarIn("title", null);
             String description = scalarIn("description", null);
@@ -189,18 +190,7 @@ public final class DocLint {
                             "`description` is " + length + " characters: it takes 120 to 160");
                 }
             }
-            String date = scalarIn("last_updated", null);
-            if (date != null) {
-                try {
-                    if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                        throw new DateTimeParseException("shape", date, 0);
-                    }
-                    LocalDate.parse(date);
-                } catch (DateTimeParseException ex) {
-                    add("frontmatter.date", fieldLines.get("last_updated"),
-                            "`last_updated` is `" + date + "`: write the date as YYYY-MM-DD");
-                }
-            }
+            DocLintDecision.checkDate("last_updated", scalarIn("last_updated", null), fieldLines, findings);
             List<String> audience = listIn("audience", 1, 3);
             if (audience != null) {
                 for (String value : audience) {
@@ -251,8 +241,7 @@ public final class DocLint {
         }
 
         private void frontmatterAgainstBody() {
-            Object title = fields.get("title");
-            if (title instanceof String text && h1Text != null && !text.equals(h1Text)) {
+            if (fields.get("title") instanceof String text && h1Text != null && !text.equals(h1Text)) {
                 add("frontmatter.title-h1", h1Line, "The H1 says \"" + h1Text + "\" and the frontmatter's `title` \""
                         + text + "\": they are the same text");
             }
@@ -443,7 +432,8 @@ public final class DocLint {
         }
 
         private void statusNoticeCheck() {
-            if (h1Count > 0 && status != null && !status.equals("stable") && !noticeBeforeFirstH2) {
+            if (h1Count > 0 && !"decision".equals(type) && status != null && !status.equals("stable")
+                    && !noticeBeforeFirstH2) {
                 add("section.status-notice", h1Line, "The page's status is `" + status + "`: a notice after the "
                         + "lead says what that implies and what to use instead");
             }
@@ -547,6 +537,7 @@ public final class DocLint {
 
         private void inline(int i) {
             String text = DocLintImages.checked(INLINE_CODE.matcher(lines[i]).replaceAll(""), i, this::add);
+            DocLintStatusLine.check(text, i, seenH2, this::add);
             if (text.contains("~~")) {
                 add("format.strikethrough", i, "Strikethrough: delete what is obsolete, or mark it with a "
                         + "`[!WARNING]` notice");

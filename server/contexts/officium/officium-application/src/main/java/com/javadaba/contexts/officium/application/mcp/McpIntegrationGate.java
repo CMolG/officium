@@ -30,11 +30,14 @@ final class McpIntegrationGate {
         return List.of(
                 new McpOperation<>("projects.integrationGate",
                         "The project's integration gate rules, which stop the autoloop when work waits on a branch "
-                                + "nobody merged: `heldByDeploy` {enabled, minPriority} (a card waiting on a card in "
-                                + "Deploy is held, and cards.next does not hand it out; the gate opens when a held "
-                                + "card is at least `minPriority`), `deployQueue` {enabled, max} (opens when `max` "
-                                + "cards or more wait in Deploy) and `nothingElse` {enabled} (opens when cards.next "
-                                + "answers nothing and a card waits in Deploy). Every rule is off until set. "
+                                + "nobody merged: `heldByDeploy` {enabled, minPriority} (cards.next does not hand "
+                                + "out a card with a blocker in Deploy; such a card is held when a merge would free "
+                                + "it, no other blocker but Done ones, Deploy cards waiting on a merge and the gate's "
+                                + "own wall, and the gate opens when a held card is at least `minPriority`), "
+                                + "`deployQueue` {enabled, max} (opens when `max` cards or more wait "
+                                + "in Deploy) and `nothingElse` {enabled} (opens when a card waits in Deploy and the "
+                                + "loop has nothing else: no unit its pick hands out and no session working a card). "
+                                + "Every rule is off until set. "
                                 + "`version` is what projects.setIntegrationGate expects (0: never set). Any member "
                                 + "reads it; autoloop.status shows the gate itself.",
                         McpOperation.READ, "officium:read",

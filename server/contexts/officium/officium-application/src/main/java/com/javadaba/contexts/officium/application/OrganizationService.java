@@ -143,6 +143,7 @@ public class OrganizationService {
         if (!teams.deleteIfVersion(teamId, expectedVersion)) {
             throw new TeamVersionConflictException(view(current));
         }
+        collaboratorQuota.peopleChanged(accountId);
         readingHistory.forgetLeavers(granted.stream().map(Team.Grant::projectId).toList(),
                 leaving.stream().map(Team.Member::accountId).toList());
         Instant now = Instant.now(clock);
@@ -165,6 +166,7 @@ public class OrganizationService {
         if (!teams.addMember(new Team.Member(teamId, found.accountId(), now))) {
             throw OfficiumException.conflict("already_member", "That account is already in the team");
         }
+        collaboratorQuota.peopleChanged(accountId);
         List<Team.Grant> grants = teams.grants(teamId);
         for (Team.Grant grant : grants) {
             changed(grant.projectId(), actor, found.email() + " joined team \"" + team.name() + "\"", now);
@@ -185,6 +187,7 @@ public class OrganizationService {
         if (!teams.removeMember(teamId, memberAccountId)) {
             throw OfficiumException.notFound("member_not_found", "No such team member");
         }
+        collaboratorQuota.peopleChanged(accountId);
         List<Team.Grant> granted = teams.grants(teamId);
         readingHistory.forgetLeavers(granted.stream().map(Team.Grant::projectId).toList(), List.of(memberAccountId));
         Instant now = Instant.now(clock);
@@ -202,6 +205,7 @@ public class OrganizationService {
                 teams.members(teamId).stream().map(Team.Member::accountId).toList());
         Instant now = Instant.now(clock);
         teams.grant(new Team.Grant(teamId, project.id(), Team.requireGrantable(role), now));
+        collaboratorQuota.peopleChanged(accountId);
         changed(project.id(), actor, "Team \"" + team.name() + "\" granted " + role.wire(), now);
         return view(team);
     }
@@ -212,6 +216,7 @@ public class OrganizationService {
         if (!teams.revoke(teamId, projectId)) {
             throw OfficiumException.notFound("project_not_found", "The team isn't granted that project");
         }
+        collaboratorQuota.peopleChanged(accountId);
         readingHistory.forgetLeavers(List.of(projectId),
                 teams.members(teamId).stream().map(Team.Member::accountId).toList());
         changed(projectId, actor, "Team \"" + team.name() + "\" no longer has access", Instant.now(clock));

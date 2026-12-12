@@ -3,6 +3,7 @@ package com.javadaba.contexts.officium.application;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.DocEditSession;
 import com.javadaba.contexts.officium.domain.DocLint;
+import com.javadaba.contexts.officium.domain.DocLintVocabulary;
 import com.javadaba.contexts.officium.domain.DocPage;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.ports.DocEditSessionRepository;
@@ -36,13 +37,25 @@ public class DocService {
     private final DocPageRepository docs;
     private final BuiltinDocs builtins;
     private final ProjectAccessGuard guard;
-    private final ActivityPublisher activity;
+    private final DocWriteEvents events;
     private final StorageQuotaService quota;
     private final DocHistoryRepository history;
     private final DocEditSessionRepository sessions;
     private final DocRedirectResolver redirects;
     private final DocTemplates templates;
     private final Clock clock;
+    /** Set by CDI; null where a test builds the service by hand (JAVA-1767). */
+    @Inject
+    DocIconAssigner icons;
+    /** Set by CDI; null where a test builds the service by hand: trashing a page revokes its public link (JAVA-807). */
+    @Inject
+    DocPublicLinkService publicLinks;
+    /** Set by CDI; null where a test builds the service by hand: an edit tells the page's subscribers (JAVA-814). */
+    @Inject
+    DocSubscriptionNotifier subscribers;
+    /** Set by CDI; null where a test builds the service by hand (JAVA-1830). */
+    @Inject
+    WritingService writing;
 
     @Inject
     public DocService(DocPageRepository docs, BuiltinDocs builtins, ProjectAccessGuard guard,
@@ -62,7 +75,7 @@ public class DocService {
         this.docs = docs;
         this.builtins = builtins;
         this.guard = guard;
-        this.activity = activity;
+        this.events = new DocWriteEvents(activity);
         this.quota = quota;
         this.clock = clock;
     }
@@ -147,7 +160,14 @@ public class DocService {
         DocTemplates.requireCoherent(template, body, draft);
         Upserted written = write(accountId, projectId, path, title, body, expectedVersion, draft, editSession, template,
                 actor, coAuthors);
-        return written.withLinks(redirects.linkFindings(projectId, written.page().path(), written.page().body()));
+        List<DocLint.Finding> found = new java.util.ArrayList<>(
+                redirects.linkFindings(projectId, written.page().path(), written.page().body()));
+        found.addAll(
+                DocLintVocabulary.check(written.page().body(), history.settings(projectId).policy().tagVocabulary()));
+        if (writing != null) {
+            found.addAll(writing.findings(projectId, written.page().body()));
+        }
+        return written.withLinks(found);
     }
 
     private Upserted write(UUID accountId, UUID projectId, String path, String title, String body,
@@ -180,13 +200,19 @@ public class DocService {
                 throw notFound();
             }
             var content = templates.prepare(projectId, accountId, normalized, title, body, template, actor, now);
+            DocFrontmatterGuard.check(history, projectId, actor, content.body());
             DocPage page = DocPage.created(projectId, normalized, content.title(), content.body(), actor, now,
                     Boolean.TRUE.equals(draft), content.template());
             quota.requireRoom(access.project(), page.bytes());
-            if (!docs.insert(page)) {
+            DocPage predecessor = DocDecisionWrites.predecessor(docs, null, page, accountId, actor, now);
+            if (predecessor != null) {
+                DocDecisionWrites.save(docs, history, quota, page, 0, predecessor, access.project(), actor, now, events,
+                        subscribers);
+            } else if (!docs.insert(page)) {
                 throw conflictWithFresh(docs, projectId, normalized, accountId);
             }
-            record(page, actor, "doc.created", "created", now, page.version());
+            events.record(page, actor, "doc.created", "created", now, page.version());
+            icon(page);
             if (editSession != null) {
                 checkpoint(page, editSession, actor, now);
             }
@@ -209,13 +235,26 @@ public class DocService {
         if (edited.sameContentAs(existing)) {
             return new Upserted(DocPageView.of(existing).withRedirectedFrom(redirectedFrom), false);
         }
+        DocPage predecessor = DocDecisionWrites.predecessor(docs, existing, edited, accountId, actor, now);
+        DocFrontmatterGuard.check(history, projectId, actor, body == null ? null : edited.body());
         long delta = edited.bytes() - existing.bytes();
         quota.requireRoom(access.project(), delta);
+        if (predecessor != null) {
+            var saved = DocDecisionWrites.save(docs, history, quota, edited, expectedVersion, predecessor,
+                    access.project(), actor, now, events, subscribers);
+            events.record(edited, actor, "doc.updated", "updated", now, edited.version());
+            subscribersHear(edited, actor, existing.body());
+            icon(edited);
+            checkpoint(edited, editSession, actor, now);
+            return new Upserted(DocPageView.of(edited), false, saved.historyKept(), saved.revisionId());
+        }
         if (sessions.find(existing.id()).filter(open -> open.continuedBy(editSession, actor, now)).isPresent()) {
             if (!docs.updateIfVersion(edited, expectedVersion)) {
                 throw conflictWithFresh(docs, projectId, normalized, accountId);
             }
-            announce(edited, actor, now, edited.version());
+            events.announce(edited, actor, now, edited.version());
+            subscribersHear(edited, actor, existing.body());
+            icon(edited);
             return new Upserted(DocPageView.of(edited).withRedirectedFrom(redirectedFrom), false);
         }
         // What the page's own delta leaves of the allowance is the history's room (JAVA-794).
@@ -225,7 +264,9 @@ public class DocService {
         if (!saved.updated()) {
             throw conflictWithFresh(docs, projectId, normalized, accountId);
         }
-        record(edited, actor, "doc.updated", "updated", now, edited.version());
+        events.record(edited, actor, "doc.updated", "updated", now, edited.version());
+        subscribersHear(edited, actor, existing.body());
+        icon(edited);
         checkpoint(edited, editSession, actor, now);
         return new Upserted(DocPageView.of(edited).withRedirectedFrom(redirectedFrom), false, saved.historyKept(),
                 saved.revisionId());
@@ -241,7 +282,10 @@ public class DocService {
         if (current.version() != expectedVersion || !docs.updateLifecycle(trashed, current.lifecycle())) {
             throw conflictWithFresh(docs, projectId, normalized, accountId);
         }
-        record(current, actor, "doc.deleted", "deleted", now, null);
+        if (publicLinks != null) {
+            publicLinks.revoke(current.id());
+        }
+        events.record(current, actor, "doc.deleted", "deleted", now, null);
         return new Trashed(current.id(), trashed.lifecycle().purgeAfter());
     }
 
@@ -298,18 +342,15 @@ public class DocService {
     }
 
     /** A draft records nothing until it is published: nobody else can see it, so there is nothing to tell. */
-    private void record(DocPage page, Actor actor, String operation, String verb, Instant at, Integer version) {
-        if (!page.lifecycle().published()) {
-            return;
+    private void subscribersHear(DocPage page, Actor actor, String before) {
+        if (subscribers != null) {
+            subscribers.edited(page, actor, before);
         }
-        activity.record(page.projectId(), null, null, actor, operation, "Page \"" + page.path() + "\" " + verb, at);
-        announce(page, actor, at, version);
     }
 
-    /** Readers of a published page hear of every write, an autosave inside a session included. */
-    private void announce(DocPage page, Actor actor, Instant at, Integer version) {
-        if (page.lifecycle().published()) {
-            activity.publishDoc("doc.changed", page.projectId(), page.path(), version, actor, at);
+    private void icon(DocPage page) {
+        if (icons != null) {
+            icons.assign(page);
         }
     }
 

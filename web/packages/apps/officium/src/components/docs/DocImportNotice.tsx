@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Text } from "@javadaba/ui";
 import { Link } from "@javadaba/ui/navigation";
-import { configurationPath } from "../../lib/configuration/places";
+import { StorageFullNotice } from "../billing/StorageFullNotice";
 
 import { docsPath } from "../../lib/backlog/search-links";
 import type { SkippedFile } from "../../lib/docs/markdown-files";
@@ -63,9 +63,7 @@ export function DocImportNotice({
           {state.left.length > 0 && (
             <p data-testid="doc-import-quota">
               The owner&apos;s storage is full, so the import stopped. Not imported: {state.left.join(", ")}.{" "}
-              <Link href={configurationPath("documentation", projectId)} className="font-medium underline underline-offset-2">
-                See what takes the space
-              </Link>
+              <StorageFullNotice projectId={projectId} placement="import" />
             </p>
           )}
           {state.skipped.length > 0 && (

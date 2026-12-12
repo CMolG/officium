@@ -31,6 +31,8 @@ public final class DeliveryFlow {
     /** The summary {@code CardService#move} writes, which is where a move's destination is read back. */
     public static final String MOVED_TO = "Card moved to ";
 
+    public static final String CREATED_IN = "Card created in ";
+
     private DeliveryFlow() {
     }
 
@@ -52,6 +54,43 @@ public final class DeliveryFlow {
         } catch (IllegalArgumentException unknownStatus) {
             return Optional.empty();
         }
+    }
+
+    /** New creation records start with a prefix no legacy title-only summary can have. */
+    public static Optional<Move> creationOf(ActivityEntry entry) {
+        if (entry.cardId() == null || !"card.created".equals(entry.operation()) || entry.summary() == null
+                || !entry.summary().startsWith(CREATED_IN))
+            return Optional.empty();
+        int end = entry.summary().indexOf(": ", CREATED_IN.length());
+        if (end < 0)
+            return Optional.empty();
+        try {
+            return Optional.of(new Move(entry.cardId(),
+                    Status.fromWire(entry.summary().substring(CREATED_IN.length(), end)), entry.at(), entry.actor()));
+        } catch (IllegalArgumentException unknownStatus) {
+            return Optional.empty();
+        }
+    }
+
+    /** card://JAVA-2394: only away summaries include initial status; ordinary metrics retain their definition. */
+    public static List<Move> awayMoves(List<com.javadaba.contexts.officium.domain.ports.HomeFacts.AwayCard> cards,
+            List<ActivityEntry> history) {
+        List<Move> result = new ArrayList<>();
+        var histories = history.stream().filter(e -> e.cardId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(ActivityEntry::cardId));
+        for (var card : cards) {
+            var entries = histories.getOrDefault(card.id(), List.of());
+            var created = entries.stream().map(DeliveryFlow::creationOf).flatMap(Optional::stream).findFirst();
+            var moves = entries.stream().map(DeliveryFlow::moveOf).flatMap(Optional::stream).toList();
+            // A current snapshot cannot recover the initial column after a move. With no moves it can.
+            if (created.isPresent())
+                result.add(created.get());
+            else if (moves.isEmpty())
+                result.add(new Move(card.id(), card.status(), card.createdAt(), card.createdBy()));
+            result.addAll(moves);
+        }
+        // Stable sorting keeps the known creation before a move at the same timestamp.
+        return chronological(result);
     }
 
     public static boolean delivers(Status status) {
@@ -82,11 +121,29 @@ public final class DeliveryFlow {
         return new ArrayList<>(delivered.values());
     }
 
+    /** When each card first arrived at deploy or done after passing review (card://JAVA-2844). */
+    public static Map<UUID, Instant> approvals(List<Move> moves) {
+        Map<UUID, Instant> firstPass = new LinkedHashMap<>();
+        java.util.Set<UUID> reviewed = new java.util.HashSet<>();
+        for (Move move : chronological(moves)) {
+            if (move.to() == Status.REVIEW) {
+                reviewed.add(move.cardId());
+            } else if (move.to().finished() && reviewed.contains(move.cardId())) {
+                firstPass.putIfAbsent(move.cardId(), move.at());
+            }
+        }
+        return firstPass;
+    }
+
     /** When each card last entered the column it is in now, from its moves. */
     public static Map<UUID, Instant> lastArrivals(List<Move> moves) {
         Map<UUID, Instant> result = new HashMap<>();
+        Map<UUID, Status> lastStatus = new HashMap<>();
         for (Move move : chronological(moves)) {
-            result.put(move.cardId(), move.at());
+            // Legacy activity rows gave within-column reorders the same destination as a status change.
+            if (lastStatus.put(move.cardId(), move.to()) != move.to()) {
+                result.put(move.cardId(), move.at());
+            }
         }
         return result;
     }

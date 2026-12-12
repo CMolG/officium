@@ -63,6 +63,8 @@ export interface BrandNoise {
 export type BrandVariant = "icon" | "mark" | "os";
 
 export interface BrandEntry {
+  /** Public product name when the brand key is retained for compatibility. */
+  displayName?: string;
   /** Structural variant. Defaults to "icon". */
   variant?: BrandVariant;
   /** Kebab name of the lucide icon (variant "icon"). */
@@ -302,12 +304,13 @@ export const brandRegistry: Record<string, BrandEntry> = {
       ],
     },
   },
-  // PROVISIONAL (JAVA-145): Adiutor was born without a seal from the user, and `catalog.ts`
+  // PROVISIONAL (JAVA-145): Memorandum was born without a seal from the user, and `catalog.ts`
   // refuses a slug with none. Warm amber to plum, the day from morning to evening, picked so no
   // stop is white (the accent is the seal's own stops, `accents.ts`). Replace with the user's
   // values when they give them, the way Officium's provisional entry was. Its `glass` is the
   // same three stops, provisional for the same reason (2026-10-22).
   adiutor: {
+    displayName: "Memorandum",
     icon: "calendar-check",
     glass: ["#F9B24F", "#EE6A4D", "#9B3F8E"],
     gradient: {
@@ -320,7 +323,7 @@ export const brandRegistry: Record<string, BrandEntry> = {
     },
   },
   // PROVISIONAL (JAVA-1262): the free email editor was born without a seal from the user.
-  // Adiutor's shape in cool blue to green; no stop is white. `glass` is those stops, like Adiutor's.
+  // Memorandum's shape in cool blue to green; no stop is white. `glass` is those stops, like Memorandum's.
   "email-editor": {
     icon: "mail",
     glass: ["#4F8EF9", "#2FB7C9", "#2F8F6B"],

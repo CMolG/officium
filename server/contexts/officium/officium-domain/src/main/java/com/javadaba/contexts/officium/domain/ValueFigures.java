@@ -10,8 +10,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The figures of one period of the value report (card://JAVA-1047), from the period's card time, its overhead
@@ -28,20 +30,33 @@ public final class ValueFigures {
 
     /** One row of agent work: a card's time entry or an overhead track. {@code span} is null when it has none. */
     record Row(UUID cardId, TimeConcept concept, LocalDate date, UnattendedHours.Span span, double hours,
-            Boolean attended, TokenUsage tokens, String model) {
+            Boolean attended, TokenUsage tokens, String model, String sessionKind, String phase, String role,
+            String provider) {
     }
 
     /** The period's figures. Null ratios mean the fee is not known for every reporting account. */
     public record Figures(int delivered, int imputed, double agentHours, double classifiedHours, double unattendedHours,
             long tokens, double apiValue, int unpricedRows, List<String> unpricedModels, Double costPerDeliveredCard,
-            Double valuePerDollar) {
+            Double valuePerDollar, List<ProviderFigures> byProvider) {
     }
 
     private ValueFigures() {
     }
 
+    /** The report with one price, the Claude Code subscription's: what every report was before providers. */
     public static Figures of(List<ValueAttribution.Delivered> delivered, List<CardTimeEntry> entries,
             List<SessionOverhead> overhead, ModelPrices prices, OptionalDouble monthlyFee) {
+        Map<String, Double> fees = monthlyFee.isPresent()
+                ? Map.of(Provider.CLAUDE_CODE, monthlyFee.getAsDouble())
+                : Map.of();
+        return of(delivered, entries, overhead, prices, fees);
+    }
+
+    /** {@code fees} holds the monthly price of each provider that has one. The month's ratios divide a provider's
+     *  fee by every delivered card only while that provider is the only one with rows; with several, the ratios
+     *  live on each provider's line and the totals carry none, so no cost per card mixes providers. */
+    public static Figures of(List<ValueAttribution.Delivered> delivered, List<CardTimeEntry> entries,
+            List<SessionOverhead> overhead, ModelPrices prices, Map<String, Double> fees) {
         Map<UUID, Double> measured = measuredByCard(entries);
         List<ValueAttribution.Delivered> withMeasure = delivered.stream()
                 .map(d -> new ValueAttribution.Delivered(d.cardId(), d.category(),
@@ -68,14 +83,18 @@ public final class ValueFigures {
         }
 
         Pricing pricing = price(rows, prices);
-        Double perCard = monthlyFee.isPresent() && !delivered.isEmpty()
-                ? monthlyFee.getAsDouble() / delivered.size()
-                : null;
-        Double perDollar = monthlyFee.isPresent() && monthlyFee.getAsDouble() > 0
-                ? pricing.value() / monthlyFee.getAsDouble()
-                : null;
+        Set<UUID> deliveredIds = delivered.stream().map(ValueAttribution.Delivered::cardId)
+                .collect(Collectors.toSet());
+        List<ProviderFigures> byProvider = ProviderFigures.of(rows, deliveredIds, prices, fees);
+        Double fee = byProvider.size() > 1
+                ? null
+                : fees.get(byProvider.isEmpty()
+                        ? Provider.CLAUDE_CODE
+                        : byProvider.get(0).provider());
+        Double perCard = fee != null && !delivered.isEmpty() ? fee / delivered.size() : null;
+        Double perDollar = fee != null && fee > 0 ? pricing.value() / fee : null;
         return new Figures(delivered.size(), imputed, agent, classified, unattended, tokensOf(rows), pricing.value(),
-                pricing.unpricedRows(), pricing.unpricedModels(), perCard, perDollar);
+                pricing.unpricedRows(), pricing.unpricedModels(), perCard, perDollar, byProvider);
     }
 
     /** The measured hours of each card: the time an agent measured on it, never a person's typed time. */
@@ -101,26 +120,26 @@ public final class ValueFigures {
     private static Row rowOf(CardTimeEntry entry) {
         UnattendedHours.Span span = span(entry.startedAt(), entry.endedAt());
         return new Row(entry.cardId(), entry.concept(), entry.date(), span, entry.hours(), entry.attended(),
-                entry.tokens(), entry.model());
+                entry.tokens(), entry.model(), entry.sessionKind(), entry.phase(), entry.role(), entry.provider());
     }
 
     private static Row rowOf(SessionOverhead row) {
         UnattendedHours.Span span = span(row.startedAt(), row.endedAt());
         LocalDate date = row.startedAt() == null ? null : row.startedAt().atZone(ZoneOffset.UTC).toLocalDate();
         return new Row(null, null, date, span, span == null ? 0 : hours(span.length()), row.attended(), row.tokens(),
-                row.model());
+                row.model(), row.sessionKind(), null, null, row.provider());
     }
 
     private static UnattendedHours.Span span(Instant start, Instant end) {
         return start == null || end == null || end.isBefore(start) ? null : new UnattendedHours.Span(start, end);
     }
 
-    private record Pricing(double value, int unpricedRows, List<String> unpricedModels) {
+    record Pricing(double value, int unpricedRows, List<String> unpricedModels) {
     }
 
     /** API-equivalent value of every row that spent tokens; a row whose model has no price on its day is counted,
      *  never guessed. */
-    private static Pricing price(List<Row> rows, ModelPrices prices) {
+    static Pricing price(List<Row> rows, ModelPrices prices) {
         double value = 0;
         int unpriced = 0;
         TreeSet<String> models = new TreeSet<>();
@@ -142,7 +161,7 @@ public final class ValueFigures {
     }
 
     /** Every token the rows spent, cache reads included; reasoning is part of the output already. */
-    private static long tokensOf(List<Row> rows) {
+    static long tokensOf(List<Row> rows) {
         return rows.stream()
                 .filter(r -> r.tokens() != null)
                 .mapToLong(r -> r.tokens().tokensIn() + r.tokens().cachedTokensIn() + r.tokens().tokensOut())

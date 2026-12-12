@@ -1,50 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { findQuote, type AnchorThread } from "@javadaba/rich-text";
+import type { AnchorThread } from "@javadaba/rich-text";
+import { readableRanges } from "../readable-range";
 
 const NAME = "jd-comment-anchor";
-const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, div, summary";
-
-interface Segment {
-  node: Text;
-  from: number;
-}
-
-/**
- * The text a person reads in `root`, blocks separated by a newline, with where each text node starts in it. A node
- * under an element marked `data-anchor-skip` (a notice's label, a code block's language chip) is not page text.
- */
-function readableText(root: HTMLElement): { text: string; segments: Segment[] } {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.parentElement?.closest("[data-anchor-skip]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  });
-  const segments: Segment[] = [];
-  let text = "";
-  let block: Element | null = null;
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const here = node.parentElement?.closest(BLOCK) ?? null;
-    if (block !== null && here !== block) text += "\n";
-    block = here;
-    segments.push({ node, from: text.length });
-    text += node.data;
-  }
-  return { text, segments };
-}
-
-function rangeOf(segments: Segment[], start: number, end: number): Range | null {
-  const at = (index: number, atEnd: boolean) => {
-    const found = segments.findLast((s) => s.from <= index - (atEnd ? 1 : 0));
-    return found ? { node: found.node, offset: index - found.from } : null;
-  };
-  const from = at(start, false);
-  const to = at(end, true);
-  if (!from || !to) return null;
-  const range = document.createRange();
-  range.setStart(from.node, Math.min(from.offset, from.node.length));
-  range.setEnd(to.node, Math.min(to.offset, to.node.length));
-  return range;
-}
 
 interface Found {
   id: string;
@@ -88,11 +48,10 @@ export function useReadAnchors(
   useEffect(() => {
     const element = root.current;
     if (!enabled || !element) return;
-    const { text, segments } = readableText(element);
+    const findRange = readableRanges(element);
     const found: Found[] = threads.flatMap((thread) => {
-      const place = findQuote(text, thread.quote);
-      const range = place ? rangeOf(segments, place.start, place.end) : null;
-      return place && range ? [{ id: thread.id, start: place.start, range }] : [];
+      const place = findRange(thread.quote);
+      return place ? [{ id: thread.id, ...place }] : [];
     }).sort((a, b) => a.start - b.start);
     current.current = found;
     setAnchored(found.map((f) => f.id));

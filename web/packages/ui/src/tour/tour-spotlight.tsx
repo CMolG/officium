@@ -32,7 +32,7 @@ function cutOut(box: Box): string {
 export function TourSpotlight({ box, interactive = false }: { box: Box | null; interactive?: boolean }) {
   if (!box) {
     return (
-      <div aria-hidden="true" data-jd-tour-scrim="" className={`fixed inset-0 ${TOUR_LAYER} bg-[color:var(--jd-scrim)]`} />
+      <div aria-hidden="true" data-jd-tour-scrim="" className={`fixed inset-0 ${TOUR_LAYER} touch-none bg-[color:var(--jd-scrim)]`} />
     );
   }
   return (
@@ -41,7 +41,7 @@ export function TourSpotlight({ box, interactive = false }: { box: Box | null; i
       <div
         aria-hidden="true"
         data-jd-tour-blocker=""
-        className={`fixed inset-0 ${TOUR_LAYER} bg-transparent`}
+        className={`fixed inset-0 ${TOUR_LAYER} touch-none bg-transparent`}
         style={interactive ? { clipPath: cutOut(box) } : undefined}
       />
     </>

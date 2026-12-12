@@ -2,15 +2,19 @@ package com.javadaba.contexts.officium.application.mcp;
 
 import com.javadaba.contexts.officium.application.AgentWorkService;
 import com.javadaba.contexts.officium.application.CheckpointService;
+import com.javadaba.contexts.officium.application.EnvironmentNeeds;
 import com.javadaba.contexts.officium.application.PhasedPick;
+import com.javadaba.contexts.officium.application.PreferredRun;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.platform.mcp.McpOperation;
 import com.javadaba.platform.mcp.McpParams;
 import com.javadaba.platform.mcp.McpSchemas;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * {@code cards.next}, {@code cards.unit} and the sweep's {@code cards.setCheckpoint} (card://JAVA-1874,
@@ -29,10 +33,11 @@ final class McpCardNext {
 
     private static McpOperation<OfficiumCaller> next(AgentWorkService agentWork) {
         return new McpOperation<>("cards.next",
-                "The single `ai` card to work now, from any phase the loop works: Review, Ready, To do or "
-                        + "Refine. A `hotfix` comes first, then a `security` card, whatever their priority or phase; "
-                        + "then highest priority first; at equal priority Review > Ready > To do > Refine, so "
-                        + "finished work is verified before new work starts. Never a blocked card, never a `human` card "
+                "The single `ai` card to work now. The usual ranking puts hotfix cards first, followed by the "
+                        + "position of the first matching precedence rule. Within those ranks, the column order is "
+                        + "Deploy with a merged commit and no open links, Review, Ready, orphaned Doing, To do, "
+                        + "then Refine. The remaining tie-breaks are priority, security, and board order. "
+                        + "Never a blocked card, never a `human` card "
                         + "(hitting a wall on one? use cards.requestHuman, don't work around it), never a card an agent "
                         + "is working right now, and never an epic, whose work is its children, unless the project "
                         + "executes by epic (projects.executionMode): then a card of an open epic in To do, In progress "
@@ -43,20 +48,36 @@ final class McpCardNext {
                         + "true and none is: then an eligible card outside it that blocks a blocked sprint card, else "
                         + "the best card in no sprint (move it into the sprint before working it). Null when nothing is "
                         + "eligible right now. `phases` (`review`, `ready`, `todo`, `refine`) answers only a unit in one "
-                        + "of them. `excludeKeys` leaves out cards you cannot take (an epic's key leaves out all its "
+                        + "of them. `preferRun` {model, effort} breaks a tie toward the run you are on: among units of the same "
+                        + "priority and phase the first on that run is answered, never a lower priority. "
+                        + "`excludeKeys` leaves out cards you cannot take (an epic's key leaves out all its "
                         + "cards): ask again with each refused key added, never search for a card of your own, since a "
-                        + "search splits an epic's unit (card://JAVA-1890). Work it under its `phase` as one of its "
-                        + "`eligibleRoles`; in Review, never approve work this session wrote.",
+                        + "search splits an epic's unit (card://JAVA-1890). An answer keyed `<EPIC>@review` is its own "
+                        + "unit, with its own claim and its review phase and roles at top level: claim that key, never "
+                        + "the epic's; excluding the epic's key does not exclude it. Work it under its `phase` as one of its "
+                        + "`eligibleRoles`; in Review, never approve work this session wrote. `envDown` (a "
+                        + "comma-separated list of the environments this machine cannot offer now: suite names such as "
+                        + "`api-e2e`, and `dev-api`) leaves out a Review unit whose plan names a down suite, and a "
+                        + "`touches-ui` one while `dev-api` is down; pass what the session's prompt names, and never a "
+                        + "unit you already hold.",
                 McpOperation.READ, "officium:read",
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "beyondSprint", McpSchemas.bool(),
-                        "excludeKeys", McpSchemas.array(McpSchemas.string()), "phases",
-                        McpSchemas.array(McpSchemas.stringEnum("review", "ready", "todo", "refine"))),
+                        "excludeKeys", McpSchemas.array(McpSchemas.string()), "preferRun", McpSchemas.object(),
+                        "phases",
+                        McpSchemas.array(McpSchemas.stringEnum("review", "ready", "todo", "refine")),
+                        "envDown", McpSchemas.string()),
                         List.of("projectId")),
                 Map.of("projectId", EX_PROJECT),
-                (caller, params) -> PhasedPick.pick(agentWork, caller.accountId(),
+                (caller, params) -> PreferredRun.pick(agentWork, caller.accountId(),
                         McpParams.uuid(params, "projectId"), params.path("beyondSprint").asBoolean(false),
                         McpParams.stringArray(params, "excludeKeys"),
-                        PhasedPick.parse(McpParams.stringArray(params, "phases"))).orElse(null));
+                        PhasedPick.parse(McpParams.stringArray(params, "phases")),
+                        params.path("preferRun").path("model").asText(null),
+                        params.path("preferRun").path("effort").asText(null),
+                        EnvironmentNeeds.leavingOut(Arrays.stream(McpParams.string(params, "envDown", "").split(","))
+                                .map(String::strip).filter(name -> !name.isEmpty())
+                                .collect(Collectors.toSet())))
+                        .orElse(null));
     }
 
     /**
@@ -93,7 +114,7 @@ final class McpCardNext {
                         + "{checkpoint, epic (its key), progress {completed, total}, next}: `next` is the checkpoint "
                         + "to work now, with its mods, null when none is left.",
                 McpOperation.WRITE, "officium:write",
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(),
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(),
                         "state", McpSchemas.stringEnum("in_progress", "completed"), "note", McpSchemas.string()),
                         List.of("projectId", "cardId", "state")),
                 Map.of("projectId", EX_PROJECT, "cardId", "OFF-12", "state", "completed", "note",

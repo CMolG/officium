@@ -1,6 +1,6 @@
 "use client";
 
-import { YOU as CURRENT_USER } from "./memory-seed";
+import { YOU as CURRENT_USER } from "./memory-people";
 
 /**
  * The last opened project, remembered per person (JDB-225 directive). Keyed by account id when

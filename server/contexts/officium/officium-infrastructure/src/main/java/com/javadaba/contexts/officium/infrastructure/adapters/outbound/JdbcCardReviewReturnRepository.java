@@ -2,6 +2,7 @@ package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
 import com.javadaba.contexts.officium.domain.ReviewReturn;
 import com.javadaba.contexts.officium.domain.ReviewReturnReason;
+import com.javadaba.contexts.officium.domain.ReviewSeverity;
 import com.javadaba.contexts.officium.domain.Status;
 import com.javadaba.contexts.officium.domain.ports.CardReviewReturnRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -23,7 +24,7 @@ import java.util.UUID;
 public class JdbcCardReviewReturnRepository implements CardReviewReturnRepository {
 
     private static final String SELECT = "select id, project_id, card_id, returned_at, actor, role, from_status, "
-            + "to_status, reasons, comment_id from officium_card_review_return ";
+            + "to_status, reasons, comment_id, severity from officium_card_review_return ";
 
     private final DataSource dataSource;
 
@@ -85,6 +86,7 @@ public class JdbcCardReviewReturnRepository implements CardReviewReturnRepositor
                 rows.getObject("card_id", UUID.class), rows.getTimestamp("returned_at").toInstant(),
                 OfficiumJson.readActor(rows.getString("actor")), rows.getString("role"),
                 Status.fromWire(rows.getString("from_status")), Status.fromWire(rows.getString("to_status")),
-                parsed, rows.getObject("comment_id", UUID.class));
+                parsed, rows.getObject("comment_id", UUID.class),
+                rows.getString("severity") == null ? null : ReviewSeverity.fromWire(rows.getString("severity")));
     }
 }

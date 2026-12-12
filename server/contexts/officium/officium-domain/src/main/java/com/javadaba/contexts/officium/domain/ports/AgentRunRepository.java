@@ -30,4 +30,11 @@ public interface AgentRunRepository {
 
     /** Open runs seen after {@code cutoff} -- the ones still alive, which a restart puts back on the board. */
     List<AgentRun> openSeenAfter(Instant cutoff);
+    /** Live runs joined to non-deleted cards, in one read for board restoration. */
+    default List<LiveRun> liveSeenAfter(Instant cutoff) {
+        throw new UnsupportedOperationException("AgentRunRepository.liveSeenAfter");
+    }
+
+    record LiveRun(AgentRun run, String cardKey) {
+    }
 }

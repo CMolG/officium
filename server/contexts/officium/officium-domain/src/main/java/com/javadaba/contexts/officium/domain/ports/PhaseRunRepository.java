@@ -16,4 +16,7 @@ public interface PhaseRunRepository {
 
     /** Every run of the project, oldest first. */
     List<PhaseRun> listByProject(UUID projectId);
+
+    /** The project's runs with {@code after < at <= upTo}, oldest first, at most {@code limit} (card://JAVA-2160). */
+    List<PhaseRun> listByProjectBetween(UUID projectId, java.time.Instant after, java.time.Instant upTo, int limit);
 }

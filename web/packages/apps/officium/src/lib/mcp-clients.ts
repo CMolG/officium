@@ -40,7 +40,36 @@ export interface OfficiumMcpClientGuide {
 }
 
 /** Every client's guide, built against one concrete endpoint URL. */
-export function officiumMcpClients(endpoint: string): OfficiumMcpClientGuide[] {
+export function officiumMcpClients(endpoint: string, { local = false }: { local?: boolean } = {}): OfficiumMcpClientGuide[] {
+  const guides = cloudMcpClients(endpoint);
+  return local ? guides.map((guide) => ({ ...guide, ...LOCAL_COPY[guide.id] })) : guides;
+}
+
+/** Local has no sign-in: with no token an agent just connects, and with `OFFICIUM_LOCAL_TOKEN` set it sends it as a bearer. */
+const LOCAL_COPY: Record<string, Pick<OfficiumMcpClientGuide, "summary" | "afterPaste">> = {
+  "claude-code": {
+    summary: "Add the server; there is nothing to log in to.",
+    afterPaste: "Start (or resume) a Claude Code session and run \"/mcp\" to see the connection ready. If you set OFFICIUM_LOCAL_TOKEN, add --header \"Authorization: Bearer <OFFICIUM_LOCAL_TOKEN>\" to the command.",
+  },
+  codex: {
+    summary: "Register the server, or add it straight to config.toml.",
+    afterPaste: "No login step: the server answers as soon as it is added. If you set OFFICIUM_LOCAL_TOKEN, send it as \"Authorization: Bearer <OFFICIUM_LOCAL_TOKEN>\".",
+  },
+  cursor: {
+    summary: "Add the server to mcp.json.",
+    afterPaste: "Save as .cursor/mcp.json (project) or ~/.cursor/mcp.json (every project). Nothing else to fill in; with OFFICIUM_LOCAL_TOKEN set, add an Authorization: Bearer <OFFICIUM_LOCAL_TOKEN> header.",
+  },
+  vscode: {
+    summary: "Add the server to mcp.json.",
+    afterPaste: "Save as .vscode/mcp.json in your workspace, or run \"MCP: Open User Configuration\" for every workspace. Nothing else to fill in; with OFFICIUM_LOCAL_TOKEN set, add an Authorization: Bearer <OFFICIUM_LOCAL_TOKEN> header.",
+  },
+  "claude-connectors": {
+    summary: "Custom connectors reach public servers only, so use a CLI or editor client for Local.",
+    afterPaste: "Claude desktop and web cannot reach 127.0.0.1. Pick Claude Code, Codex, Cursor or VS Code above.",
+  },
+};
+
+function cloudMcpClients(endpoint: string): OfficiumMcpClientGuide[] {
   return [
     {
       id: "claude-code",

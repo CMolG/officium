@@ -1,7 +1,10 @@
 "use client";
 
-import { Button, Input } from "@javadaba/ui";
-import { Search } from "lucide-react";
+import { Button, Input, Text } from "@javadaba/ui";
+import { Search, Sparkles } from "lucide-react";
+import { planHref } from "../../lib/billing/plan-link";
+import { useDocAnswer } from "../../lib/docs/use-doc-answer";
+import { DocAnswerPanel } from "./DocAnswerPanel";
 
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { DocTreeNode } from "../../lib/backlog/types";
@@ -26,6 +29,7 @@ const OPERATORS = (
 export function DocSearchPanel(props: { projectId: string; repository: BacklogRepository; collections: DocTreeNode[] }) {
   const { projectId, repository, collections } = props;
   const search = useDocSearch(projectId, repository);
+  const answers = useDocAnswer(projectId, repository);
   const now = useNow(30_000);
   const { filters, results, failure, more } = search;
   const searched = filters.q.trim() !== "";
@@ -58,6 +62,37 @@ export function DocSearchPanel(props: { projectId: string; repository: BacklogRe
         />
         <DocSearchFilterBar projectId={projectId} repository={repository} collections={collections} filters={filters} onChange={search.applyFilters} />
       </form>
+      {answers.enabled && (
+        <div className="flex flex-row items-center gap-2">
+          <Button
+            type="button"
+            register="ui"
+            variant="outline"
+            size="sm"
+            disabled={!search.text.trim() || answers.state.phase === "asking"}
+            onClick={() => answers.ask(search.text.trim())}
+            data-testid="doc-answer-ask"
+          >
+            <Sparkles size={14} aria-hidden="true" /> Ask
+          </Button>
+          {!search.text.trim() && <p className="text-xs text-[color:var(--jd-muted)]">Type a question to ask the published pages.</p>}
+        </div>
+      )}
+      {answers.access === "plan" && (
+        <p className="max-w-prose text-sm text-[color:var(--jd-muted)]" data-testid="doc-answer-plan-notice">
+          <Sparkles size={14} className="mr-1 inline" aria-hidden="true" />
+          <span>AI answers are part of the Personal plan. </span>
+          <a href={planHref("personal_base_month")} className="font-semibold underline">
+            <Text>See the plans</Text>
+          </a>
+        </p>
+      )}
+      <DocAnswerPanel
+        projectId={projectId}
+        state={answers.state}
+        onVote={answers.vote}
+        onRetry={() => answers.state.phase === "refused" && answers.ask(answers.state.question)}
+      />
       {!searched && <p className="max-w-prose text-sm text-[color:var(--jd-muted)]">Type to search titles, paths and text. {OPERATORS}</p>}
       {searched && failure && <DocSearchFailure failure={failure} onRetry={search.retry} />}
       {searched && !failure && results === null && (

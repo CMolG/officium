@@ -1,20 +1,23 @@
 "use client";
 
 import { useMemo } from "react";
-import { Link } from "@javadaba/ui/navigation";
+import { Link, useSearchParams } from "@javadaba/ui/navigation";
 import { Badge, Tabs, TabsContent, TabsList, TabsTrigger, Text } from "@javadaba/ui";
 import { Pencil } from "lucide-react";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { docsPath } from "../../lib/backlog/search-links";
+import { changed, isLens, marksFor } from "../../lib/system-design/lenses";
 import { parseSystemDesign } from "../../lib/system-design/parse";
 import { SYSTEM_DESIGN_PATH } from "../../lib/system-design/types";
 import { SystemaObservatory } from "../systema/SystemaObservatory";
+import { MapControls } from "./MapControls";
 import { MapEmpty } from "./MapEmpty";
 import { MapError } from "./MapError";
 import { MapInvalid } from "./MapInvalid";
 import { MapLoading } from "./MapLoading";
 import { SystemMap } from "./SystemMap";
+import { useSnapshotGraph } from "./use-snapshot-graph";
 import { useSystemPage } from "./use-system-page";
 
 /**
@@ -28,8 +31,18 @@ export function SystemDesignView({ projectId }: { projectId: string }) {
   const editHref = docsPath(projectId, SYSTEM_DESIGN_PATH);
   const parsed = useMemo(() => (state.status === "ready" ? parseSystemDesign(state.page.body) : null), [state]);
 
+  const params = useSearchParams();
+  const graph = useSnapshotGraph(projectId, params.get("snapshot"));
+  const lensParam = params.get("lens");
+  const lens = isLens(lensParam) ? lensParam : "none";
+  const fromSnapshot = graph.status === "ready" && params.get("source") !== "page";
+
   let body;
-  if (state.status === "error") body = <MapError message={state.message} onRetry={retry} />;
+  if (graph.status === "loading") body = <MapLoading />;
+  else if (fromSnapshot) {
+    const detail = { meta: graph.head.meta, changedNodes: graph.base ? changed(graph.base, graph.head).nodes : new Set<string>(), findings: graph.findings };
+    body = <SystemMap model={graph.head.model} marks={marksFor(lens, graph.head, graph.base, graph.findings)} detail={detail} />;
+  } else if (state.status === "error") body = <MapError message={state.message} onRetry={retry} />;
   else if (state.status === "loading" || (state.status === "missing" && project === null)) body = <MapLoading />;
   else if (state.status === "missing") {
     body = <MapEmpty canWrite={project?.role !== "viewer"} creating={creating} error={createError} onCreate={() => void create()} />;
@@ -60,6 +73,7 @@ export function SystemDesignView({ projectId }: { projectId: string }) {
           <TabsTrigger value="observatory">Observatory</TabsTrigger>
         </TabsList>
         <TabsContent value="map" className="flex min-h-0 flex-1 flex-col">
+          <MapControls lens={lens} source={fromSnapshot ? "snapshot" : "page"} hasSnapshot={graph.status === "ready"} />
           {body}
         </TabsContent>
         <TabsContent value="observatory">

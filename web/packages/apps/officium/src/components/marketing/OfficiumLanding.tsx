@@ -8,6 +8,7 @@ import { LandingPlans } from "@/components/marketing/LandingPlans";
 import { LandingSection } from "@/components/marketing/LandingSection";
 import { LANDING_SECTIONS } from "@/components/marketing/landing-copy";
 import { ProductChrome } from "@/components/marketing/ProductChrome";
+import { RepoLinkTracker } from "@/components/marketing/RepoLinkTracker";
 
 /*
  * `/officium` -- the product page (JDB-228), rebuilt as the Rule of Seven (JAVA-1639) and redrawn
@@ -44,6 +45,7 @@ const SECTIONS: readonly ProductNavSection[] = [
 export function OfficiumLanding() {
   return (
     <ProductChrome sections={SECTIONS}>
+      <RepoLinkTracker />
       <LandingHero />
       <LandingFigures />
       {LANDING_SECTIONS.map((copy, i) => (

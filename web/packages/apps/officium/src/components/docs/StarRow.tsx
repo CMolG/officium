@@ -2,11 +2,12 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Link } from "@javadaba/ui/navigation";
+import { Link, useRouter } from "@javadaba/ui/navigation";
 import { useVisualPerformance } from "@javadaba/ui/hooks";
 import { GripVertical, X } from "lucide-react";
 
-import { docsPath } from "../../lib/backlog/search-links";
+import { hrefWithBeside, isSplitClick } from "../../lib/docs/split-view";
+import { useHrefKeepingBeside } from "./use-split-view";
 import type { DocStar } from "../../lib/backlog/types";
 import { DocNodeIcon } from "./DocNodeIcon";
 
@@ -42,6 +43,8 @@ export function StarRow({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: `${star.kind}:${star.path}`,
   });
+  const router = useRouter();
+  const keepBeside = useHrefKeepingBeside(projectId);
   const reducedMotion = useVisualPerformance().mode === "low";
   const selected = star.path === current;
   const state = stateOf(star);
@@ -85,8 +88,13 @@ export function StarRow({
       </button>
       {opensPage ? (
         <Link
-          href={docsPath(projectId, star.path)}
-          onClick={onNavigate}
+          href={keepBeside(star.path)}
+          onClick={(event) => {
+            if (!isSplitClick(event.nativeEvent) || current === null || star.path === current) return onNavigate();
+            event.preventDefault();
+            router.push(hrefWithBeside(projectId, current, star.path));
+            onNavigate();
+          }}
           aria-current={selected ? "page" : undefined}
           onKeyDown={onKeyDown}
           className={nameClass}

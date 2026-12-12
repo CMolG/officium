@@ -21,6 +21,21 @@ export interface ValueFigures {
   costPerDeliveredCard: number | null;
   /** The API-equivalent value divided by the fee. */
   valuePerDollar: number | null;
+  /** The same figures per provider, each with its own fee (card://JAVA-2230). */
+  byProvider: ProviderFigures[];
+}
+
+/** One provider's month: an unpriced provider has fee 0 and no ratios. */
+export interface ProviderFigures {
+  provider: string;
+  delivered: number;
+  hours: number;
+  tokens: number;
+  apiValue: number;
+  unpricedRows: number;
+  fee: number;
+  costPerDeliveredCard: number | null;
+  valuePerDollar: number | null;
 }
 
 /** One line of a split: its key, and the hours and API-equivalent value of its rows. */
@@ -35,6 +50,7 @@ export interface ValueBreakdown {
   byCategory: ValueLine[];
   byPhase: ValueLine[];
   byModel: ValueLine[];
+  byProvider: ValueLine[];
 }
 
 export interface ValueView {
@@ -47,5 +63,8 @@ export interface ValueView {
 
 /** The caller's own monthly subscription price; null until they set one. Nobody else reads it. */
 export interface Subscription {
+  /** Claude Code's price, as before. */
   monthlyUsd: number | null;
+  /** The price by provider id; a provider with none is absent. */
+  prices: Record<string, number>;
 }

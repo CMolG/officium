@@ -6,14 +6,10 @@ import { Link } from "@javadaba/ui/navigation";
 
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { AgentWindow, AgentWindowState, AgentWindowTelemetry } from "../../lib/backlog/types";
+import { windowNameIn } from "../../lib/backlog/window-names";
 import { configurationPath } from "../../lib/configuration/places";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
-
-/** A window as people know it: the folder it runs in, then the computer. */
-export function windowName(window: AgentWindow): string {
-  return window.label ?? window.machine ?? `Window ${window.sessionId.slice(0, 8)}`;
-}
 
 /** Said in words, never by colour alone (interface-psychology #4). */
 export const WINDOW_STATE: Record<AgentWindowState, { label: string; hint: string }> = {
@@ -141,8 +137,8 @@ export function QueueToWindow({
         <div className="flex flex-col gap-2">
           <p className="text-sm">
             {entry.delivered
-              ? `Being handed to ${windowName(queuedIn)} now.`
-              : `Queued in ${windowName(queuedIn)}, ${place === 1 ? "next in line" : `number ${place} in line`}.`}
+              ? `Being handed to ${windowNameIn(queuedIn, windows ?? [])} now.`
+              : `Queued in ${windowNameIn(queuedIn, windows ?? [])}, ${place === 1 ? "next in line" : `number ${place} in line`}.`}
           </p>
           <Button
             type="button"
@@ -160,13 +156,14 @@ export function QueueToWindow({
       {windows !== null && windows.length > 0 && !queuedIn && (
         <div className="flex flex-col gap-2">
           <Select
+            size="sm"
             aria-label="Agent window"
             placeholder="Choose one of your windows"
             value={chosen}
             onChange={setChosen}
             options={windows.map((w) => ({
               value: w.sessionId,
-              label: windowName(w),
+              label: windowNameIn(w, windows),
               description: `${WINDOW_STATE[w.state].label}: ${WINDOW_STATE[w.state].hint}`,
             }))}
           />

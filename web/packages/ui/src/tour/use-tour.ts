@@ -2,29 +2,23 @@
 
 import { useEffect } from "react";
 
+import { canOpenTour } from "./can-open";
 import { pausedAt, pausedTourIds } from "./paused";
 import { hasSeenTour } from "./seen";
-import { resumeTour, startTour, tourState, useTourState } from "./store";
+import { openQueuedTour, resumeTour, startTour, tourState, useTourState } from "./store";
 
 /** How often a waiting tour looks again for a quiet moment. */
 const POLL_MS = 400;
 
-/** Something is open or being typed into that a tour must not cover. */
-const BUSY =
-  "[role='dialog']:not([data-jd-tour-card]), [role='alertdialog'], [role='menu'], [data-jd-release-gate]";
-
 /**
- * Whether the page is quiet: loaded, no dialog or menu open, no tour running, and no field with
- * something typed into it. "It never opens over a dialog, a form being filled, or the release
+ * Whether the page is quiet: loaded, no dialog or menu open, no tour running, and no unsaved draft.
+ * "It never opens over a dialog, a form being filled, or the release
  * gate; it waits."
  */
 export function pageIsQuiet(): boolean {
   if (document.readyState !== "complete") return false;
   if (tourState().tourId) return false;
-  if (document.querySelector(BUSY)) return false;
-  const active = document.activeElement;
-  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return active.value === "";
-  return !(active instanceof HTMLElement && active.isContentEditable);
+  return canOpenTour(document);
 }
 
 /**
@@ -55,6 +49,7 @@ export function useResumeStoppedTours(): void {
   useEffect(() => {
     const look = () => {
       if (!pageIsQuiet()) return;
+      if (openQueuedTour()) return;
       for (const id of pausedTourIds()) if (resumeTour(id)) return;
     };
     look();
@@ -65,7 +60,7 @@ export function useResumeStoppedTours(): void {
 
 export interface TourControls {
   /** Starts (or restarts) the tour from its first step, seen or not. */
-  start: () => void;
+  start: (event?: { currentTarget: EventTarget | null }) => void;
   /** Whether this tour is the one on screen. */
   active: boolean;
   /** Whether the person has ended it before. */
@@ -76,8 +71,8 @@ export interface TourControls {
 export function useTour(tourId: string): TourControls {
   const state = useTourState();
   return {
-    start: () => {
-      startTour(tourId);
+    start: (event) => {
+      startTour(tourId, event?.currentTarget);
     },
     active: state.tourId === tourId,
     seen: hasSeenTour(tourId),

@@ -31,6 +31,13 @@ public interface RoleCatalog {
     }
 
     /**
+     * A capability as the catalog holds it (JAVA-1849): what a client can do beyond its base tools. {@code spec} is the
+     * manifest without its id and version (providers, surfaces, roles, approaches, readiness, costClass and so on).
+     */
+    record CapabilityContent(String key, int version, Map<String, Object> spec) {
+    }
+
+    /**
      * A role as one Officium project reads it (JAVA-404): {@code source} is {@code harness} when the project's
      * harness pins that exact version, else {@code catalog}.
      */
@@ -54,6 +61,24 @@ public interface RoleCatalog {
 
     /** The mod, or empty for an id the catalog lacks or one that names a role. */
     Optional<ModContent> findMod(String modId);
+
+    /** Every capability of the catalog, by id; empty for an implementation that does not read them. */
+    default List<CapabilityContent> capabilities() {
+        return List.of();
+    }
+
+    /** Local entries for this project only. Callers authorize project access before reading. */
+    default List<CapabilityContent> projectCapabilities(UUID projectId) {
+        return List.of();
+    }
+
+    /** Catalog IDs win a collision, including when a later catalog release adopts a local ID. */
+    default List<CapabilityContent> capabilities(UUID projectId) {
+        Map<String, CapabilityContent> merged = new java.util.TreeMap<>();
+        projectCapabilities(projectId).forEach(c -> merged.put(c.key(), c));
+        capabilities().forEach(c -> merged.put(c.key(), c));
+        return List.copyOf(merged.values());
+    }
 
     /** The mods each role requires and the pairs that exclude each other: what a card's mods resolve against. */
     ModRules rules();

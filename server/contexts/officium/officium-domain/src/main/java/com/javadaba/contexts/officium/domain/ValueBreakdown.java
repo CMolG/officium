@@ -8,7 +8,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The period's agent hours and API-equivalent value, split by category, by phase and by model (card://JAVA-1047).
+ * The period's agent hours and API-equivalent value, split by category, phase, model, kind, role and provider (card://JAVA-1047).
  *
  * <p>A card's rows take the category it was delivered with; a card not delivered in the period is
  * {@value #NOT_DELIVERED}. A cardless session is {@value #OVERHEAD} in every split, and its phase is the overhead's
@@ -19,13 +19,16 @@ public final class ValueBreakdown {
     static final String OVERHEAD = "overhead";
     static final String NOT_DELIVERED = "not delivered";
     static final String NO_MODEL = "(no model)";
+    static final String UNKNOWN_KIND = "(unknown)";
+    static final String NO_ROLE = "(no role)";
     static final String NO_CATEGORY = "(no category)";
 
     /** One line of a split: the key, and the sums of its rows. */
-    public record Line(String key, double hours, double apiValue) {
+    public record Line(String key, double hours, double apiValue, long tokens) {
     }
 
-    public record Breakdown(List<Line> byCategory, List<Line> byPhase, List<Line> byModel) {
+    public record Breakdown(List<Line> byCategory, List<Line> byPhase, List<Line> byModel, List<Line> byKind,
+            List<Line> byRole, List<Line> byProvider) {
     }
 
     /** A row with its hours and its API-equivalent value. */
@@ -45,8 +48,19 @@ public final class ValueBreakdown {
                 .toList();
         return new Breakdown(
                 lines(rows, row -> categoryOf(row, categories)),
-                lines(rows, row -> row.cardId() == null ? OVERHEAD : row.concept().wire()),
-                lines(rows, row -> row.model() == null ? NO_MODEL : row.model()));
+                lines(rows, ValueBreakdown::phaseOf),
+                lines(rows, row -> row.model() == null ? NO_MODEL : row.model()),
+                lines(rows, row -> row.sessionKind() == null ? UNKNOWN_KIND : row.sessionKind()),
+                lines(rows, row -> row.role() == null ? NO_ROLE : row.role()),
+                lines(rows, row -> ProviderFigures.providerOf(row.provider())));
+    }
+
+    /** The delivery phase of an entry when it has one, else its concept; a cardless session is overhead. */
+    private static String phaseOf(ValueFigures.Row row) {
+        if (row.cardId() == null) {
+            return OVERHEAD;
+        }
+        return row.phase() != null ? row.phase() : row.concept().wire();
     }
 
     private static String categoryOf(ValueFigures.Row row, Map<UUID, String> categories) {
@@ -71,7 +85,8 @@ public final class ValueBreakdown {
                 .collect(Collectors.groupingBy(p -> key.apply(p.row()), TreeMap::new, Collectors.toList()))
                 .entrySet().stream()
                 .map(e -> new Line(e.getKey(), e.getValue().stream().mapToDouble(Priced::hours).sum(),
-                        e.getValue().stream().mapToDouble(Priced::value).sum()))
+                        e.getValue().stream().mapToDouble(Priced::value).sum(),
+                        ValueFigures.tokensOf(e.getValue().stream().map(Priced::row).toList())))
                 .toList();
     }
 }

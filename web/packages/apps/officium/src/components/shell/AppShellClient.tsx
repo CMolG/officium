@@ -2,20 +2,21 @@
 
 import { cardPath } from "../../lib/backlog/search-links";
 import { useEffect, useRef, useState } from "react";
-import { Link, useRouter, useSearchParams } from "@javadaba/ui/navigation";
+import { Link, useRouter } from "@javadaba/ui/navigation";
 import { Menu } from "lucide-react";
 import { AccountMenuActions, AccountMenuRow, useAuthSession } from "@javadaba/account";
 import { ProductNavBar, Text } from "@javadaba/ui";
 import { useVisualPerformance } from "@javadaba/ui/hooks";
 
 import { createAppBridgeIfEmbedded, type AppDeeplink } from "@javadaba/sdk";
-import { isEmbedded } from "@javadaba/sdk/platform";
+import { currentSearch, isEmbedded } from "@javadaba/sdk/platform";
 import { USES_MEMORY_BACKEND } from "../../lib/backlog/get-repository";
 import { SignedOutGate } from "@javadaba/account";
 import { FrameProvider } from "../../lib/shell/frame-context";
 import { startPwa } from "../../lib/shell/pwa";
 import { registerWindowBridge } from "../../lib/shell/window-bridge";
 import { BoardTourHost } from "./BoardTourHost";
+import { WorkspaceProductLink } from "./WorkspaceProductLink";
 import { WindowRail } from "./WindowRail";
 import { PresenceBeacon } from "./PresenceBeacon";
 import { SummonsHost } from "../summons/SummonsHost";
@@ -34,7 +35,11 @@ import { IS_LOCAL } from "../../lib/edition";
  * publishes `view=project&projectId=<id>`, and since `appSurfaceRoute` can't point anywhere but
  * `/app`, honoring it means a client-side redirect to `/app/p/<id>` once the shell is up.
  */
-export function AppShellClient({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
+export function AppShellClient({ children, embedded = false, serverVerifiedSession }: {
+  children: React.ReactNode;
+  embedded?: boolean;
+  serverVerifiedSession: boolean;
+}) {
   const router = useRouter();
   // One-way correction, as Curriculum's `DesktopSurface`: a page CAN prove it is framed, it
   // cannot prove it is not. The server's answer (`Sec-Fetch-Dest`) keeps the first paint stable;
@@ -45,7 +50,6 @@ export function AppShellClient({ children, embedded = false }: { children: React
   }, []);
   // The worker that lets the browser offer Officium as an app, and that shows its notifications (Off-Shell, JAVA-1674).
   useEffect(() => startPwa(), []);
-  const searchParams = useSearchParams();
   const handledDeeplink = useRef(false);
   const { session, resolved } = useAuthSession();
   // JDB-238's motion policy: `data-capability` on the root, so `[data-capability="low"]` in
@@ -68,6 +72,7 @@ export function AppShellClient({ children, embedded = false }: { children: React
 
     // The query survives a remount/unfreeze even if `init` never arrives (see the deep-links
     // contract's "travels two paths at once"); honor whichever gets here first.
+    const searchParams = new URLSearchParams(currentSearch());
     honorDeeplink({
       view: searchParams.get("view") ?? undefined,
       params: Object.fromEntries(searchParams.entries()),
@@ -96,11 +101,11 @@ export function AppShellClient({ children, embedded = false }: { children: React
     }
   }
 
-  // Booting the shell (`ready()`, above) never waits on auth -- deep-links.md's "failing can't
-  // stop the app from booting" -- only what gets RENDERED depends on it. `!resolved` (still
-  // asking) renders nothing rather than flashing the sign-in form at somebody who has a session.
+  // An unreleased tool reaches this component only after Quarkus verified the session in
+  // ReleaseGate. Use that result for the first paint until the browser resolves its own session.
   const signedIn = USES_MEMORY_BACKEND || IS_LOCAL || !!session;
-  const content = signedIn ? children : resolved ? (
+  const showWorkspace = signedIn || (!resolved && serverVerifiedSession);
+  const content = showWorkspace ? children : resolved ? (
       // Off-Home, "Signed out": the board's own line, "Sign in to open your projects and their backlogs." The gate writes
       // "Sign in to open {product}", so the product here is what the person is opening.
       <SignedOutGate
@@ -113,7 +118,7 @@ export function AppShellClient({ children, embedded = false }: { children: React
     ) : null;
   // The workspace tree lists the account's projects, so it waits for the account too: mounted for
   // a signed-out visitor it asked `/projects` for an answer that could only be 401 (JAVA-204).
-  const showNav = !framed && signedIn;
+  const showNav = !framed && showWorkspace;
 
   // The root carries `data-capability` (JDB-238) and the chrome's state: `data-chrome` lets a
   // surface hide what the product bar already says (`group-data-[chrome=product]/shell:`) without
@@ -130,7 +135,7 @@ export function AppShellClient({ children, embedded = false }: { children: React
     >
       <BoardTourHost />
       {signedIn && !IS_LOCAL && <PresenceBeacon />}
-      {signedIn && <SummonsHost />}
+      {signedIn && !IS_LOCAL && <SummonsHost />}
       {/* Opened as a page, the tool wears the product bar like the product page does (user
           decision, 2026-09-15): without it there was no way back to the rest of Javadaba. Inside
           the desktop's window it doesn't -- the window IS the chrome there. */}
@@ -138,7 +143,7 @@ export function AppShellClient({ children, embedded = false }: { children: React
         <ProductNavBar
           brand="officium"
           wordmark="Officium"
-          linkAs={Link}
+          linkAs={WorkspaceProductLink}
           // Edge to edge like the app under it (JAVA-1548): the contained bar left 140px at 1512px.
           width="full"
           // `/account` lives on the landing, another zone: the row brings its own plain `<a>`.
@@ -164,7 +169,7 @@ export function AppShellClient({ children, embedded = false }: { children: React
           sidebar's menu both report here (JAVA-1657), so a sidebar export is announced too. */}
       <ProjectNotice />
       {/* Inside a window the sidebar is not mounted, so this row is the way into every view. */}
-      {framed && signedIn && <WindowRail />}
+      {framed && showWorkspace && <WindowRail />}
       <div className="flex flex-row min-h-0 flex-1 overflow-hidden">
         {showNav && <WorkspaceSidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />}
         <div data-testid="shell-scroll" className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">

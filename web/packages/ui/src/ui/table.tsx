@@ -21,7 +21,8 @@ export interface TableProps extends ComponentProps<"table"> {
 
 export function Table({ className, children, stickyFirst = false, ...rest }: TableProps) {
   return (
-    <div className="w-full overflow-x-auto">
+    // relative: an absolute child (an sr-only head or caption) is clipped by this box instead of widening the page.
+    <div className="relative w-full overflow-x-auto">
       <table
         data-jd-component="Table"
         className={cn(

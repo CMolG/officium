@@ -1,6 +1,6 @@
 import { findNode } from "../docs/doc-tree";
 import type { getSharedBacklogRepository } from "./memory-repository";
-import { ANA } from "./memory-seed";
+import { ANA } from "./memory-people";
 import type { OfficiumMockHooks } from "./mock-test-hooks";
 import type { Actor } from "./types";
 
@@ -21,8 +21,20 @@ export function docMockHooks(
   | "simulateAgentDocComment"
   | "readDocComments"
   | "setDocStorageFull"
+  | "simulateDocAnswers"
+  | "simulateDocInsights"
+  | "readDocAnswerVote"
 > {
   return {
+    simulateDocInsights(mode) {
+      repository.setDocInsightsMode(mode);
+    },
+    simulateDocAnswers(mode) {
+      repository.setDocAnswerMode(mode);
+    },
+    readDocAnswerVote(answerId) {
+      return repository.docAnswerVotes.get(answerId) ?? null;
+    },
     simulateDocAllowance(bytes) {
       repository.setDocAllowance(bytes);
     },

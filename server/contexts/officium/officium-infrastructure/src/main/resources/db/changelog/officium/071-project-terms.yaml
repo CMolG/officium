@@ -1,0 +1,30 @@
+databaseChangeLog:
+  # JAVA-1830: a project's term store, the names the writing checker holds each concept to. Expand only: a new
+  # table the previous release ignores. Synonyms are a jsonb array of strings, read through the tree model.
+  - changeSet:
+      id: 071-project-terms
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_term (
+                id uuid primary key,
+                project_id uuid not null references officium_project (id) on delete cascade,
+                canonical text not null,
+                canonical_key text not null,
+                kind text not null,
+                category text not null,
+                synonyms jsonb not null default '[]'::jsonb,
+                note text not null default '',
+                owner text,
+                source text not null,
+                version integer not null,
+                created_at timestamptz not null,
+                updated_at timestamptz not null,
+                updated_by jsonb,
+                constraint officium_term_project_key unique (project_id, canonical_key)
+              );
+      rollback:
+        - sql:
+            sql: drop table if exists officium_term;

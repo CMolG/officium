@@ -8,6 +8,8 @@ import com.javadaba.contexts.officium.domain.PrecedenceInvalidException;
 import com.javadaba.contexts.officium.domain.PrecedenceRefusal;
 import com.javadaba.contexts.officium.domain.PrecedenceRule;
 import com.javadaba.contexts.officium.domain.PrecedenceRules;
+import com.javadaba.contexts.officium.application.backlog.RestrictedCardFilter;
+import com.javadaba.contexts.officium.domain.CardVisibility;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.VersionConflict;
 import com.javadaba.contexts.officium.domain.ports.CardRepository;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -43,18 +46,21 @@ public class PrecedenceService {
     private final ActivityPublisher activity;
     private final PrecedenceTemplateCatalog templates;
     private final PrecedenceBackfill backfill;
+    private final RestrictedCardFilter readable;
     private final Clock clock;
 
     @Inject
     public PrecedenceService(PrecedenceRepository precedence, CardRepository cards, SprintRepository sprints,
             CardService cardService, ProjectAccessGuard guard, ActivityPublisher activity,
-            PrecedenceTemplateCatalog templates) {
-        this(precedence, cards, sprints, cardService::reindexAll, guard, activity, templates, Clock.systemUTC());
+            PrecedenceTemplateCatalog templates, RestrictedCardFilter readable) {
+        this(precedence, cards, sprints, cardService::reindexAll, guard, activity, templates, readable,
+                Clock.systemUTC());
     }
 
     PrecedenceService(PrecedenceRepository precedence, CardRepository cards, SprintRepository sprints,
             BiConsumer<UUID, List<UUID>> reindex, ProjectAccessGuard guard, ActivityPublisher activity,
-            PrecedenceTemplateCatalog templates, Clock clock) {
+            PrecedenceTemplateCatalog templates, RestrictedCardFilter readable, Clock clock) {
+        this.readable = readable;
         this.precedence = precedence;
         this.cards = cards;
         this.guard = guard;
@@ -131,10 +137,13 @@ public class PrecedenceService {
 
     /** The cards {@link #backfillApply} would move into the active sprint for a saved rule. Saves nothing. */
     public BackfillPreview backfillPreview(UUID accountId, UUID projectId, UUID ruleId) {
-        guard.requireAccess(projectId, accountId);
+        Role role = guard.requireAccess(projectId, accountId).role();
         PrecedenceBackfill.Plan plan = backfill.plan(projectId, ruleId);
+        Set<String> hidden = readable.hiddenKeys(role, plan.cards());
         List<BackfillCard> listed = plan.cards().stream()
-                .map(c -> new BackfillCard(c.key(), c.title(), c.status().wire(), c.priority().wire(),
+                .map(c -> new BackfillCard(c.key(),
+                        hidden.contains(c.key()) ? CardVisibility.PLACEHOLDER_TITLE : c.title(),
+                        c.status().wire(), c.priority().wire(),
                         plan.sprintNameOf(c)))
                 .toList();
         return new BackfillPreview(ruleId, plan.rule().name(), view(projectId).version(),

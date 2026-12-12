@@ -17,14 +17,28 @@ import java.util.UUID;
  */
 public record CheckpointView(UUID id, String key, String title, String status, String state, String category,
         String executor, boolean planned, boolean blocked, boolean ready, boolean verification, boolean sweepable,
-        List<String> mods) {
+        boolean sentBack, List<String> mods, int returns) {
 
-    static CheckpointView of(EpicCheckpoints.Checkpoint checkpoint, List<String> mods, boolean epicMode) {
+    /** card://JAVA-2314: where a checkpoint with a send-back on record waits to be built again. */
+    private static final java.util.Set<com.javadaba.contexts.officium.domain.Status> REWORK = java.util.EnumSet.of(
+            com.javadaba.contexts.officium.domain.Status.TODO, com.javadaba.contexts.officium.domain.Status.DOING,
+            com.javadaba.contexts.officium.domain.Status.REFINE);
+
+    CheckpointView withTitle(String newTitle) {
+        return new CheckpointView(id, key, newTitle, status, state, category, executor, planned, blocked, ready,
+                verification, sweepable, sentBack, mods, returns);
+    }
+
+    /** {@code returns}: the checkpoint's send-backs so far (card://JAVA-2614: from the second, its run escalates). */
+    static CheckpointView of(EpicCheckpoints.Checkpoint checkpoint, List<String> mods, boolean epicMode,
+            int returns) {
+        boolean returned = returns > 0;
         var card = checkpoint.card();
         return new CheckpointView(card.id(), card.key(), card.title(), card.status().wire(),
                 checkpoint.state().wire(), card.category() == null ? null : card.category().wire(),
                 card.executor().wire(), checkpoint.planned(),
                 epicMode ? !checkpoint.ready() : checkpoint.blocked(), checkpoint.ready(),
-                checkpoint.verification(), checkpoint.sweepable(), mods);
+                checkpoint.verification(), checkpoint.sweepable(),
+                returned && REWORK.contains(card.status()), mods, returns);
     }
 }

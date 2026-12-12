@@ -1,5 +1,6 @@
 package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
+import com.javadaba.contexts.officium.domain.DocFrontmatterFields;
 import com.javadaba.contexts.officium.domain.DocLifecycle;
 import com.javadaba.contexts.officium.domain.DocPageSummary;
 import com.javadaba.contexts.officium.domain.DocSearchHit;
@@ -77,19 +78,22 @@ public class JdbcDocSearch implements DocSearchPort {
         sql.append("with q as (select websearch_to_tsquery('simple', ?) as base, cast(? as text) as pat, "
                 + "cast(? as text) as raw), t as (select ").append(PREFIX).append(" as tsq, pat, raw from q), ");
         params.add(query.text());
-        params.add(query.isPlain() ? "%" + escape(query.text()) + "%" : null);
+        params.add(!query.textless() && query.isPlain() ? "%" + escape(query.text()) + "%" : null);
         params.add(query.text());
 
         sql.append(
                 "cand as (select p.id, p.path, p.title, p.body, p.version, cast(p.updated_by as text) as updated_by, "
                         + "p.updated_at, p.published_at, p.archived_at, cast(p.archived_by as text) as archived_by, "
-                        + "p.deleted_at, cast(p.deleted_by as text) as deleted_by, p.search_vector as vec "
+                        + "p.deleted_at, cast(p.deleted_by as text) as deleted_by, p.fm_type, p.fm_status, p.fm_tags, "
+                        + "p.fm_audience, p.fm_description, p.search_vector as vec "
                         // A template is never a search result (JAVA-801): Templates lists it.
                         + "from officium_doc_page p where p.project_id = ? and p.deleted_at is null and not p.template ");
         params.add(projectId);
-        pageFilters(sql, params, query, me);
+        pageFilters(connection, sql, params, query, me);
         sql.append("union all select e.id, e.path, e.title, e.body, 1, e.actor, e.updated_at, e.updated_at, "
-                + "cast(null as timestamptz), cast(null as text), cast(null as timestamptz), cast(null as text), ")
+                + "cast(null as timestamptz), cast(null as text), cast(null as timestamptz), cast(null as text), "
+                + "cast(null as text), cast(null as text), cast(null as text[]), cast(null as text[]), "
+                + "cast(null as text), ")
                 .append(EXTRA_VECTOR)
                 .append(" from unnest(?, ?, ?, ?, ?, ?) as e(id, path, title, body, updated_at, actor)), ");
         arrays(connection, params, extras);
@@ -99,8 +103,12 @@ public class JdbcDocSearch implements DocSearchPort {
                         + "ts_rank(c.vec, t.tsq) as rank, case when c.vec @@ t.tsq then false else coalesce(c.path ilike t.pat "
                         + "or c.title ilike t.pat or c.body ilike t.pat, false) end as sub, coalesce(c.path ilike t.pat or c.title ilike t.pat, false) "
                         + "as sub_head from cand c cross join t), "
-                        + "r as (select m.*, row_number() over (order by ft desc, head desc, rank desc, sub_head desc, path) "
-                        + "as rn from m where ft or sub), "
+                        // A search by frontmatter alone has no text to rank by: newest first (JAVA-2245).
+                        + "r as (select m.*, row_number() over (order by "
+                        + (query.textless()
+                                ? "updated_at desc, path"
+                                : "ft desc, head desc, rank desc, sub_head desc, path")
+                        + ") as rn from m" + (query.textless() ? "" : " where ft or sub") + "), "
                         + "s as (select r.*, case when rn - ? <= " + DocSearchQuery.SNIPPETS
                         + " then regexp_replace(body, '^---\\n.*?\\n---\\n', '') end as clean from r where rn > ? ");
         params.add(query.offset());
@@ -110,14 +118,16 @@ public class JdbcDocSearch implements DocSearchPort {
             params.add(query.offset() + query.limit());
         }
         sql.append(") select id, path, title, version, updated_by, updated_at, published_at, archived_at, archived_by, "
-                + "deleted_at, deleted_by, ft, case when clean is null then null when ft then "
+                + "deleted_at, deleted_by, fm_type, fm_status, fm_tags, fm_audience, fm_description, ft, "
+                + "case when clean is null or raw = '' then null when ft then "
                 + "ts_headline('simple', clean, tsq, ?) else substr(clean, greatest(strpos(lower(clean), lower(raw)) "
                 + "- 60, 1), 160) end as snippet from s order by rn");
         params.add(HEADLINE_OPTIONS);
         return sql.toString();
     }
 
-    private static void pageFilters(StringBuilder sql, List<Object> params, DocSearchQuery query, String me) {
+    static void pageFilters(Connection connection, StringBuilder sql, List<Object> params,
+            DocSearchQuery query, String me) throws SQLException {
         String own = "p.created_by->>'accountId' = ?";
         String state = query.state();
         if (state == null) {
@@ -150,6 +160,28 @@ public class JdbcDocSearch implements DocSearchPort {
             sql.append("and p.updated_at <= ? ");
             params.add(Timestamp.from(query.updatedBefore()));
         }
+        frontmatterFilters(connection, sql, params, query);
+    }
+
+    /** The closed-list filters of JAVA-2245, over the {@code fm_*} columns; tags and audience need every value. */
+    private static void frontmatterFilters(Connection connection, StringBuilder sql, List<Object> params,
+            DocSearchQuery query) throws SQLException {
+        if (query.type() != null) {
+            sql.append("and p.fm_type = ? ");
+            params.add(query.type());
+        }
+        if (query.docStatus() != null) {
+            sql.append("and p.fm_status = ? ");
+            params.add(query.docStatus());
+        }
+        if (query.tags() != null && !query.tags().isEmpty()) {
+            sql.append("and p.fm_tags @> ? ");
+            params.add(connection.createArrayOf("text", query.tags().toArray()));
+        }
+        if (query.audience() != null && !query.audience().isEmpty()) {
+            sql.append("and p.fm_audience @> ? ");
+            params.add(connection.createArrayOf("text", query.audience().toArray()));
+        }
     }
 
     /** Officium's own pages as six parallel arrays, the shape {@code unnest} takes. */
@@ -175,7 +207,18 @@ public class JdbcDocSearch implements DocSearchPort {
         List<DocSnippet.Part> parts = snippet == null
                 ? List.of()
                 : rs.getBoolean("ft") ? DocSnippet.fromMarked(snippet) : DocSnippet.window(snippet, query.text());
-        return new DocSearchHit(page, parts);
+        return new DocSearchHit(page, parts, frontmatter(rs));
+    }
+
+    /** The page's {@code fm_*} columns, null when it has no frontmatter. */
+    private static DocFrontmatterFields frontmatter(ResultSet rs) throws SQLException {
+        DocFrontmatterFields fields = new DocFrontmatterFields(rs.getString("fm_type"), rs.getString("fm_status"),
+                strings(rs.getArray("fm_tags")), strings(rs.getArray("fm_audience")), rs.getString("fm_description"));
+        return fields.hasNoField() ? null : fields;
+    }
+
+    private static List<String> strings(java.sql.Array array) throws SQLException {
+        return array == null ? List.of() : List.of((String[]) array.getArray());
     }
 
     private static String escape(String text) {

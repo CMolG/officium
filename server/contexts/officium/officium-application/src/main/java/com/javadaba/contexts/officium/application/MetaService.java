@@ -7,6 +7,7 @@ import com.javadaba.contexts.officium.domain.EscapedPhase;
 import com.javadaba.contexts.officium.domain.Executor;
 import com.javadaba.contexts.officium.domain.Phase;
 import com.javadaba.contexts.officium.domain.Priority;
+import com.javadaba.contexts.officium.domain.Provider;
 import com.javadaba.contexts.officium.domain.QualityDimension;
 import com.javadaba.contexts.officium.domain.QualityLineage;
 import com.javadaba.contexts.officium.domain.QualityRule;
@@ -29,7 +30,7 @@ public final class MetaService {
     }
 
     /** {@code rejectionEnabled}: whether this deployment accepts a move to rejected yet (card://JAVA-1415). */
-    public static Meta global(boolean rejectionEnabled) {
+    public static Meta global(boolean rejectionEnabled, List<Provider> providers) {
         return new Meta(wire(Status.values(), Status::wire), wire(Priority.values(), Priority::wire),
                 wire(RunState.values(), RunState::wire), wire(Executor.values(), Executor::wire),
                 wire(Role.values(), Role::wire), wire(Category.values(), Category::wire),
@@ -49,7 +50,7 @@ public final class MetaService {
                 QualityRule.vocabulary(), wire(EscapedPhase.values(), EscapedPhase::wire),
                 List.of(QualityLineage.CAUSED_BY_LINE, QualityLineage.ESCAPED_IN_LINE,
                         QualityLineage.QUALITY_DIMENSION_LINE, QualityLineage.VIOLATED_RULES_LINE),
-                CardWorkflow.schema(), PrecedenceInput.describe());
+                CardWorkflow.schema(), PrecedenceInput.describe(), providers);
     }
 
     private static <E> List<String> wire(E[] values, java.util.function.Function<E, String> toWire) {
@@ -65,7 +66,7 @@ public final class MetaService {
             Map<String, Object> roleMatrix,
             /** Why a card may be rejected, the closed list (card://JAVA-1415). */
             List<RejectionReasonEntry> rejectionReasons,
-            /** Whether a move to rejected is accepted yet: false until a later deploy turns it on (JAVA-1491). */
+            /** Whether a move to rejected is accepted: the kill switch, true since JAVA-1491. */
             boolean rejectionEnabled,
             /** Why a card may be sent back from review or deploy, the closed list (card://JAVA-1416). */
             List<ReviewReturnReasonEntry> reviewReturnReasons,
@@ -80,7 +81,9 @@ public final class MetaService {
             /** The JSON Schema of a card's own workflow, which cards.setWorkflow checks (card://JAVA-1591). */
             Map<String, Object> workflowSchema,
             /** The facets a precedence rule may name, its defaults and the caps (ADR 0032, JAVA-1686). */
-            java.util.Map<String, Object> precedence) {
+            java.util.Map<String, Object> precedence,
+            /** The providers a run config may name, each with its own efforts (card://JAVA-2227). */
+            List<Provider> providers) {
     }
 
     public record QualityDimensionEntry(String id, String label, boolean reviewed) {

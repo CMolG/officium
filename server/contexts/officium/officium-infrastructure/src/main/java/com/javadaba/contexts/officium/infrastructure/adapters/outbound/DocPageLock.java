@@ -17,7 +17,8 @@ final class DocPageLock {
     /** @return the page as stored, or null when it is gone. */
     static DocPage of(Connection connection, UUID pageId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "select id, project_id, path, title, body, version, created_by, updated_by, created_at, updated_at "
+                "select id, project_id, path, title, body, version, created_by, updated_by, created_at, updated_at, "
+                        + "published_at, archived_at, archived_by, deleted_at, deleted_by, template, co_authors "
                         + "from officium_doc_page where id = ? for update")) {
             statement.setObject(1, pageId);
             try (ResultSet rs = statement.executeQuery()) {
@@ -28,7 +29,9 @@ final class DocPageLock {
                         rs.getString("path"), rs.getString("title"), rs.getString("body"), rs.getInt("version"),
                         OfficiumJson.readActor(rs.getString("created_by")),
                         OfficiumJson.readActor(rs.getString("updated_by")),
-                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant());
+                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+                        JdbcDocPageRepository.lifecycle(rs), rs.getBoolean("template"),
+                        OfficiumJson.readActors(rs.getString("co_authors")));
             }
         }
     }

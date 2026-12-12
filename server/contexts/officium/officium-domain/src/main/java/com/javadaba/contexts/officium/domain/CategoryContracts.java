@@ -320,8 +320,8 @@ public final class CategoryContracts {
                             + "(cards.comment) a line `" + PUBLIC_CONTRACTS_LINE + " <each public surface the change "
                             + "touched and how it kept its shape, or none>`, then move it to " + to.wire() + " again: "
                             + "no comment posted since it last entered In progress states them. The board checks the "
-                            + "line is there; whether it is true, and that no existing test was modified, is the "
-                            + "reviewer's."),
+                            + "line is there; whether it is true and that the tests are green is the reviewer's; that no test was "
+                            + "modified is checked by the officium-refactor-tests hook where installed, else by the reviewer."),
             Category.BUG, labeledLinesExit(BUG_EXIT, "bug contract, exit: \"" + BUG_REPRODUCED + "\" Behavior: \""
                     + BUG_CAUSE_FIXED + "\"", "whether they are true is the reviewer's."),
             Category.INFRASTRUCTURE, labeledLinesExit(INFRASTRUCTURE_EXIT, "infrastructure contract, exit: \""
@@ -621,7 +621,7 @@ public final class CategoryContracts {
      * (JAVA-389 Decision 3, where cards already state these as sections).
      */
     static Pattern labeledLine(String labels) {
-        return Pattern.compile("(?m)^\\s*(?:[-*]\\s+)?\\**(?:" + labels + ")\\**:\\**[ \\t]*\\S"
+        return Pattern.compile("(?m)^\\s*(?:[-*]\\s+)?\\**(?:" + labels + ")\\**:\\**+[ \\t]*\\S"
                 + "|^[ \\t]*#{1,6}[ \\t]+(?:" + labels + "):?[ \\t]*#*[ \\t]*\\R(?:[ \\t]*\\R)*[ \\t]*"
                 + "(?!#{1,6}(?:[ \\t]|$))\\S");
     }

@@ -12,6 +12,6 @@ import java.util.Map;
  * or once none is left.
  */
 public record SweepView(String phase, List<String> eligibleRoles, Map<String, String> runConfig,
-        Map<String, Map<String, String>> runConfigs, Map<String, List<String>> mods,
+        Map<String, Map<String, Object>> runConfigs, Map<String, List<String>> mods,
         List<CheckpointView> checkpoints, EpicCheckpoints.Progress progress, String next) {
 }

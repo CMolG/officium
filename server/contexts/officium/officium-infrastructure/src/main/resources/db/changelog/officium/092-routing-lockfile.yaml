@@ -1,0 +1,23 @@
+databaseChangeLog:
+  # JAVA-2608: a project's compiled routing lockfiles, <profile>@<semver>, immutable but for their lifecycle status
+  # (candidate, canary, active, archived), with the hysteresis state of their cells. At most one active per profile.
+  # Expand only: one new table the previous release ignores.
+  - changeSet:
+      id: 092-routing-lockfile
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_routing_lockfile (
+                project_id uuid not null,
+                profile text not null,
+                version text not null,
+                status text not null,
+                body jsonb not null,
+                states jsonb not null default '{}'::jsonb,
+                created_at timestamptz not null,
+                primary key (project_id, profile, version)
+              );
+              create unique index if not exists officium_routing_lockfile_one_active
+                on officium_routing_lockfile (project_id, profile) where status = 'active';

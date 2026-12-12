@@ -10,3 +10,5 @@ export * from "./fonts";
 export * from "./account-session";
 export * from "./hydration";
 export * from "./ports";
+export * from "./caret";
+export * from "./legal-registry";

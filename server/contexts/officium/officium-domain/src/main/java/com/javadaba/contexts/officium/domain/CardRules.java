@@ -1,7 +1,6 @@
 package com.javadaba.contexts.officium.domain;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Pure invariants over a card's executor axis (contract §2): a {@code human} card's {@code
@@ -25,17 +24,6 @@ public final class CardRules {
         if (executor == Executor.HUMAN && (assignees == null || assignees.isEmpty())) {
             throw OfficiumException.badRequest(
                     "human_card_needs_assignee", "A human card needs at least one assignee");
-        }
-    }
-
-    /**
-     * An epic groups cards, and what gets planned is its children, never the epic (JAVA-290). Only
-     * the move INTO a sprint is refused: an epic may always go back to the backlog ({@code null}).
-     */
-    public static void requirePlannable(Category category, UUID sprintId) {
-        if (category == Category.EPIC && sprintId != null) {
-            throw OfficiumException.conflict("epic_not_plannable",
-                    "An epic isn't planned into a sprint: plan its children, which carry its badge");
         }
     }
 

@@ -28,7 +28,7 @@ export function imagePlaceholder(src: string, alt: string): { text: string; link
 function placeholderSpec(src: string, alt: string): DOMOutputSpec {
   const { text, link } = imagePlaceholder(src, alt);
   const note: DOMOutputSpec = link
-    ? ["span", {}, text, " ", ["a", { href: link, rel: "noopener noreferrer nofollow", target: "_blank" }, link]]
+    ? ["span", {}, text, " ", ["a", { href: link, rel: "noopener noreferrer nofollow ugc", target: "_blank" }, link]]
     : ["span", {}, text];
   return ["figure", { class: `${CLASS} ${CLASS}-missing`, role: "img", "aria-label": alt || text }, note, ["figcaption", {}, alt]];
 }
@@ -70,7 +70,7 @@ export const MarkdownImage = ImageExt.extend<MarkdownImageOptions>({
         if (link) {
           const a = doc.createElement("a");
           a.href = link;
-          a.rel = "noopener noreferrer nofollow";
+          a.rel = "noopener noreferrer nofollow ugc";
           a.target = "_blank";
           a.textContent = link;
           media.append(" ", a);

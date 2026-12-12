@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { DoodleName } from "../doodles/catalog";
+import { brandRegistry } from "../registry";
 
 /*
  * The share card's contract (Library 18). The image a link shows when someone pastes it:
@@ -85,7 +86,8 @@ export type ShareCardSpec = ShareHomeCard | ShareItemCard | SharePrivateCard | S
 /** The text a card carries for og:image:alt and twitter:image:alt: what the card says. */
 export function shareAlt(spec: ShareCardSpec): string {
   if (spec.kind === "client") return `${spec.client.name}: ${spec.headline}`;
-  const name = spec.name ?? spec.product.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const name = spec.name ?? brandRegistry[spec.product]?.displayName
+    ?? spec.product.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   const phrase = spec.kind === "home" && spec.accent ? ` ${spec.accent}` : "";
   const line = spec.kind === "item" || spec.kind === "article" ? (spec.subline ? `, ${spec.subline}` : "") : "";
   return `${name}: ${spec.headline}${phrase}${line}`;

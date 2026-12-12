@@ -3,14 +3,18 @@
 import { useEffect, useState } from "react";
 import { isHidden, onVisibilityChange } from "@javadaba/sdk/platform";
 
-/** The current time, moved every `everyMs` while the tab is shown and caught up when it is shown again. */
-export function useNow(everyMs: number): number {
+/** Moves the clock and refreshes its optional data source on each visible tick and on return. */
+export function useNow(everyMs: number, onTick?: () => void): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
-    const start = () => {
+    const tick = () => {
       setNow(Date.now());
-      timer ??= setInterval(() => setNow(Date.now()), everyMs);
+      onTick?.();
+    };
+    const start = () => {
+      tick();
+      timer ??= setInterval(tick, everyMs);
     };
     const stop = () => {
       if (timer !== null) clearInterval(timer);
@@ -22,6 +26,6 @@ export function useNow(everyMs: number): number {
       stop();
       off();
     };
-  }, [everyMs]);
+  }, [everyMs, onTick]);
   return now;
 }

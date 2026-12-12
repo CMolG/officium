@@ -23,16 +23,14 @@ import localFont from "next/font/local";
  * | Role | Family | What it's for |
  * |---|---|---|
  * | `display` | Doto | Titles, product names, numbers. The brand's voice. Never under 20px: the dots fall apart. |
- * | `kicker` | Montserrat 700, capitals | Eyebrows, column heads and call-to-action labels: 11px, +16% tracking. |
+ * | `kicker` | Montserrat Italic 700, capitals | Eyebrows, column heads and call-to-action labels: 11px, +16% tracking. |
  * | `body` | Montserrat | All the text that's actually read. It's 90% of the ecosystem. |
  * | `italic` | Montserrat italic | The line that breaks the rhythm: the question, the quote, the book. |
  * | `serif` | Montserrat (the body face) | Alias of `body`, kept for the callers that still ask for it. |
  * | `hand` | Covered By Your Grace | LIMITED by contract to three uses. See below. |
  *
- * **The kicker and the italic have no face of their own** (Quiet Bento, Lib-Foundations § 04): the
- * kicker is the body face at 700 in capitals (`tokens.css` points `--font-jd-kicker` at it) and the
- * italic role is the body family's italic cut, which every `jdBody` call already ships. The italic
- * "kicker" family (`jdKicker`) that told metadata apart by its slant is gone.
+ * The kicker role uses the vendored italic files under a separate CSS family alias.
+ * A family-only caller gets the slanted glyphs, while body italics still use normal font styling.
  *
  * **The handwritten font writes in the margin** (Lib-Foundations § 04): notes tilted 3 to 5 degrees,
  * the free-to-cite line, annotations on scenes. 30px and up, never in paragraphs, never in
@@ -79,8 +77,8 @@ import localFont from "next/font/local";
  * - **One call per subset**, each with Google's `unicode-range` and all declaring the SAME
  *   `font-family` through `declarations`, so a subset is only downloaded when a page has a
  *   character in its range. Latin goes LAST: where two ranges overlap, the last face wins.
- * - **Only the Latin call** preloads, carries the metric-adjusted fallback and publishes the
- *   CSS variable (`--font-jd-body-src: "jdBody", "jdBody Fallback"`).
+ * - **The Latin role** carries the metric-adjusted fallback and publishes the
+ *   CSS variable. Regular body and display preload. Italic and handwriting load where used.
  * - **The shared family is the Latin call's const name** (`jdBody`, `jdDisplay`...). Turbopack
  *   builds the variable's stack from the const, ignoring `declarations`; webpack takes it from
  *   `declarations`. Only when the two are the same name do both point at the declared faces.
@@ -150,16 +148,88 @@ const jdBodyLatinExt = localFont({
   display: "swap",
 });
 
-const jdBody = localFont({
-  src: [
-    { path: "./font-files/montserrat-latin.woff2", weight: "100 900", style: "normal" },
-    { path: "./font-files/montserrat-italic-latin.woff2", weight: "100 900", style: "italic" },
+const jdBodyItalic = localFont({
+  src: "./font-files/montserrat-italic-latin.woff2",
+  weight: "100 900",
+  style: "italic",
+  declarations: [
+    { prop: "font-family", value: "jdBody" },
+    { prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" },
   ],
+  preload: false,
+  adjustFontFallback: false,
+  display: "swap",
+});
+
+const jdBody = localFont({
+  src: "./font-files/montserrat-latin.woff2",
+  weight: "100 900",
+  style: "normal",
   declarations: [
     { prop: "font-family", value: "jdBody" },
     { prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" },
   ],
   variable: "--font-jd-body-src",
+  display: "swap",
+});
+
+const jdKickerCyrillicExt = localFont({
+  src: "./font-files/montserrat-italic-cyrillic-ext.woff2",
+  weight: "100 900",
+  declarations: [
+    { prop: "font-family", value: "jdKicker" },
+    { prop: "unicode-range", value: "U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F" },
+  ],
+  preload: false,
+  adjustFontFallback: false,
+  display: "swap",
+});
+
+const jdKickerCyrillic = localFont({
+  src: "./font-files/montserrat-italic-cyrillic.woff2",
+  weight: "100 900",
+  declarations: [
+    { prop: "font-family", value: "jdKicker" },
+    { prop: "unicode-range", value: "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116" },
+  ],
+  preload: false,
+  adjustFontFallback: false,
+  display: "swap",
+});
+
+const jdKickerVietnamese = localFont({
+  src: "./font-files/montserrat-italic-vietnamese.woff2",
+  weight: "100 900",
+  declarations: [
+    { prop: "font-family", value: "jdKicker" },
+    { prop: "unicode-range", value: "U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB" },
+  ],
+  preload: false,
+  adjustFontFallback: false,
+  display: "swap",
+});
+
+const jdKickerLatinExt = localFont({
+  src: "./font-files/montserrat-italic-latin-ext.woff2",
+  weight: "100 900",
+  declarations: [
+    { prop: "font-family", value: "jdKicker" },
+    { prop: "unicode-range", value: "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF" },
+  ],
+  preload: false,
+  adjustFontFallback: false,
+  display: "swap",
+});
+
+const jdKicker = localFont({
+  src: "./font-files/montserrat-italic-latin.woff2",
+  weight: "100 900",
+  declarations: [
+    { prop: "font-family", value: "jdKicker" },
+    { prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" },
+  ],
+  variable: "--font-jd-kicker-src",
+  preload: false,
   display: "swap",
 });
 
@@ -206,12 +276,14 @@ const jdHand = localFont({
     { prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" },
   ],
   variable: "--font-jd-hand-src",
+  preload: false,
   display: "swap",
 });
 
-/** All three variables together. Goes on the `<html>` (or `<body>`) of the root layout. */
+/** All role font variables together. Goes on the `<html>` (or `<body>`) of the root layout. */
 export const jdFonts = [
   jdBody.variable,
+  jdKicker.variable,
   jdDisplay.variable,
   jdHand.variable,
 ].join(" ");
@@ -222,6 +294,7 @@ export const jdFonts = [
  */
 export const jdFontFamilies = {
   body: jdBody,
+  kicker: jdKicker,
   display: jdDisplay,
   hand: jdHand,
 };

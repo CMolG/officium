@@ -7,6 +7,7 @@ import { Plus, X } from "lucide-react";
 
 import { Badge, Button, Text } from "@javadaba/ui";
 
+import { useReadOnly } from "../../../lib/backlog/read-only-context";
 import type { CardDetail, Signal } from "../../../lib/backlog/types";
 import { SIGNAL_LABEL, SIGNAL_ORDER } from "../../../lib/backlog/role-config";
 
@@ -20,6 +21,7 @@ export interface SignalsBlockProps {
 
 /** The card's signals, with the picker to add one and the undo for a removal. */
 export function SignalsBlock({ detail, removedSignal, removeSignal, undoRemoveSignal, setAddSignalOpen }: SignalsBlockProps) {
+  const readOnly = useReadOnly();
   return (
     <div>
       <h3 id="card-signals-heading" className="mb-2 text-xs font-bold uppercase text-[color:var(--jd-muted)]">
@@ -40,50 +42,50 @@ export function SignalsBlock({ detail, removedSignal, removeSignal, undoRemoveSi
                 <Badge tone="neutral" fill="subtle" register="tag" className="min-w-0 whitespace-normal leading-snug">
                   {SIGNAL_LABEL[signal]}
                 </Badge>
-                <Button
+                {!readOnly && <Button
                   type="button"
                   register="ui"
                   size="icon"
                   variant="ghost"
-                  className="size-11 shrink-0"
+                  className="size-8 shrink-0 pointer-coarse:size-11"
                   aria-label={`Remove signal ${SIGNAL_LABEL[signal]}`}
                   title={`Remove ${SIGNAL_LABEL[signal]}, and the roles it brings`}
                   onClick={() => void removeSignal(signal)}
                 >
                   <X size={14} aria-hidden="true" />
-                </Button>
+                </Button>}
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-xs text-[color:var(--jd-muted)]">Removing a signal also removes the roles it brings.</p>
+          {!readOnly && <p className="mt-1 text-xs text-[color:var(--jd-muted)]">Removing a signal also removes the roles it brings.</p>}
         </>
       ) : (
         <p data-testid="card-signals-empty" className="text-xs text-[color:var(--jd-muted)]">
           None yet.
         </p>
       )}
-      {removedSignal && (
+      {!readOnly && removedSignal && (
         <p role="status" data-testid="card-signal-removed" className="mt-1 flex flex-row items-center gap-2 text-xs">
           <Text>{SIGNAL_LABEL[removedSignal]} removed.</Text>
-          <Button type="button" register="ui" size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void undoRemoveSignal()}>
+          <Button type="button" register="ui" size="sm" variant="outline" onClick={() => void undoRemoveSignal()}>
             <Text>Undo</Text>
           </Button>
         </p>
       )}
-      {detail.signals.length < SIGNAL_ORDER.length ? (
+      {!readOnly && (detail.signals.length < SIGNAL_ORDER.length ? (
         <Button
           type="button"
           register="ui"
           size="sm"
           variant="outline"
-          className="mt-2 min-h-11"
+          className="mt-2"
           onClick={() => setAddSignalOpen(true)}
         >
           <Plus size={14} aria-hidden="true" /> <Text>Add signal</Text>
         </Button>
       ) : (
         <p className="mt-2 text-xs text-[color:var(--jd-muted)]">It has every signal there is.</p>
-      )}
+      ))}
     </div>
   );
 }

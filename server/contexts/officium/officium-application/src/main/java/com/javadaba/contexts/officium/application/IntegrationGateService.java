@@ -2,9 +2,9 @@ package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.IntegrationGate;
 import com.javadaba.contexts.officium.domain.IntegrationGateEvaluation;
+import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Project;
 import com.javadaba.contexts.officium.domain.github.GithubRepository;
-import com.javadaba.contexts.officium.domain.ports.CardRepository;
 import com.javadaba.contexts.officium.domain.ports.GithubRepositoryRepository;
 import com.javadaba.contexts.officium.domain.ports.IntegrationGateFacts;
 import com.javadaba.contexts.officium.domain.ports.IntegrationGateRepository;
@@ -32,19 +32,19 @@ public class IntegrationGateService {
 
     private final IntegrationGateRepository gates;
     private final IntegrationGateFacts facts;
-    private final CardRepository cards;
+    private final AgentWorkService agentWork;
     private final ProjectRepository projects;
     private final GithubRepositoryRepository repositories;
     private final IntegrationGateWall wall;
     private final IntegrationGateSettings settings;
 
     @Inject
-    public IntegrationGateService(IntegrationGateRepository gates, IntegrationGateFacts facts, CardRepository cards,
-            ProjectRepository projects, GithubRepositoryRepository repositories, IntegrationGateWall wall,
-            IntegrationGateSettings settings) {
+    public IntegrationGateService(IntegrationGateRepository gates, IntegrationGateFacts facts,
+            AgentWorkService agentWork, ProjectRepository projects, GithubRepositoryRepository repositories,
+            IntegrationGateWall wall, IntegrationGateSettings settings) {
         this.gates = gates;
         this.facts = facts;
-        this.cards = cards;
+        this.agentWork = agentWork;
         this.projects = projects;
         this.repositories = repositories;
         this.wall = wall;
@@ -153,9 +153,31 @@ public class IntegrationGateService {
         List<IntegrationGateEvaluation.Held> held = rules.heldByDeploy().enabled() ? facts.held(projectId) : List.of();
         boolean needsDeploy = rules.deployQueue().enabled() || rules.nothingElse().enabled();
         List<String> deploy = needsDeploy ? facts.deployKeys(projectId) : List.of();
-        boolean next = !rules.nothingElse().enabled() || deploy.isEmpty()
-                || cards.nextEligible(projectId, Set.of(), false).isPresent();
+        boolean next = !rules.nothingElse().enabled() || deploy.isEmpty() || loopHasWork(projectId);
         return new IntegrationGateEvaluation.Facts(held, deploy, next);
+    }
+
+    /**
+     * Whether the loop has anything else (card://JAVA-2136): a session working a card now, or a unit its own pick hands
+     * out (an epic swept whole, live work left out). The card-level pick answered a card whose epic waited on a person,
+     * so the gate never asked for the merge its held cards needed; the unit pick alone left out the units sessions were
+     * working, so the gate opened under them and stopped them. Both measured in {@code FlowSimGateTest}. The pick stays
+     * in the active sprint, as the loop's pickRun does: with nothing left there and cards in Deploy, the merge is what
+     * to ask for. A question it cannot answer counts as work: the gate never stops a loop on a read that failed.
+     */
+    private boolean loopHasWork(UUID projectId) {
+        Optional<UUID> owner = projects.findById(projectId).map(Project::ownerAccountId);
+        if (owner.isEmpty()) {
+            return true;
+        }
+        try {
+            return !agentWork.active(owner.get(), projectId).isEmpty()
+                    || agentWork.pick(owner.get(), projectId, false, List.of(), Set.of(), Set.of()).isPresent();
+        } catch (OfficiumException ex) {
+            LOG.warnf("The loop's work for %s is unreadable, so nothingElse stays shut: %s", projectId,
+                    ex.getMessage());
+            return true;
+        }
     }
 
     /**

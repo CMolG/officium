@@ -1,0 +1,15 @@
+databaseChangeLog:
+  # JAVA-871: a security card's text is restricted until it is completed. A card with no row here is restricted;
+  # the owner lifts one card by inserting its row. Expand only: a new table the previous release never names.
+  - changeSet:
+      id: 074-card-restriction-lift
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_card_restriction_lift (
+                card_id uuid primary key references officium_card (id) on delete cascade,
+                lifted_by uuid not null,
+                lifted_at timestamptz not null
+              );

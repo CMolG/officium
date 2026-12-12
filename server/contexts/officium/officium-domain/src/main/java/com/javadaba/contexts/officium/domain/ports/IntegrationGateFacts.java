@@ -9,9 +9,10 @@ import java.util.UUID;
 public interface IntegrationGateFacts {
 
     /**
-     * Open agent cards of the active sprint with a blocker in Deploy that waits on a merge, best priority first. A
-     * Deploy card waits on a merge while it has an open link to a branch (JAVA-1880): its commits are on a branch
-     * whose pull request has not merged.
+     * Open agent cards of the active sprint that a merge would free, best priority first: a blocker in Deploy that waits
+     * on a merge, and no other blocker but Done ones and the gate's own wall (card://JAVA-2136). A Deploy card waits on
+     * a merge while it has an open link to a branch (JAVA-1880): its commits are on a branch whose pull request has not
+     * merged.
      */
     List<IntegrationGateEvaluation.Held> held(UUID projectId);
 

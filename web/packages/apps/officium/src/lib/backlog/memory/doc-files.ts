@@ -2,7 +2,7 @@ import type { DocFile } from "../types";
 import { ApiError } from "../api-error";
 import { newId } from "../format";
 import { now } from "./rules";
-import { MemoryDocStars } from "./doc-stars";
+import { MemoryDocSubscriptions } from "./doc-subscriptions";
 
 const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const REFUSED_IMAGES = ["image/heic", "image/heif", "image/avif", "image/tiff"];
@@ -21,7 +21,7 @@ interface Stored {
  * or WebP is "reduced" to half its size so the before and after people see can be exercised, and every
  * refusal the server makes is made here by the declared type. The bytes stay in the tab as a blob URL.
  */
-export class MemoryDocFiles extends MemoryDocStars {
+export class MemoryDocFiles extends MemoryDocSubscriptions {
   private readonly stored = new Map<string, Map<string, Stored>>();
 
   private pageFiles(projectId: string, path: string): Map<string, Stored> {
@@ -71,6 +71,11 @@ export class MemoryDocFiles extends MemoryDocStars {
     const path = this.requireWritableDocPath(projectId, rawPath);
     this.requireEditor(projectId);
     if (!this.pageFiles(projectId, path).delete(name)) throw new ApiError("attachment_not_found", "No such file on this page", 404);
+  }
+
+  // The collection menu offers the export only where `persistent` is true, as the backlog's does.
+  async exportDocCollection(): Promise<{ blob: Blob; filename: string }> {
+    throw new Error("The demo keeps nothing to export.");
   }
 
   docFileUrl(projectId: string, rawPath: string, name: string): string {

@@ -1,9 +1,10 @@
-import type { Phase, RunConfig } from "./role-matrix-types";
+import type { Phase, ProviderEntry, RunConfig } from "./role-matrix-types";
 import type { DocMoveResult, DocTreeNode } from "./doc-types";
 import type { ReviewReturn, ReviewReturnReasonEntry } from "./review-return-types";
 import type { EscapedDefect, LineageView, ReviewOutcome } from "./quality-lineage";
 import type { CheckpointProgress } from "./checkpoints";
 import type { CardPrecedence } from "./precedence";
+import type { CardVisibility } from "./card-restriction-repository";
 
 /**
  * Domain shapes for Officium's backlog, copied field-for-field from
@@ -67,6 +68,9 @@ export interface Actor {
   /** The computer an agent said it runs on (JAVA-200); never set for a person. */
   machine?: string | null;
 }
+
+/** The project can hide a viewer's actor names and identifiers while keeping the actor kind. */
+export type CardActor = Omit<Actor, "accountId" | "name"> & { accountId: string | null; name: string | null };
 
 export interface Folder {
   id: string;
@@ -144,6 +148,8 @@ export interface WorkflowProblem {
 export interface Card {
   /** The sum of the card's time entries, 0 with none (JAVA-1376): the board reads no timesheet. */
   loggedHours: number;
+  /** When the card last changed on the server, its detail tables included (JAVA-1634); a cached detail with the same value is current. Absent on a store that keeps none. */
+  changedAt?: string | null;
   id: string;
   projectId: string;
   /** "OFF-12" -- sequential per project, never reused. */
@@ -187,10 +193,12 @@ export interface Card {
   /** An epic's checkpoints completed of its total, its face's "N/M" (card://JAVA-1873); null or absent on any other card. */
   checkpointProgress?: CheckpointProgress | null;
   /** Why a person's card waits, from the project's closed list (Off-Vocab, "Wake reason"); null or absent on any other card.
-   *  TODO(backend): the API serves no wake reasons yet (Configuration · Wake reasons, JAVA-1827); the face draws the mark the day it does. */
+   *  The name of the listed wake reason (Configuration · Wake reasons, JAVA-1831). */
   wakeReason?: string | null;
   /** The rule that ranks the card, or null when none does (JAVA-1686). Computed by the server. */
   precedence?: CardPrecedence | null;
+  /** Who can read its text; absent on a project that predates the restriction (card://JAVA-871). */
+  visibility?: CardVisibility | null;
   /** Dense `0..n-1` within `(project, status)`. */
   order: number;
   /** Hours. */
@@ -226,8 +234,8 @@ export interface Card {
   version: number;
   createdAt: string;
   updatedAt: string;
-  createdBy: Actor;
-  updatedBy: Actor;
+  createdBy: CardActor | null;
+  updatedBy: CardActor | null;
   /**
    * The last time a PERSON changed what the card says (fields, comments, attachments) -- never
    * set by an agent, never by a save that changed nothing. `humanEditPending` stays true until an
@@ -235,7 +243,7 @@ export interface Card {
    * person answered.
    */
   humanEditedAt: string | null;
-  humanEditedBy: Actor | null;
+  humanEditedBy: CardActor | null;
   humanEditReviewedAt: string | null;
   humanEditPending: boolean;
   /**
@@ -244,6 +252,8 @@ export interface Card {
    * questions)" without opening every card for its `form`.
    */
   formQuestions?: number | null;
+  /** The open request an agent waits on this card for, when `cards.needsHuman` lists it for that (JAVA-1133). */
+  request?: { id: string; action: string; detail: string | null; why: string | null; kind: string; createdAt: string } | null;
 }
 
 export interface Page<T> {
@@ -282,6 +292,8 @@ export interface Meta {
   rejectionEnabled: boolean;
   /** Why a card may be sent back, the closed list (card://JAVA-1416); absent on a server that predates it. */
   reviewReturnReasons?: ReviewReturnReasonEntry[];
+  /** The providers a run config may name, with each one's efforts (card://JAVA-2227); absent on a server that predates it. */
+  providers?: ProviderEntry[];
 }
 
 /** What a category means (JAVA-293): a picker's one line, and the Markdown with its rules. */
@@ -293,7 +305,7 @@ export interface CategoryGuideEntry {
 
 export type { TimeEntry, Timesheet } from "./time-types";
 export type { ModSheet, ModSummary, RoleSheet, RoleSummary } from "./mod-types";
-export type { Effort, Phase, RoleMatrix, RoleMatrixRow, RoleMatrixView, RunCell, RunConfig, RunRow } from "./role-matrix-types";
+export type { Effort, Phase, ProviderEntry, RoleMatrix, RoleMatrixRow, RoleMatrixView, RunCell, RunConfig, RunRow } from "./role-matrix-types";
 
 /** `409 {error:"version_conflict", message, current}` -- officium-api.md §1.3. */
 export interface VersionConflict<T> {
@@ -355,7 +367,7 @@ export type { DevLink, GithubRepository, GithubRepositories } from "./github-typ
 export type { AgentWindowState, AgentWindowTelemetry, QueuedCardEntry, AgentWindow, MachineStatus, HeartbeatDevice, IssuedHeartbeatToken } from "./agent-window-types";
 export type { ChangeEventType, LiveStatus, AgentWork, ProjectWork, ChangeEvent } from "./live-types";
 export type { DocCommentEntry, DocCommentInput, DocCommentState, DocQuote, DocReaction, DocReactor, DocThread } from "./doc-comment-types";
-export type { DocBacklinks, DocFile, DocHistory, DocListState, DocMoveInput, DocMoveResult, DocMovedPage, DocSearchFilters, DocSearchPart, DocSearchRange, DocSearchResult, DocSearchState, DocNodeInput, DocPage, DocPageSummary, DocTemplate, DocUpsertInput, DocPresence, DocPresencePerson, DocPresenceState, DocRecent, DocRevision, DocSettings, DocSortMode, DocStar, DocStarInput, DocStorageFigures, DocTree, DocTreeNode, DocsStatus, ChangelogEntry, ChangelogListing, ChangelogTokenStatus, IssuedChangelogToken } from "./doc-types";
-export type { SprintState, Sprint } from "./sprint-types";
+export type { DocBacklinks, DocFile, DocHistory, DocListState, DocMoveInput, DocMoveResult, DocMovedPage, DocSearchFilters, DocSearchPart, DocSearchRange, DocSearchResult, DocSearchState, DocNodeInput, DocPage, DocPageSummary, DocTemplate, DocUpsertInput, DocPresence, DocPresencePerson, DocPresenceState, DocRecent, DocRevision, DocSettings, DocSettingsInput, DocSortMode, DocStar, DocStarInput, DocStorageFigures, DocSubscription, DocTree, DocTreeNode, DocsStatus, ChangelogEntry, ChangelogListing, ChangelogTokenStatus, IssuedChangelogToken } from "./doc-types";
+export type { SprintState, Sprint, SprintReads } from "./sprint-types";
 export type { MetricsPeriod, TokenCounts, ContributionMetric, CategoryMetric, LongestOpenCard, Metrics, RejectedMetrics } from "./metrics-types";
 export type { Nicknames, OrganizationProfile, TeamRole, TeamMember, TeamProjectGrant, Team, PersonProject, Person, CollaboratorQuota } from "./people-types";

@@ -1,0 +1,22 @@
+databaseChangeLog:
+  # JAVA-2193: a phase run records the whole configuration it ran under, as one comparable execution point.
+  # Expand only: nullable columns and an index, so the previous release's inserts and reads keep working.
+  - changeSet:
+      id: 083-phase-run-execution-point
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_phase_run
+                add column if not exists point_id varchar(64),
+                add column if not exists mods text,
+                add column if not exists tool_tier varchar(32),
+                add column if not exists workflow_ref varchar(128),
+                add column if not exists harness_revision varchar(128),
+                add column if not exists officium_release varchar(128),
+                add column if not exists executed_model varchar(64),
+                add column if not exists executed_effort varchar(16),
+                add column if not exists arm varchar(64);
+              create index if not exists officium_card_phase_run_point
+                on officium_card_phase_run (project_id, point_id);

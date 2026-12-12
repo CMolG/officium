@@ -6,6 +6,7 @@ import com.javadaba.contexts.officium.domain.CardTimeEntry;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.StorageUsage;
+import com.javadaba.contexts.officium.application.backlog.RestrictedCardFilter;
 import com.javadaba.contexts.officium.domain.ports.CardRepository;
 import com.javadaba.contexts.officium.domain.ports.CardTimeEntryRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -29,15 +31,19 @@ public class CardTimeService {
     private final ActivityPublisher activity;
     private final StorageQuotaService quota;
     private final Clock clock;
+    private final RestrictedCardFilter readable;
 
     @Inject
     public CardTimeService(CardTimeEntryRepository entries, CardRepository cards, ProjectAccessGuard guard,
-            CardService cardService, ActivityPublisher activity, StorageQuotaService quota) {
-        this(entries, cards, guard, cardService, activity, quota, Clock.systemUTC());
+            CardService cardService, ActivityPublisher activity, StorageQuotaService quota,
+            RestrictedCardFilter readable) {
+        this(entries, cards, guard, cardService, activity, quota, readable, Clock.systemUTC());
     }
 
     CardTimeService(CardTimeEntryRepository entries, CardRepository cards, ProjectAccessGuard guard,
-            CardService cardService, ActivityPublisher activity, StorageQuotaService quota, Clock clock) {
+            CardService cardService, ActivityPublisher activity, StorageQuotaService quota,
+            RestrictedCardFilter readable, Clock clock) {
+        this.readable = readable;
         this.entries = entries;
         this.cards = cards;
         this.guard = guard;
@@ -96,10 +102,12 @@ public class CardTimeService {
     }
 
     public TimesheetReport timesheet(UUID accountId, UUID projectId, LocalDate from, LocalDate to, String person) {
-        guard.requireAtLeast(projectId, accountId, Role.VIEWER);
+        Role role = guard.requireAtLeast(projectId, accountId, Role.VIEWER).role();
         List<CardTimeEntryRepository.KeyedTimeEntry> raw = entries.listKeyedByProjectAndRange(projectId, from, to,
                 person);
-        List<TimeEntryView> views = raw.stream().map(TimeEntryView::of).toList();
+        Set<String> hidden = role.atLeast(Role.EDITOR) ? Set.of() : readable.hiddenKeys(role, cardsOf(projectId, raw));
+        List<TimeEntryView> views = raw.stream().map(TimeEntryView::of)
+                .map(view -> hidden.contains(view.cardKey()) ? view.withoutCardText() : view).toList();
         Map<String, Double> byPerson = new LinkedHashMap<>();
         for (CardTimeEntryRepository.KeyedTimeEntry keyed : raw) {
             byPerson.merge(keyed.entry().who(), keyed.entry().hours(), Double::sum);
@@ -108,6 +116,12 @@ public class CardTimeService {
                 .map(e -> new TimesheetReport.Total(e.getKey(), e.getValue()))
                 .toList();
         return new TimesheetReport(from, to, views, totals);
+    }
+
+    /** The cards the entries belong to, one lookup per key (card://JAVA-871: the timesheet carries their titles). */
+    private List<Card> cardsOf(UUID projectId, List<CardTimeEntryRepository.KeyedTimeEntry> raw) {
+        return raw.stream().map(CardTimeEntryRepository.KeyedTimeEntry::cardKey).distinct()
+                .map(key -> cards.findByKey(projectId, key)).flatMap(java.util.Optional::stream).toList();
     }
 
     private void touchCard(UUID projectId, UUID cardId, Actor actor) {

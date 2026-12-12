@@ -1,0 +1,21 @@
+databaseChangeLog:
+  # JAVA-405: the role version a card is worked under, per (card, phase, role), taken at the first roles.get that
+  # names the card (ADR 0018). Expand only: a table the previous release never names; a pin stores a version, never
+  # content, because catalog rows are immutable per (key, version).
+  - changeSet:
+      id: 064-card-role-pin
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_card_role_pin (
+                card_id uuid not null references officium_card (id) on delete cascade,
+                phase text not null,
+                role_id text not null,
+                version integer not null,
+                source text not null,
+                pinned_at timestamptz not null,
+                pinned_by_account uuid,
+                primary key (card_id, phase, role_id)
+              );

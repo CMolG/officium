@@ -70,10 +70,12 @@ public class JdbcProjectRepository implements ProjectRepository {
     @Override
     public List<Project> listForAccount(UUID accountId, UUID folderId, boolean includeFolderFilter, Boolean archived) {
         StringBuilder sql = new StringBuilder(SELECT
-                + " where (owner_account_id = ? or id in (select project_id from officium_project_member where account_id = ?)"
+                + " where (owner_account_id = ? or owner_account_id in (select organization_id from"
+                + " officium_organization_admin where account_id = ?)"
+                + " or id in (select project_id from officium_project_member where account_id = ?)"
                 + " or id in (select tp.project_id from officium_team_project tp join officium_team_member tm"
                 + " on tm.team_id = tp.team_id where tm.account_id = ?))");
-        List<Object> params = new ArrayList<>(List.of(accountId, accountId, accountId));
+        List<Object> params = new ArrayList<>(List.of(accountId, accountId, accountId, accountId));
         if (includeFolderFilter) {
             sql.append(" and folder_id ").append(folderId == null ? "is null" : "= ?");
             if (folderId != null) {
@@ -156,6 +158,21 @@ public class JdbcProjectRepository implements ProjectRepository {
             return statement.executeUpdate() == 1;
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to update project " + updated.id(), ex);
+        }
+    }
+
+    @Override
+    public boolean changeOwner(UUID projectId, UUID newOwnerAccountId, int expectedVersion) {
+        String sql = "update officium_project set owner_account_id = ?, folder_id = null, version = version + 1, "
+                + "updated_at = now() where id = ? and version = ?";
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, newOwnerAccountId);
+            statement.setObject(2, projectId);
+            statement.setInt(3, expectedVersion);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to change the owner of project " + projectId, ex);
         }
     }
 

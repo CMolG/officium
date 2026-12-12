@@ -1,10 +1,12 @@
 "use client";
 
 import type { Extensions } from "@tiptap/core";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { markdownExtensions } from "../extensions";
+import { FindReplace, findState } from "../find/find-replace";
+import { FindReplacePanel } from "../find/FindReplacePanel";
 import type { ResolveImage } from "../markdown-image";
 import { parseMarkdown } from "../markdown";
 import { useMarkdownDocument } from "../use-markdown-document";
@@ -78,6 +80,7 @@ export function PageBody({
     extensions: [
       ...markdownExtensions({ codeBlock: false, resolveImage, undoRedo: !collaboration }),
       PageCodeBlock,
+      FindReplace,
       PageSuggestions.configure({ store, links: Boolean(linkSources), mentions: Boolean(linkSources?.members) }),
       PageBehaviour.configure({
         onSaveNow: () => latest.current.onSaveNow?.(),
@@ -116,10 +119,12 @@ export function PageBody({
   }, [editor, onReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useSyncExternalStore(store.subscribe, store.get, () => null);
+  const finding = useEditorState({ editor, selector: ({ editor: e }) => (e ? findState(e).open : false) });
 
   return (
     <>
       {source.frontmatter && <Notice>{frontmatterNotice}</Notice>}
+      {editor && finding && <FindReplacePanel editor={editor} />}
       <EditorContent editor={editor} />
       {editor && !readOnly && open && (
         <PageMenu editor={editor} store={store} open={open} blockItems={blockItems} linkSources={linkSources} />

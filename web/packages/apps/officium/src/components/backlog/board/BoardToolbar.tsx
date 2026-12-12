@@ -13,6 +13,7 @@ export interface BoardToolbarProps {
   inTheater: boolean;
   projectId: string;
   filters: BoardFilters;
+  facetsLoaded: boolean;
   epics: string[];
   tags: string[];
   assignees: Assignee[];
@@ -25,7 +26,7 @@ export interface BoardToolbarProps {
   setReportOpen: (open: boolean) => void;
   setNewCardOpen: (open: boolean) => void;
   /** False for a viewer of the project. */
-  canCreate: boolean;
+  canCreate: boolean | null;
 }
 
 /** The search, sort and filter bar, with every filter change recording where the cards are first. */
@@ -33,6 +34,7 @@ export function BoardToolbar({
   inTheater,
   projectId,
   filters,
+  facetsLoaded,
   epics,
   tags,
   assignees,
@@ -85,6 +87,7 @@ export function BoardToolbar({
       onToggleStatuses={setActiveStatuses}
       activePriorities={activePriorities}
       onTogglePriorities={lifting(setActivePriorities)}
+      facetsLoaded={facetsLoaded}
       epics={epics}
       epicFilter={epicFilter}
       onEpicFilter={lifting(setEpicFilter)}

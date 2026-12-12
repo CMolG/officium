@@ -20,7 +20,7 @@ export {
 } from "./calendar-dates";
 export { dayKey, gridRange, instantAt, startOfDayInstant, zoneOffsetMs, zoneWallClock } from "./calendar-zone";
 export { calendarFormats, firstDayOfWeek, resolveCalendarLocale, type CalendarFormats } from "./calendar-locale";
-export { type CalendarItem, daysFrom, eventsByDay, nextUp } from "./calendar-events";
+export { type CalendarItem, daysFrom, departures, eventsByDay, nextUp } from "./calendar-events";
 export { nextFocusedDay } from "./calendar-keys";
 export {
   type CalendarDraft,

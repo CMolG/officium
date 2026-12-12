@@ -25,9 +25,12 @@ public final class GithubEvents {
             List<String> paths) {
     }
 
-    /** {@code branch} is null for a tag push, which links nothing. */
+    /**
+     * {@code branch} is null for a tag push, which links nothing. {@code forced} and {@code after} (the new tip)
+     * are what the protected-paths reader needs: a forced push rewrote history, so its commit list is not the diff.
+     */
     public record Push(String repo, String repoUrl, String branch, String defaultBranch, boolean deleted,
-            String pusher, List<Commit> commits) {
+            String pusher, List<Commit> commits, boolean forced, String after) {
 
         public boolean toDefaultBranch() {
             return branch != null && branch.equals(defaultBranch);
@@ -69,7 +72,8 @@ public final class GithubEvents {
         return new Push(repo(repository), repository.path("html_url").asText(""),
                 ref.startsWith(HEADS) ? ref.substring(HEADS.length()) : null,
                 repository.path("default_branch").asText(""), payload.path("deleted").asBoolean(false),
-                text(payload.path("pusher").path("name"), payload.path("sender").path("login")), commits);
+                text(payload.path("pusher").path("name"), payload.path("sender").path("login")), commits,
+                payload.path("forced").asBoolean(false), payload.path("after").asText(""));
     }
 
     public static PullRequest pullRequest(JsonNode payload) {

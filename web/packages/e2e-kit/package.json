@@ -43,6 +43,14 @@
       "types": "./src/images.ts",
       "default": "./src/images.ts"
     },
+    "./caret": {
+      "types": "./src/caret.ts",
+      "default": "./src/caret.ts"
+    },
+    "./stability": {
+      "types": "./src/stability.ts",
+      "default": "./src/stability.ts"
+    },
     "./fonts": {
       "types": "./src/fonts.ts",
       "default": "./src/fonts.ts"

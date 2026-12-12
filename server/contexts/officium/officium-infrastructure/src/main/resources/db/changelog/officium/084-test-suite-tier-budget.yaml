@@ -1,0 +1,16 @@
+databaseChangeLog:
+  # JAVA-2351: a suite result carries its tier, its budget, its cpu time and whether it was carried.
+  # Expand only: nullable columns and one with a default, so the previous release's inserts and reads keep working.
+  - changeSet:
+      id: 084-test-suite-tier-budget
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_test_suite_result
+                add column if not exists tier varchar(40),
+                add column if not exists budget_seconds double precision,
+                add column if not exists budget_measure varchar(8),
+                add column if not exists cpu_seconds double precision,
+                add column if not exists carried boolean not null default false;

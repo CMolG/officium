@@ -131,9 +131,10 @@ export class ApiDocs extends ApiOrganization {
     return this.request<TestRun[]>(`/projects/${projectId}/tests/runs${qs}`);
   }
 
-  async listTestSuites(projectId: string, query: { suite?: string; points?: number } = {}): Promise<SuiteTrend[]> {
+  async listTestSuites(projectId: string, query: { suite?: string; tier?: string; points?: number } = {}): Promise<SuiteTrend[]> {
     const params = new URLSearchParams();
     if (query.suite) params.set("suite", query.suite);
+    if (query.tier) params.set("tier", query.tier);
     if (query.points) params.set("points", String(query.points));
     const qs = params.toString() ? `?${params}` : "";
     return this.request<SuiteTrend[]>(`/projects/${projectId}/tests/suites${qs}`);

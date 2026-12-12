@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
-import { ConfigPendingView } from "@/components/configuration/ConfigPendingView";
+import { GlossaryView } from "@/components/configuration/glossary/GlossaryView";
 
 export const metadata: Metadata = {
   title: "Officium — Glossary",
 };
 
-export default function GlossaryPage() {
-  return <ConfigPendingView section="glossary" />;
+export default async function GlossaryPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <GlossaryView projectId={projectId} />;
 }

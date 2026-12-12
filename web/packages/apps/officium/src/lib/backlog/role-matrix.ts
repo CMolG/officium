@@ -30,8 +30,9 @@ export function cellOf(matrix: RoleMatrix, { kind, row, phase }: CellRef): strin
   return matrix[kind][row]?.[phase] ?? [];
 }
 
+/** Whether two cells hold the same roles. Order carries no meaning: the server unions them into a set (JAVA-402). */
 function sameRoles(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((role, i) => role === b[i]);
+  return a.length === b.length && a.every((role) => b.includes(role));
 }
 
 /** The mods a cell mounts (card://JAVA-1569): `matrix.mods[row][phase]`, whatever the role, for a category row or a signal. */
@@ -46,7 +47,10 @@ export function withMods(matrix: RoleMatrix, { row, phase }: CellRef, mods: stri
 }
 
 /** Whether two cells hold the same mods in the same order. */
-export const sameMods = sameRoles;
+export function sameMods(a: readonly string[], b: readonly string[]): boolean {
+  // Order counts: ModRules.resolve keeps the first of two mods that exclude each other.
+  return a.length === b.length && a.every((mod, i) => mod === b[i]);
+}
 
 /** Why `mod` cannot be added to a cell that holds `cell`, in words, or null when it can. */
 export function modError(mod: string, cell: readonly string[]): string | null {
@@ -68,7 +72,8 @@ export function withCell(matrix: RoleMatrix, cell: CellRef, roles: string[]): Ro
 function eachCell(a: RoleMatrix, b: RoleMatrix, visit: (cell: CellRef) => void) {
   for (const kind of ["categories", "signals"] as const) {
     // A row that only holds mods (card://JAVA-1569) is a cell too: its kind is the one the row belongs to.
-    const modRows = [...Object.keys(a.mods ?? {}), ...Object.keys(b.mods ?? {})].filter((row) => (row in a.signals || row in b.signals) === (kind === "signals"));
+    // `excluded` is the server's per-phase exclusion list (card://JAVA-2611), not a row of cells.
+    const modRows = [...Object.keys(a.mods ?? {}), ...Object.keys(b.mods ?? {})].filter((row) => row !== "excluded" && (row in a.signals || row in b.signals) === (kind === "signals"));
     const rows = new Set([...Object.keys(a[kind]), ...Object.keys(b[kind]), ...modRows]);
     for (const row of rows) for (const phase of PHASES) visit({ kind, row, phase });
   }
@@ -102,7 +107,7 @@ export function describeCell(matrix: RoleMatrix, cell: CellRef, roleName: (id: s
   const run = runCellOf(matrix, cell);
   const mods = modsOf(matrix, cell).length;
   const parts = [roles];
-  if (run) parts.push(`${modelLabel(run.model)} - ${run.effort}`);
+  if (run) parts.push(`${modelLabel(run.model)} - ${run.effort ?? "no effort"}`);
   if (mods > 0) parts.push(`${mods} ${mods === 1 ? "mod" : "mods"}`);
   return parts.join(" - ");
 }
@@ -204,7 +209,7 @@ export function withRunCell(matrix: RoleMatrix, { row, phase }: CellRef, run: Ru
 function sameRunCell(a: RunCell | null, b: RunCell | null): boolean {
   if (!a || !b) return a === b;
   const roles = (cell: RunCell) => Object.entries(cell.roles ?? {}).sort(([x], [y]) => x.localeCompare(y));
-  return a.model === b.model && a.effort === b.effort && JSON.stringify(roles(a)) === JSON.stringify(roles(b));
+  return a.model === b.model && a.effort === b.effort && (a.provider ?? "claude-code") === (b.provider ?? "claude-code") && JSON.stringify(roles(a)) === JSON.stringify(roles(b));
 }
 
 /** A model id in words: `claude-opus-5-5` -> "Opus 5.5"; an id it can't read stays as it is. */
@@ -214,8 +219,8 @@ export function modelLabel(id: string): string {
 }
 
 /** A run config in words, the way a cell shows it: "Opus 5.5 · xhigh". */
-export function runLabel(run: { model: string; effort: Effort }): string {
-  return `${modelLabel(run.model)} · ${run.effort}`;
+export function runLabel(run: { model: string; effort: Effort | null }): string {
+  return run.effort ? `${modelLabel(run.model)} · ${run.effort}` : modelLabel(run.model);
 }
 
 /** Why `model` cannot be a cell's model, in words, or null when it can (`RunConfig` on the server). */
@@ -227,7 +232,7 @@ export function modelError(model: string): string | null {
 
 function isValidRunConfig(run: unknown): boolean {
   const { model, effort } = (run ?? {}) as Partial<RunCell>;
-  return typeof model === "string" && modelError(model) === null && EFFORTS.includes(effort as Effort);
+  return typeof model === "string" && modelError(model) === null && (effort === null || EFFORTS.includes(effort as Effort));
 }
 
 /** `RoleMatrix.fromWire`'s checks: a row, phase or signal the default does not have, a role that

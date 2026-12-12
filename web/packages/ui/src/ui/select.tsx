@@ -4,12 +4,23 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "../lib/cn";
+import { COMPACT_CONTROL_BORDERED } from "../lib/control-density";
 import { FOCUS_RING } from "../lib/focus-ring";
 import { Glyph } from "./glyph";
 import { usePortalContainer } from "../lib/portal-container";
-import { SELECT_MAX_HEIGHT as MAX_HEIGHT, type SelectOption, type SelectProps } from "./select.shared";
+import { useSelectPlacement } from "./select-placement";
+import type { SelectOption, SelectProps } from "./select.shared";
 
 export type { SelectOption, SelectProps };
+
+function revealOption(panel: HTMLDivElement | null, index: number) {
+  const item = panel?.querySelectorAll<HTMLButtonElement>('[role="option"]:enabled')[index];
+  if (!panel || !item) return;
+  const top = item.offsetTop;
+  const bottom = top + item.offsetHeight;
+  if (top < panel.scrollTop) panel.scrollTop = top;
+  else if (bottom > panel.scrollTop + panel.clientHeight) panel.scrollTop = bottom - panel.clientHeight;
+}
 
 /**
  * Javadaba's dropdown: its own `listbox`, not the system's `<select>`.
@@ -38,7 +49,7 @@ export type { SelectOption, SelectProps };
  *       A `listbox` that only works with a mouse is worse than the native one, which
  *       did work.</li>
  *   <li><b>Layout contract</b>: the chevron sits at the trailing edge whatever the name's
- *       length; the trigger cuts a name that doesn't fit on one line with an ellipsis and
+ *       length; the trigger wraps when requested, otherwise it cuts a name that doesn't fit on one line with an ellipsis and
  *       carries the full name as its `title`; the open list is bounded to the viewport and
  *       wraps a long option label instead of running off the screen.</li>
  *   <li><b>Announcement contract</b>: while open the trigger carries `aria-controls` to the
@@ -57,13 +68,16 @@ export function Select({
   className,
   menuWidth,
   disabled,
+  size = "md",
+  wrapValue = false,
+  touchOptionTargets = false,
   ...rest
 }: SelectProps) {
   const [open, setOpen] = React.useState(false);
   const [focused, setFocused] = React.useState(0);
-  const [coords, setCoords] = React.useState({ top: 0, left: 0, width: 0, room: 0, above: false });
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = React.useState("");
   const container = usePortalContainer();
   const idPrefix = React.useId();
@@ -71,6 +85,16 @@ export function Select({
 
   const selectable = React.useMemo(() => options.filter((o) => !o.disabled), [options]);
   const selected = options.find((o) => o.value === value) ?? null;
+  const selectedIndex = Math.max(0, selectable.findIndex((option) => option.value === value));
+  const closeList = React.useCallback(() => {
+    setOpen(false);
+    setAnnouncement("");
+  }, []);
+  useSelectPlacement(open, triggerRef, panelRef, contentRef, container, menuWidth, closeList);
+
+  React.useLayoutEffect(() => {
+    if (open) revealOption(panelRef.current, selectedIndex);
+  }, [open, selectedIndex]);
 
   // The highlighted option, spoken on each keyboard move (WCAG 4.1.3): focus stays on the trigger,
   // so a screen reader hears nothing while the highlight moves. A pointer hover says nothing.
@@ -78,62 +102,19 @@ export function Select({
     const option = selectable[index];
     if (option) setAnnouncement(`${option.label}${option.value === value ? ", selected" : ""}, ${index + 1} of ${selectable.length}`);
   };
-  const closeList = () => {
-    setOpen(false);
-    setAnnouncement("");
-  };
-
-  const place = React.useCallback(() => {
-    const el = triggerRef.current;
-    if (!el) return;
-    // Inside a portal container (a scaled `Theater` frame) `fixed` resolves against the frame,
-    // not the viewport: measure in the frame's box and undo its scale, or the panel lands
-    // offset by wherever the frame sits on the page.
-    const frame = container?.getBoundingClientRect();
-    const scale = frame && container!.offsetWidth ? frame.width / container!.offsetWidth : 1;
-    const box = el.getBoundingClientRect();
-    const originTop = frame?.top ?? 0;
-    const originLeft = frame?.left ?? 0;
-    const rightEdge = frame?.right ?? window.innerWidth;
-    const bottomEdge = frame?.bottom ?? window.innerHeight;
-    const spaceBelow = (bottomEdge - box.bottom) / scale;
-    const spaceAbove = (box.top - originTop) / scale;
-    const height = Math.min(MAX_HEIGHT, selectable.reduce((sum, o) => sum + (o.description ? 52 : 36), 8));
-    // Upward if it doesn't fit below: a panel that grows outside the viewport can't be browsed.
-    const above = spaceBelow < height && spaceAbove > spaceBelow;
-    setCoords({
-      top: above ? Math.max(8, spaceAbove - height - 6) : (box.bottom - originTop) / scale + 6,
-      left: (box.left - originLeft) / scale,
-      width: menuWidth ?? box.width / scale,
-      // The room to the viewport's right edge: a panel wider than it would run off the screen.
-      room: (rightEdge - box.left) / scale - 8,
-      above,
-    });
-  }, [selectable, menuWidth, container]);
-
   React.useEffect(() => {
     if (!open) return;
-    place();
     const closeOutside = (e: MouseEvent) => {
       if (
         !panelRef.current?.contains(e.target as Node) &&
         !triggerRef.current?.contains(e.target as Node)
       ) {
-        setOpen(false);
-        setAnnouncement("");
+        closeList();
       }
     };
-    // `true` on scroll: scroll events don't bubble up from an inner container, and the
-    // panel is `fixed` — without the capture phase it's left floating away from its trigger.
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
     document.addEventListener("mousedown", closeOutside);
-    return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-      document.removeEventListener("mousedown", closeOutside);
-    };
-  }, [open, place]);
+    return () => document.removeEventListener("mousedown", closeOutside);
+  }, [open, closeList]);
 
   // Inside a modal Dialog the panel sits outside the dialog's DOM (it is portaled), and Radix's
   // scroll lock cancels every wheel and touch scroll outside the dialog -- so a long list, like
@@ -171,12 +152,6 @@ export function Select({
     };
   }, [open]);
 
-  React.useEffect(() => {
-    if (!open || !panelRef.current) return;
-    const items = panelRef.current.querySelectorAll<HTMLElement>('[role="option"]');
-    items[focused]?.scrollIntoView({ block: "nearest" });
-  }, [open, focused]);
-
   const choose = (option: SelectOption) => {
     onChange(option.value);
     closeList();
@@ -186,15 +161,15 @@ export function Select({
   const moveTo = (index: number) => {
     setFocused(index);
     announce(index);
+    revealOption(panelRef.current, index);
   };
 
   const onKeyPress = (e: React.KeyboardEvent) => {
     if (!open) {
       if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
         e.preventDefault();
-        const start = Math.max(0, selectable.findIndex((o) => o.value === value));
-        setFocused(start);
-        announce(start);
+        setFocused(selectedIndex);
+        announce(selectedIndex);
         setOpen(true);
       }
       return;
@@ -238,32 +213,43 @@ export function Select({
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((a) => !a)}
+        onClick={() => {
+          if (open) closeList();
+          else {
+            setFocused(selectedIndex);
+            setOpen(true);
+          }
+        }}
         onKeyDown={onKeyPress}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        data-jd-floating-layer={open ? "" : undefined}
         aria-label={rest["aria-label"]}
         data-theater-target={rest["data-theater-target"]}
         title={selected?.label}
         className={cn(
           // The trigger IS a field (Lib-Controls § Select): 44 tall, the control border, the white
           // fill, the chevron at the trailing edge.
-          "inline-flex min-h-11 max-w-full min-w-0 flex-row items-center justify-between gap-2 rounded-[var(--radius-jd-control)] px-3.5 text-[15px] font-medium",
+          "inline-flex max-w-full min-w-0 flex-row items-center justify-between gap-2 font-medium",
+          size === "sm"
+            ? cn(COMPACT_CONTROL_BORDERED, "rounded-[var(--radius-jd-sm)] px-3 text-[13px]")
+            : "min-h-11 rounded-[var(--radius-jd-control)] px-3.5 text-[15px]",
           "border border-[color:var(--jd-control-border)] bg-[color:var(--jd-raised)] text-[color:var(--jd-ink)]",
           "transition-colors duration-[var(--jd-dur-fast)] hover:border-[color:var(--jd-ink)]",
           FOCUS_RING,
           "disabled:cursor-not-allowed disabled:border-[color:var(--jd-ink)]/20 disabled:bg-[color:var(--jd-card)] disabled:text-[color:var(--jd-ink)]/55",
+          wrapValue && "py-2 text-start",
           className,
         )}
       >
         <span className="flex min-w-0 flex-row items-center gap-2">
           {selected?.prefix}
-          <span className={cn("truncate", !selected && "text-[color:var(--jd-faint)]")}>
+          <span className={cn(wrapValue ? "min-w-0 wrap-anywhere whitespace-normal" : "truncate", !selected && "text-[color:var(--jd-faint)]")}>
             {selected?.label ?? placeholder}
           </span>
         </span>
-        <Glyph name="chevron-down" size={16} className={cn("transition-transform", open && "rotate-180")} />
+        <Glyph name="chevron-down" size={16} className={cn("transition-transform", wrapValue && "shrink-0", open && "rotate-180")} />
       </button>
       {/* Always mounted, so a change of its text is announced: a live region that appears with its text is not. */}
       <span aria-live="polite" className="sr-only">{announcement}</span>
@@ -282,64 +268,57 @@ export function Select({
             // body, so the panel must opt back in, and the Dialog treats a press here as inside
             // (see FLOATING_LAYER_ATTR in dialog.tsx).
             data-jd-floating-layer=""
-            style={{
-              pointerEvents: "auto",
-              position: "fixed",
-              top: coords.top,
-              left: coords.left,
-              minWidth: coords.width,
-              // `min-width` wins over `max-width` in CSS, so a trigger near the right edge keeps its own width.
-              maxWidth: coords.room,
-              maxHeight: MAX_HEIGHT,
-            }}
+            style={{ pointerEvents: "auto", position: "fixed", visibility: "hidden", scrollbarGutter: "stable" }}
             className={cn(
-              "z-[9999] overflow-y-auto rounded-[var(--radius-jd-md)] bg-[color:var(--jd-raised)] p-1 text-[color:var(--jd-ink)] shadow-[var(--jd-shadow-overlay)]",
+              "z-[9999] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[var(--radius-jd-md)] bg-[color:var(--jd-raised)] text-[color:var(--jd-ink)] shadow-[var(--jd-shadow-overlay)]",
               // It grows out of the trigger, from whichever edge it opened on. Entrance only,
               // on purpose: a listbox closes BECAUSE something was chosen, and a panel fading
               // out over the trigger would hide the value that just changed in it.
               "animate-jd-pop-in",
-              coords.above ? "origin-bottom" : "origin-top",
             )}
           >
-            {options.map((option, position) => {
-              const index = selectable.indexOf(option);
-              const active = option.value === value;
-              const labelId = `${idPrefix}-${position}-label`;
-              const descriptionId = option.description ? `${idPrefix}-${position}-description` : undefined;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  data-value={option.value}
-                  aria-labelledby={labelId}
-                  aria-describedby={descriptionId}
-                  disabled={option.disabled}
-                  onClick={() => choose(option)}
-                  onMouseEnter={() => index >= 0 && setFocused(index)}
-                  className={cn(
-                    "flex w-full flex-row items-center gap-3 rounded-[var(--radius-jd-control)] px-3 py-2.5 text-left text-sm transition-colors",
-                    "text-[color:var(--jd-ink)] hover:bg-[color:var(--jd-card)]",
-                    index === focused && "bg-[color:var(--jd-card)]",
-                    active && "font-semibold",
-                    // A disabled option keeps its place and its reason (the description), dimmed.
-                    option.disabled && "cursor-not-allowed text-[color:var(--jd-ink)]/50 hover:bg-transparent",
-                  )}
-                >
-                  {option.prefix}
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span id={labelId} className="break-words">{option.label}</span>
-                    {option.description && (
-                      <span id={descriptionId} className="text-xs text-[color:var(--jd-faint)]">
-                        {option.description}
-                      </span>
+            <div ref={contentRef} className="p-1">
+              {options.map((option, position) => {
+                const index = selectable.indexOf(option);
+                const active = option.value === value;
+                const labelId = `${idPrefix}-${position}-label`;
+                const descriptionId = option.description ? `${idPrefix}-${position}-description` : undefined;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    data-value={option.value}
+                    aria-labelledby={labelId}
+                    aria-describedby={descriptionId}
+                    disabled={option.disabled}
+                    onClick={() => choose(option)}
+                    onMouseEnter={() => index >= 0 && setFocused(index)}
+                    className={cn(
+                      "flex w-full flex-row items-center gap-3 rounded-[var(--radius-jd-control)] px-3 py-2.5 text-left text-sm transition-colors",
+                      touchOptionTargets && "pointer-coarse:min-h-11",
+                      "text-[color:var(--jd-ink)] hover:bg-[color:var(--jd-card)]",
+                      index === focused && "bg-[color:var(--jd-card)]",
+                      active && "font-semibold",
+                      // A disabled option keeps its place and its reason (the description), dimmed.
+                      option.disabled && "cursor-not-allowed text-[color:var(--jd-ink)]/50 hover:bg-transparent",
                     )}
-                  </span>
-                  {active && <Glyph name="check" className="ml-auto" />}
-                </button>
-              );
-            })}
+                  >
+                    {option.prefix}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span id={labelId} className="wrap-anywhere">{option.label}</span>
+                      {option.description && (
+                        <span id={descriptionId} className="wrap-anywhere text-xs text-[color:var(--jd-faint)]">
+                          {option.description}
+                        </span>
+                      )}
+                    </span>
+                    {active && <Glyph name="check" className="ml-auto" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>,
           container ?? document.body,
         )}

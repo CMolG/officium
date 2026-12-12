@@ -26,7 +26,8 @@ export interface TourTryIt {
 export interface TourStep {
   /** Names the step for `advanceTour(stepId)`. Defaults to its position. */
   id?: string;
-  /** CSS selector of the part to light. Omitted, or not on this screen: the step shows centered. */
+  /** CSS selector of the part to light. Missing targets center on desktop and skip on phones.
+   * Targetless steps stay centered. Explicit `when` and `prepare` steps keep their lifecycle. */
   target?: string;
   /** What this part is, in a few words. */
   title: string;
@@ -86,6 +87,8 @@ export interface TourDefinition {
   labels?: TourLabels;
   /** BCP 47 tag set on the card, when it differs from the page's. */
   lang?: string;
+  /** Selector for task controls to try in document order when the opener is gone. */
+  returnFocus?: string;
 }
 
 export const MIN_TOUR_STEPS = 2;

@@ -1,4 +1,13 @@
 import { enIntegrationGate } from "./en-integration-gate";
+import { studyEn } from "./en-study";
+import { enSystemaViews } from "./en-systema";
+import { enSystemaStatistics } from "./en-systema-statistics";
+import { enGlossary } from "./en-glossary";
+import { enObservability } from "./en-observability";
+import { enProtectedPaths } from "./en-protected-paths";
+import { enWakeReasons } from "./en-wake-reasons";
+import { enPrecedenceBackfill } from "./en-precedence-backfill";
+import { enPrecedenceTemplates } from "./en-precedence-templates";
 
 /**
  * Officium's own words in English, the default (JAVA-1145). Today only the summons speaks the
@@ -6,6 +15,7 @@ import { enIntegrationGate } from "./en-integration-gate";
  * error, not a blank button.
  */
 export const en = {
+  study: studyEn,
   summons: {
     needsYou: "Your agent needs you",
     form: "Form",
@@ -24,6 +34,12 @@ export const en = {
     loadFailedHelp: "We'll try again in a moment.",
     retry: "Retry",
     closeAnswer: "Close",
+    elsewhere: {
+      heading: (project: string) => `${project} needs you`,
+      headingUnnamed: "Another project needs you",
+      count: (count: number) => (count === 1 ? "1 item is waiting for you" : `${count} items are waiting for you`),
+      open: "Open project",
+    },
     toasts: {
       dismiss: "Dismiss",
       region: "Notifications",
@@ -36,7 +52,9 @@ export const en = {
     navigation: "Systema sections",
     openSections: "Sections",
     closeSections: "Close sections",
-    entries: { "system-design": "System design" },
+    entries: { "system-design": "System design", "control-branches": "Control branches", coverage: "Coverage", statistics: "Statistics" },
+    ...enSystemaViews,
+    ...enSystemaStatistics,
   },
   rankedBy: { heading: "Ranked by", position: (n: number, of: number) => `Rule ${n} of ${of}`, link: "See the rule" },
   configuration: {
@@ -51,14 +69,22 @@ export const en = {
       "work-rules": "Work rules",
       precedence: "Precedence",
       "integration-gate": "Integration gate",
+      "protected-paths": "Protected paths",
       sharing: "Sharing",
       capabilities: "Capabilities",
       "wake-reasons": "Wake reasons",
+      observability: "Observability",
       glossary: "Glossary",
       roles: "Roles",
       categories: "Categories",
     },
     integrationGate: enIntegrationGate,
+    wakeReasons: enWakeReasons,
+    glossary: enGlossary,
+    protectedPaths: enProtectedPaths,
+    observability: enObservability,
+    precedenceBackfill: enPrecedenceBackfill,
+    precedenceTemplates: enPrecedenceTemplates,
     needsProject: "Needs a project",
     backToBoard: "Back to the board",
     chooseProject: {

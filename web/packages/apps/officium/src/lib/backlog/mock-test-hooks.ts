@@ -1,13 +1,17 @@
 "use client";
 
+import type { TestRun } from "./test-history-types";
 import { getSharedBacklogRepository } from "./memory-repository";
 import type { CardRequest } from "./card-requests";
 import { autoloopMockHooks, type AutoloopMockHooks } from "./mock-autoloop-hooks";
+import type { DocInsightsMode } from "./memory/doc-insights";
 import { docMockHooks } from "./mock-doc-hooks";
+import type { DocAnswerMode } from "./memory/doc-search";
 import { profileMockHooks, type ProfileMockHooks } from "./mock-profile-hooks";
 import { presenceMockHooks } from "./mock-presence-hooks";
 import type { CardPrecedence } from "./precedence";
 import { requestMockHooks } from "./mock-request-hooks";
+import { spendCapMockHooks } from "./mock-spend-cap-hooks";
 import { cardAgentMockHooks } from "./mock-card-agent-hooks";
 import {
   isConflict,
@@ -53,7 +57,7 @@ export interface OfficiumMockHooks extends ProfileMockHooks, AutoloopMockHooks {
    *  links it as blocking each key in `unblocks`. */
   simulateAgentRequestHuman(
     projectId: string,
-    input: { title: string; why: string; steps: string; doneWhen: string; unblocks: string[] },
+    input: { title: string; why: string; steps: string; doneWhen: string; unblocks: string[]; reason?: string },
   ): Promise<Card>;
   /** Mirrors `cards.setActivelyWorking` (officium-api.md §5), as an agent. */
   simulateAgentWorking(projectId: string, cardKey: string, activelyWorking: boolean): Promise<void>;
@@ -123,7 +127,7 @@ export interface OfficiumMockHooks extends ProfileMockHooks, AutoloopMockHooks {
    *  pipeline token (officium-api.md §8.12). Answers the run's id. */
   simulateTestRun(
     token: string,
-    run: { ref: string; branch?: string; machine?: string; startedAt: string; suites: { name: string; ok: boolean; seconds: number }[] },
+    run: { ref: string; branch?: string; machine?: string; startedAt: string; suites: TestRun["suites"] },
   ): string;
   /** Mirrors `cards.link` type `blocks`, as an agent: `blockerKey` blocks `blockedKey` (JAVA-1114). */
   simulateAgentBlocks(projectId: string, blockerKey: string, blockedKey: string): Promise<void>;
@@ -134,7 +138,7 @@ export interface OfficiumMockHooks extends ProfileMockHooks, AutoloopMockHooks {
   /** Mirrors `cards.move`, as an agent, to the end of the column (JAVA-1114). */
   simulateAgentMove(projectId: string, cardKey: string, status: Status): Promise<void>;
   /** Mirrors `cards.requestAction` (JAVA-1122), as an agent: asks the person for one quick action. */
-  simulateAgentRequestAction(projectId: string, cardKey: string, input: { action: string; detail?: string; why?: string }): CardRequest;
+  simulateAgentRequestAction(projectId: string, cardKey: string, input: { action: string; detail?: string; why?: string; kind?: CardRequest["kind"] }): CardRequest;
   /** Mirrors `cards.closeRequest`, as an agent: it is done with the request, answered or not. */
   simulateAgentCloseRequest(projectId: string, cardKey: string): void;
   /** The person answers a request from ANOTHER session: this page learns of it only through the live channel. */
@@ -150,6 +154,12 @@ export interface OfficiumMockHooks extends ProfileMockHooks, AutoloopMockHooks {
   /** Holds `method`'s calls pending until called again with `false`: the loading state, or a page save
    *  in flight (`upsertDoc`), seen. */
   simulateReadHold(method: string, held: boolean): void;
+  /** AI answers over the pages (JAVA-812): the flag off, or the refusal the API gives (free plan, cap, provider down). */
+  simulateDocAnswers(mode: DocAnswerMode): void;
+  /** Page views (JAVA-810): `small` too few members, `uncounted` opens are not counted, `failing` the read errors. */
+  simulateDocInsights(mode: DocInsightsMode): void;
+  /** The vote an answer got: `true` helpful, `false` not helpful, `null` none. */
+  readDocAnswerVote(answerId: string): boolean | null;
   /** The signed-in person as an editor or viewer of a project, not its owner (JAVA-243). */
   simulateCallerRole(projectId: string, role: Role): void;
   /** The owner's collaborators against the cap (JAVA-1009): at the cap a new person is refused, and
@@ -157,11 +167,17 @@ export interface OfficiumMockHooks extends ProfileMockHooks, AutoloopMockHooks {
   simulateCollaboratorQuota(quota: CollaboratorQuota | null): void;
   /** The repositories (`owner/repo`) the demo's GitHub says feed the project: the pipeline dialog shows them. */
   simulateGithubConnected(projectId: string, repos: string[]): void;
+  /** What the repository's GitHub App installation granted for Issues: `missing` shows the approval link and refuses On. */
+  simulateGithubIssuesPermission(repo: string, state: "granted" | "missing" | "unknown"): void;
   /** The repositories (`owner/repo`) the caller may connect to the project: Connect moves one to the connected list. */
   simulateGithubAvailable(projectId: string, repos: string[]): void;
   /** Mirrors `projects.setRoleMatrix` (officium-api.md §8.9) from another session, against the
    *  version it reads first: the change reaches this page only through the live channel. */
   simulateRoleMatrixSave(projectId: string, overrides: RoleMatrix): Promise<void>;
+  /** The card's unattended run passed its cap and was stopped (card://JAVA-2157): it shows the spend and the three answers. */
+  simulateSpendCapStop(cardKey: string, spent: number, cap: number): void;
+  /** The owner turned the project's spend caps on, with a default cap per category. */
+  simulateSpendCapsOn(projectId: string, defaults: Record<string, number>): Promise<void>;
   /** Mirrors `projects.roleMatrix`: what the project has saved, as the MCP would answer it. */
   readRoleMatrix(projectId: string): Promise<RoleMatrixView>;
   /** Mirrors `cards.create` for one card, as an agent, with its category and status. */
@@ -185,18 +201,20 @@ declare global {
   }
 }
 
+/** The body `CardService.renderRequestHumanBody` writes on the API, with the `Wakes a person:` line a `reason` adds. */
+function requestHumanBody(input: { why: string; steps: string; doneWhen: string; unblocks: string[]; reason?: string }): string {
+  const unblocks = input.unblocks.length ? input.unblocks.map((key) => `- ${key}`).join("\n") : "(none)";
+  const wakes = input.reason ? `\n\nWakes a person: ${input.reason}` : "";
+  return `## Why this needs you\n${input.why}\n\n## Steps\n${input.steps}\n\n## Done when\n${input.doneWhen}\n\n## Unblocks\n${unblocks}${wakes}`;
+}
+
 export function installMockTestHooks(): void {
   if (typeof window === "undefined" || window.__OFFICIUM_MOCK__) return;
   const repository = getSharedBacklogRepository();
 
   window.__OFFICIUM_MOCK__ = {
     async simulateAgentRequestHuman(projectId, input) {
-      // The body `CardService.renderRequestHumanBody` writes on the API.
-      const description =
-        `## Why this needs you\n${input.why}\n\n`
-        + `## Steps\n${input.steps}\n\n`
-        + `## Done when\n${input.doneWhen}\n\n`
-        + `## Unblocks\n${input.unblocks.length ? input.unblocks.map((key) => `- ${key}`).join("\n") : "(none)"}`;
+      const description = requestHumanBody(input);
       let card = await repository.createCard(
         projectId,
         { title: input.title, description, executor: "human", status: "todo" },
@@ -267,6 +285,7 @@ export function installMockTestHooks(): void {
       return repository.ingestTestRun(token, run).id;
     },
     ...requestMockHooks(repository, AGENT),
+    ...spendCapMockHooks(repository),
     repositoryCalls() {
       return { ...repository.calls };
     },
@@ -284,6 +303,9 @@ export function installMockTestHooks(): void {
     },
     simulateGithubConnected(projectId, repos) {
       repository.setGithubConnected(projectId, repos);
+    },
+    simulateGithubIssuesPermission(repo, state) {
+      repository.setGithubIssuesPermission(repo, state);
     },
     simulateGithubAvailable(projectId, repos) {
       repository.setGithubAvailable(projectId, repos);

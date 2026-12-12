@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * A person's work profile (card://JAVA-1524): a named distribution of roles, models and efforts over the role
  * matrix's cells, kept as an overlay on Officium's defaults, the same shape as a project's own overrides. A
  * project's owner activates one of theirs, and the project's matrix becomes defaults, then the profile, then the
- * project's own cells. {@code builtin} profiles (Claude Standard, Claude Eco) exist for every account; editing one
+ * project's own cells. {@code builtin} profiles (Claude Standard, Claude Eco, Codex Standard, Codex Eco) exist for every account; editing one
  * keeps that account's copy, at {@code version} 1 and up, and a built-in nobody edited is at version 0.
  */
 public record WorkProfile(String id, String name, boolean builtin, RoleMatrix overrides, int version,

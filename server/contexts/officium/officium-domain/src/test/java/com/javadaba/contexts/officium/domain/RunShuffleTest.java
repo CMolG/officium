@@ -51,6 +51,15 @@ class RunShuffleTest {
     }
 
     @Test
+    void aCellOnAnotherProviderIsServedAsConfiguredAndNeverDrawn() {
+        RunConfig codex = new RunConfig("codex", "gpt-5-codex", Effort.LOW);
+        RunShuffle shuffle = RunShuffle.over(STANDARD);
+
+        IntStream.range(0, 200).forEach(i -> assertThat(
+                shuffle.apply(UUID.randomUUID(), Category.FEATURE, null, Status.DOING, codex)).isEqualTo(codex));
+    }
+
+    @Test
     void planningAnalysisAndReviewKeepTheirCell() {
         for (Status status : Set.of(Status.REFINE, Status.READY, Status.REVIEW)) {
             assertThat(drawsOver(ECO, Category.FEATURE, status, 200))

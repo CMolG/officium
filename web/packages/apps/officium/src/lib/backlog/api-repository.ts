@@ -1,5 +1,5 @@
 import type { BacklogRepository } from "./repository";
-import { ApiDocComments } from "./api/doc-comments";
+import { ApiCapabilityExecutions } from "./api/capability-executions";
 
 /**
  * `BacklogRepository` against the real API (JDB-226): `/officium/v1/**` per
@@ -30,4 +30,4 @@ import { ApiDocComments } from "./api/doc-comments";
  *    that are NOT `version_conflict` -- they throw as a normal `ApiError` instead of the
  *    `WriteResult` conflict shape, which is reserved for an actual stale `expectedVersion`.
  */
-export class ApiBacklogRepository extends ApiDocComments implements BacklogRepository {}
+export class ApiBacklogRepository extends ApiCapabilityExecutions implements BacklogRepository {}

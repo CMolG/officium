@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -15,12 +16,22 @@ import java.util.regex.Pattern;
  * every role that works the cell follows besides the ones its own sheet requires. Rows are the role matrix's row
  * keys (a category, or the spike's ux-ui subtype) and the {@link Signal} wire values, so a signal mounts its mods
  * on any card that carries it. A mod here is only an id, like a role: whether it exists is Fluxor's to say.
+ *
+ * <p>{@code excluded} (card://JAVA-2611) is each phase's mods no role, signal, workflow or cell may mount: applied
+ * last ({@link #without}), so an excluded mod never comes back. On the wire it is the reserved row
+ * {@value #EXCLUDED_ROW}; an overlay keeps the union of both sides (the work profile's and the project's).
  */
-public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
+public record ModMatrix(Map<String, Map<Phase, List<String>>> cells, Map<Phase, Set<String>> excluded) {
 
+    /** The wire row that carries {@link #excluded}, beside the category and signal rows. */
+    public static final String EXCLUDED_ROW = "excluded";
     static final Pattern MOD_ID = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final int MAX_MOD_ID = 64;
     static final int MAX_MODS_PER_CELL = 20;
+
+    public ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
+        this(cells, Map.of());
+    }
 
     public ModMatrix {
         Map<String, Map<Phase, List<String>>> copy = new LinkedHashMap<>();
@@ -32,6 +43,57 @@ public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
             });
         }
         cells = Collections.unmodifiableMap(copy);
+        Map<Phase, Set<String>> out = new EnumMap<>(Phase.class);
+        if (excluded != null) {
+            excluded.forEach((phase, ids) -> {
+                if (!ids.isEmpty()) {
+                    out.put(phase, Collections.unmodifiableSet(new LinkedHashSet<>(ids)));
+                }
+            });
+        }
+        excluded = Collections.unmodifiableMap(out);
+    }
+
+    /** The mods {@code phase} never mounts; empty when none. */
+    public Set<String> excluded(Phase phase) {
+        return phase == null ? Set.of() : excluded.getOrDefault(phase, Set.of());
+    }
+
+    /** This matrix with {@code ids} excluded in {@code phase} too. */
+    public ModMatrix excluding(Phase phase, String... ids) {
+        Map<Phase, Set<String>> more = new EnumMap<>(Phase.class);
+        excluded.forEach((p, set) -> more.put(p, new LinkedHashSet<>(set)));
+        more.computeIfAbsent(phase, p -> new LinkedHashSet<>()).addAll(List.of(ids));
+        return new ModMatrix(cells, more);
+    }
+
+    /** {@code mods} without the ones {@code phase} excludes, in their order: the last step of every composition. */
+    public List<String> without(Phase phase, List<String> mods) {
+        Set<String> out = excluded(phase);
+        return out.isEmpty() ? mods : mods.stream().filter(mod -> !out.contains(mod)).toList();
+    }
+
+    /** Both matrices' mods on every cell, this one's first, each once; the exclusions of both. */
+    public ModMatrix union(ModMatrix other) {
+        Map<String, Map<Phase, List<String>>> rows = new LinkedHashMap<>();
+        cells.forEach((row, byPhase) -> rows.put(row, new EnumMap<>(byPhase)));
+        other.cells.forEach((row, byPhase) -> byPhase.forEach((phase, ids) -> rows
+                .computeIfAbsent(row, r -> new EnumMap<>(Phase.class))
+                .merge(phase, ids, (a, b) -> List.copyOf(new LinkedHashSet<>(concat(a, b))))));
+        return new ModMatrix(rows, unionExcluded(other));
+    }
+
+    private Map<Phase, Set<String>> unionExcluded(ModMatrix other) {
+        Map<Phase, Set<String>> all = new EnumMap<>(Phase.class);
+        excluded.forEach((p, set) -> all.put(p, new LinkedHashSet<>(set)));
+        other.excluded.forEach((p, set) -> all.computeIfAbsent(p, x -> new LinkedHashSet<>()).addAll(set));
+        return all;
+    }
+
+    private static List<String> concat(List<String> a, List<String> b) {
+        List<String> all = new ArrayList<>(a);
+        all.addAll(b);
+        return all;
     }
 
     public static ModMatrix empty() {
@@ -50,7 +112,7 @@ public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
         cells.forEach((row, byPhase) -> rows.put(row, new EnumMap<>(byPhase)));
         override.cells.forEach((row, byPhase) -> rows.computeIfAbsent(row, r -> new EnumMap<>(Phase.class))
                 .putAll(byPhase));
-        return new ModMatrix(rows);
+        return new ModMatrix(rows, unionExcluded(override));
     }
 
     /** Wire shape: {@code {bug: {review: ["rule-enforcer"], ...}, touches-ui: {...}}}, rows in the matrix's order. */
@@ -64,6 +126,11 @@ public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
                 rows.put(row, wire);
             }
         }
+        if (!excluded.isEmpty()) {
+            Map<String, List<String>> wire = new LinkedHashMap<>();
+            excluded.forEach((phase, ids) -> wire.put(phase.wire(), List.copyOf(ids)));
+            rows.put(EXCLUDED_ROW, wire);
+        }
         return rows;
     }
 
@@ -74,7 +141,14 @@ public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
         }
         List<String> known = rowNames();
         Map<String, Map<Phase, List<String>>> cells = new LinkedHashMap<>();
+        Map<Phase, Set<String>> excluded = new EnumMap<>(Phase.class);
         rows.forEach((row, byPhase) -> {
+            if (EXCLUDED_ROW.equals(row)) {
+                if (byPhase != null) {
+                    byPhase.forEach((phase, ids) -> excluded.put(Phase.fromWire(phase), new LinkedHashSet<>(ids(ids))));
+                }
+                return;
+            }
             if (!known.contains(row)) {
                 throw invalid("Unknown mods row: " + row + ". One of: " + String.join(", ", known));
             }
@@ -84,7 +158,7 @@ public record ModMatrix(Map<String, Map<Phase, List<String>>> cells) {
             }
             cells.put(row, parsed);
         });
-        return new ModMatrix(cells);
+        return new ModMatrix(cells, excluded);
     }
 
     /** Every row a mod may be mounted on: the role matrix's rows, then the signals. */

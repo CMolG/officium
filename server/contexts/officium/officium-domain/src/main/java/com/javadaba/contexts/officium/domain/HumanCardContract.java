@@ -31,4 +31,35 @@ public final class HumanCardContract {
                 + "cards.create or cards.requestHuman), or say why it has none with a line \"No form: <reason>\" "
                 + "in its description.");
     }
+
+    /**
+     * Where the project keeps wake reasons (JAVA-1831), refuses an agent's {@code human} card that names none: a
+     * {@code reason} argument, or a {@code Wakes a person:} line. A person, a non-human card and an empty list
+     * return at once.
+     *
+     * @param reasonArg the {@code reason} argument, or {@code null}
+     * @return the reason's name to write as the description's line, or {@code null} when nothing needs writing
+     */
+    public static String requireReason(ActorKind actor, Executor executor, WakeReasons.Listing list,
+            String reasonArg, String description) {
+        if (actor != ActorKind.AGENT || executor != Executor.HUMAN || list == null || !list.enabled()) {
+            return null;
+        }
+        if (reasonArg != null && !reasonArg.isBlank()) {
+            return WakeReasons.find(list, reasonArg).map(WakeReasons.Reason::name)
+                    .orElseThrow(() -> required("reason \"" + reasonArg + "\" is not on the project's list.", list));
+        }
+        if (WakeReasons.named(list, description).isPresent()) {
+            return null;
+        }
+        throw required("a card that wakes a person names why.", list);
+    }
+
+    private static WakeReasons.RequiredException required(String what, WakeReasons.Listing list) {
+        return new WakeReasons.RequiredException("wake reason contract: " + what + " Give the reason argument "
+                + "(cards.requestHuman, cards.create, cards.setExecutor), or a line \"Wakes a person: <reason>\" in "
+                + "the description. The project's reasons: " + String.join("; ", list.reasons().stream()
+                        .map(r -> r.id() + " (" + r.name() + ")").toList())
+                + ".", list.reasons());
+    }
 }

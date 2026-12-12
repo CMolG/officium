@@ -1,6 +1,8 @@
 package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
+import com.javadaba.contexts.officium.domain.Phase;
 import com.javadaba.contexts.officium.domain.RoleMatrix;
+import com.javadaba.contexts.officium.domain.RunShuffle;
 import com.javadaba.contexts.officium.domain.WorkProfile;
 import com.javadaba.contexts.officium.domain.WorkProfiles;
 import com.javadaba.contexts.officium.domain.ports.WorkProfileRepository;
@@ -15,9 +17,12 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Work profiles (card://JAVA-1524): {@code officium_work_profile} and {@code officium_project_work_profile}. */
 @ApplicationScoped
@@ -75,12 +80,13 @@ public class JdbcWorkProfileRepository implements WorkProfileRepository {
     public Optional<Active> active(UUID projectId) {
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement("select account_id, profile_id, "
-                        + "activated_at, shuffle from officium_project_work_profile where project_id = ?")) {
+                        + "activated_at, shuffle, shuffle_phases from officium_project_work_profile "
+                        + "where project_id = ?")) {
             statement.setObject(1, projectId);
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next()
                         ? Optional.of(new Active(rows.getObject(1, UUID.class), rows.getString(2),
-                                rows.getTimestamp(3).toInstant(), rows.getBoolean(4)))
+                                rows.getTimestamp(3).toInstant(), rows.getBoolean(4), parsePhases(rows.getString(5))))
                         : Optional.empty();
             }
         } catch (SQLException ex) {
@@ -89,27 +95,45 @@ public class JdbcWorkProfileRepository implements WorkProfileRepository {
     }
 
     @Override
-    public void activate(UUID projectId, UUID accountId, String profileId, Instant at, Boolean shuffle) {
+    public void activate(UUID projectId, UUID accountId, String profileId, Instant at, Boolean shuffle,
+            Set<Phase> shufflePhases) {
         if (profileId == null) {
             update("delete from officium_project_work_profile where project_id = ?", projectId, null);
             return;
         }
+        String phases = shufflePhases == null ? null : writePhases(shufflePhases);
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement("insert into officium_project_work_profile "
-                        + "(project_id, account_id, profile_id, activated_at, shuffle) values (?, ?, ?, ?, "
-                        + "coalesce(?, false)) on conflict (project_id) do update set account_id = "
-                        + "excluded.account_id, profile_id = excluded.profile_id, activated_at = "
-                        + "excluded.activated_at, shuffle = coalesce(?, officium_project_work_profile.shuffle)")) {
+                        + "(project_id, account_id, profile_id, activated_at, shuffle, shuffle_phases) values "
+                        + "(?, ?, ?, ?, coalesce(?, false), coalesce(?, 'action,deploy')) on conflict (project_id) "
+                        + "do update set account_id = excluded.account_id, profile_id = excluded.profile_id, "
+                        + "activated_at = excluded.activated_at, shuffle = coalesce(?, "
+                        + "officium_project_work_profile.shuffle), shuffle_phases = coalesce(?, "
+                        + "officium_project_work_profile.shuffle_phases)")) {
             statement.setObject(1, projectId);
             statement.setObject(2, accountId);
             statement.setString(3, profileId);
             statement.setTimestamp(4, Timestamp.from(at));
             statement.setObject(5, shuffle, Types.BOOLEAN);
-            statement.setObject(6, shuffle, Types.BOOLEAN);
+            statement.setString(6, phases);
+            statement.setObject(7, shuffle, Types.BOOLEAN);
+            statement.setString(8, phases);
             statement.executeUpdate();
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to activate a work profile on " + projectId, ex);
         }
+    }
+
+    /** The phases as their wires, comma-joined in phase order. */
+    private static String writePhases(Set<Phase> phases) {
+        return Arrays.stream(Phase.values()).filter(phases::contains).map(Phase::wire)
+                .collect(Collectors.joining(","));
+    }
+
+    private static Set<Phase> parsePhases(String stored) {
+        return stored == null || stored.isBlank()
+                ? RunShuffle.DEFAULT_PHASES
+                : Arrays.stream(stored.split(",")).map(Phase::fromWire).collect(Collectors.toUnmodifiableSet());
     }
 
     private void update(String sql, UUID id, String profileId) {

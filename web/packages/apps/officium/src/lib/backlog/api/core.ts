@@ -2,6 +2,8 @@ import { apiUrl } from "@javadaba/sdk/platform";
 import { ApiError } from "../api-error";
 import { type CardRequest, type RequestAnswer, answerCall, requestsPath } from "../card-requests";
 import { type LiveChannel, openChannel } from "../live-channel";
+import { invalidateCardDetail } from "../local-store/detail-store";
+import { assertAvailable } from "../../local-gate";
 import type { ChangeEvent, LiveStatus, WriteResult } from "../types";
 
 export class ApiCore {
@@ -12,6 +14,7 @@ export class ApiCore {
   // ---- transport ---------------------------------------------------------------------------
 
   protected async request<T>(path: string, init?: RequestInit): Promise<T> {
+    assertAvailable(path);
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, {
@@ -24,12 +27,17 @@ export class ApiCore {
     }
     const body = parseBody(await res.text());
     if (!res.ok) throw failure(res, body);
+    if (init?.method && init.method !== "GET") {
+      const card = /^\/projects\/([^/]+)\/cards\/([^/?]+)/.exec(path);
+      if (card) await invalidateCardDetail(card[1], decodeURIComponent(card[2])).catch(() => undefined);
+    }
     return body as T;
   }
 
   /** A binary answer (JAVA-1657's backlog zip): its bytes, and the filename the server named in
    *  `Content-Disposition`. Its errors read exactly like `request`'s. */
   protected async download(path: string): Promise<{ blob: Blob; filename: string }> {
+    assertAvailable(path);
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, { credentials: "include" });
@@ -62,7 +70,9 @@ export class ApiCore {
 
   async answerRequest(projectId: string, requestId: string, answer: RequestAnswer, note?: string): Promise<CardRequest> {
     const [path, init] = answerCall(projectId, requestId, answer, note);
-    return this.request<CardRequest>(path, init);
+    const request = await this.request<CardRequest>(path, init);
+    await invalidateCardDetail(projectId, request.cardId).catch(() => undefined);
+    return request;
   }
 
   // ---- live updates (officium-api.md §4) --------------------------------------------------------

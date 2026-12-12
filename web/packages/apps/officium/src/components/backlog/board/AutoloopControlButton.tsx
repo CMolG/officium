@@ -10,6 +10,13 @@ import { GateWhy } from "./GateWhy";
 import { GATE_BANNER_ID } from "./IntegrationGateBanner";
 
 const GATE_REASON = "The autoloop starts again once the control branch is merged into main. The banner above says what to merge.";
+const FAULT_WHAT = {
+  "wsl-hung": "WSL is not answering",
+  "loop-stalled": "the loop stopped moving",
+  "docker-down": "Docker is down",
+  "dev-api-down": "the dev API is down",
+} as const;
+const FAULT_RUNG = { "stop-loop": "stopping the loop", "wsl-shutdown": "restarting WSL", "reset-service": "resetting the WSL service", restore: "restoring the machine" } as const;
 const OFFLINE_REASON = "No autoloop of yours is beating on this project. Start one in standby with /autoloop standby and this button starts it.";
 
 /**
@@ -56,6 +63,16 @@ export function AutoloopControlButton({ canWrite }: { canWrite: boolean }) {
     : state === "unknown" ? "Couldn't read the autoloop's state. It tries again in a moment."
     : state === "offline" ? OFFLINE_REASON
     : !canWrite ? "Only an editor or the owner can start or stop the autoloop."
+    : null;
+  const faulty = (status?.loops ?? []).find((loop) => loop.fault);
+  const faultLine = faulty?.fault
+    ? `${faulty.machine}: ${FAULT_WHAT[faulty.fault.kind]}, ${
+        faulty.fault.phase === "gave-up" ? "the watcher could not repair it and needs you" : faulty.fault.rung ? `repairing (${FAULT_RUNG[faulty.fault.rung]})` : "detected"
+      }`
+    : null;
+  const paused = (status?.loops ?? []).find((loop) => loop.pause && loop.state !== "offline");
+  const pauseLine = paused?.pause
+    ? `Paused for a heavy run by ${paused.pause.slot === null ? "the person" : `slot ${paused.pause.slot}`}${paused.pause.card ? ` (${paused.pause.card})` : ""}`
     : null;
   const waiting = pending === "start" ? "Autoloop · starting" : pending === "stop" ? "Autoloop · stopping" : null;
 
@@ -107,6 +124,17 @@ export function AutoloopControlButton({ canWrite }: { canWrite: boolean }) {
         <Text id={reasonId} role={explained ? "status" : undefined} data-testid="autoloop-reason"
           className={explained ? "basis-full text-xs text-[color:var(--jd-muted)] sm:basis-auto" : "sr-only"}>
           {reason}
+        </Text>
+      )}
+      {faultLine && (
+        <Text role="status" data-testid="autoloop-fault" data-phase={faulty?.fault?.phase}
+          className={`basis-full text-xs font-medium sm:basis-auto ${faulty?.fault?.phase === "gave-up" ? "text-destructive" : "text-[color:var(--jd-muted)]"}`}>
+          {faultLine}
+        </Text>
+      )}
+      {pauseLine && (
+        <Text role="status" data-testid="autoloop-pause" className="basis-full text-xs text-[color:var(--jd-muted)] sm:basis-auto">
+          {pauseLine}
         </Text>
       )}
       {problem && (

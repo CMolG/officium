@@ -92,6 +92,7 @@ public class JdbcDocMoveRepository implements DocMoveRepository {
             statement.executeUpdate();
         }
         DocLinkWrites.replace(connection, projectId, pageId, version, DocLinks.extract(moved.to(), body));
+        DocFrontmatterWrites.replace(connection, pageId, version, body);
     }
 
     /** Rewrites the path of a layout row in place: its identity (and what refers to it) stays. */

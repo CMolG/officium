@@ -3,6 +3,7 @@
 import { Button, Note } from "@javadaba/ui";
 
 import { ExecutionModeSetting } from "./ExecutionModeSetting";
+import { SpendCapSetting } from "./SpendCapSetting";
 import { WorkRulesItems } from "./WorkRulesItems";
 import { QUOTA_STATE_ID, WorkRulesQuota } from "./WorkRulesQuota";
 import { MAX_ITEM_LENGTH, useWorkRules } from "./use-work-rules";
@@ -37,6 +38,7 @@ export function WorkRulesView({ projectId }: { projectId: string }) {
       lede="How agents pick their work on this project, and what they check before they finish."
     >
       {project && <ExecutionModeSetting projectId={projectId} isOwner={isOwner} />}
+      {project && <SpendCapSetting projectId={projectId} isOwner={isOwner} />}
 
       {loadError && !items && <ConfigLoadError title={copy.loadError} detail={loadError} retryLabel={copy.tryAgain} onRetry={retry} />}
       {!items && !loadError && <ConfigLoading label={copy.loading} />}

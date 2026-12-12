@@ -39,6 +39,16 @@ export const JAVADABA_LINKS: readonly ProductNavLink[] = [
 ] as const;
 
 /**
+ * Privacy and Terms, shown by every product footer (JAVA-601; Product Hunt's check F3, JAVA-569).
+ * They live on the landing, so they are plain cross-zone links. A product's own `legal` item with
+ * the same href relabels one (Tributa's Spanish) instead of repeating it.
+ */
+export const COMPANY_LEGAL_LINKS: readonly ProductNavLink[] = [
+  { label: "Privacy", href: "/privacy", plain: true },
+  { label: "Terms", href: "/terms", plain: true },
+] as const;
+
+/**
  * The rest of the house, as the Javadaba menu lists it under the launcher (Lib-Chrome): all apps,
  * the desktop, pricing and the calendar. Product pages and the footer use `JAVADABA_LINKS`; the menu
  * is the one place that names the desktop. Plain links: each route lives in another zone.

@@ -4,6 +4,7 @@ import com.javadaba.apps.api.account.AccountSession;
 import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.contexts.officium.application.ExecutionModeSettings;
 import com.javadaba.contexts.officium.domain.ExecutionMode;
+import com.javadaba.contexts.officium.domain.WorkflowAuthor;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;
@@ -43,11 +44,13 @@ public class OfficiumExecutionModeResource {
     public ExecutionModeSettings.SetView set(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, ModeRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
-        ModeRequest body = request == null ? new ModeRequest(0, null, null, false) : request;
+        ModeRequest body = request == null ? new ModeRequest(0, null, null, null, false) : request;
         return settings.set(account.accountId(), projectId, ExecutionMode.of(body.mode(), body.implementerRole()),
+                WorkflowAuthor.fromWire(body.workflowAuthor()),
                 body.expectedVersion(), body.dryRun(), OfficiumSession.actorOf(account));
     }
 
-    public record ModeRequest(int expectedVersion, String mode, String implementerRole, boolean dryRun) {
+    public record ModeRequest(int expectedVersion, String mode, String implementerRole,
+            String workflowAuthor, boolean dryRun) {
     }
 }

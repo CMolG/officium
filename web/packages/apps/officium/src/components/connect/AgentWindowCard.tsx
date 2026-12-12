@@ -7,7 +7,7 @@ import { Link } from "@javadaba/ui/navigation";
 
 import type { AgentWindow, AgentWindowState } from "../../lib/backlog/types";
 import { cardPath } from "../../lib/backlog/search-links";
-import { BLOCKED_REASON, NEAR_FULL, WINDOW_STATE, modelLine, windowName } from "../backlog/QueueToWindow";
+import { BLOCKED_REASON, NEAR_FULL, WINDOW_STATE, modelLine } from "../backlog/QueueToWindow";
 
 /** Waiting on you carries the warning, working the accent, the rest are quiet; the word and the shape say it first (Cfg-Integrations, "Reading the states"). */
 const STATE_TONE: Record<AgentWindowState, "warning" | "info" | "neutral"> = {
@@ -24,8 +24,7 @@ export const WINDOW_ORDER: readonly AgentWindowState[] = ["blocked", "working", 
  * One of the person's open agent windows (Cfg-Integrations, "Every window, and what it waits on"): its name and computer, its
  * state in words, why it is blocked, its card, cost, model, how full its context is, and its queue.
  */
-export function AgentWindowCard({ agentWindow: w, busy, onUnqueue }: { agentWindow: AgentWindow; busy: string | null; onUnqueue: (projectId: string, cardKey: string) => void }) {
-  const name = windowName(w);
+export function AgentWindowCard({ agentWindow: w, name, busy, onUnqueue }: { agentWindow: AgentWindow; name: string; busy: string | null; onUnqueue: (projectId: string, cardKey: string) => void }) {
   const model = w.telemetry ? modelLine(w.telemetry) : null;
   return (
     <li className="flex flex-col gap-3 rounded-[var(--radius-jd-lg)] bg-[color:var(--jd-card)] p-4" data-state={w.state}>

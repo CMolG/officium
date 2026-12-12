@@ -27,7 +27,7 @@ export function RolePhaseSection({
   entries,
   onShowAll,
 }: {
-  phase: Phase;
+  phase: Phase | null;
   roles: string[];
   folded: boolean;
   catalog: RoleCatalog;
@@ -35,10 +35,12 @@ export function RolePhaseSection({
   onShowAll: () => void;
 }) {
   const listed = folded ? roles.slice(0, PREVIEW) : roles;
+  const headingId = `roles-${phase ?? "unassigned"}`;
+  const heading = phase ? `${PHASE_VERB[phase]} · ${PHASE_LABEL[phase]}` : "No board phase";
   return (
-    <section aria-labelledby={`roles-${phase}`} className="flex flex-col gap-2.5">
-      <h3 id={`roles-${phase}`} className={KICKER}>
-        {`${PHASE_VERB[phase]} · ${PHASE_LABEL[phase]} · ${roles.length} ${roles.length === 1 ? "role" : "roles"}`}
+    <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
+      <h3 id={headingId} className={KICKER}>
+        {`${heading} · ${roles.length} ${roles.length === 1 ? "role" : "roles"}`}
       </h3>
       <ul className="flex flex-col border-t border-[color:var(--jd-line)]">
         {listed.map((role) => {
@@ -49,9 +51,9 @@ export function RolePhaseSection({
                 href={roleSheetHref(role)}
                 data-testid="role-entry"
                 data-role={role}
-                className="flex min-h-14 flex-row items-center gap-3.5 px-1 py-2.5 hover:bg-muted"
+                className="flex min-h-14 flex-row flex-wrap items-center gap-x-3.5 gap-y-2 px-1 py-2.5 hover:bg-muted"
               >
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-1 basis-56 flex-col">
                   <Text className="font-bold">{roleLabel(role)}</Text>
                   <RoleTagline role={role} catalog={catalog} entries={entries} />
                 </div>

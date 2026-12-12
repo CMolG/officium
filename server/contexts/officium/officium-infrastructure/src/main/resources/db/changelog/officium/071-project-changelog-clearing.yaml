@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-2212: a project opt-in so the board keeps one routine card open to clear the documentation changelog.
+  # Expand only: a new table the previous release ignores; a project with no row keeps today's behavior (off).
+  - changeSet:
+      id: 071-project-changelog-clearing
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_project_changelog_clearing (
+                project_id uuid primary key references officium_project (id) on delete cascade,
+                enabled boolean not null,
+                version integer not null,
+                updated_at timestamptz not null,
+                updated_by jsonb
+              );

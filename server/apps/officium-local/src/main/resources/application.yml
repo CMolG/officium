@@ -34,9 +34,15 @@ officium:
     token: ${OFFICIUM_LOCAL_TOKEN:}
   search:
     provider: ${OFFICIUM_SEARCH_PROVIDER:roaring}
+  telemetry:
+    # Local may export traces to a plain-http collector on this machine.
+    allow-insecure: true
 
 javadaba:
+  net:
+    # One person, one machine: a collector on localhost is the normal target of the trace export.
+    allow-non-public-targets: true
   officium:
     # Used in links an agent is handed (heartbeat setup, machine connect).
     app-url: ${OFFICIUM_APP_URL:http://localhost:3000}
-    public-api-url: ${OFFICIUM_PUBLIC_API_URL:http://localhost:8080}
+    public-api-url: ${OFFICIUM_PUBLIC_API_URL:http://127.0.0.1:8190}

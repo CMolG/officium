@@ -1,5 +1,6 @@
 package com.javadaba.contexts.officium.application.mcp;
 
+import com.javadaba.contexts.officium.application.github.GithubIssueIntakeSettings;
 import com.javadaba.contexts.officium.application.github.GithubService;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.platform.mcp.McpOperation;
@@ -56,5 +57,21 @@ final class McpGithub {
                 (caller, params) -> github.disconnect(caller.accountId(), McpParams.uuid(params, "projectId"),
                         McpParams.requiredString(params, "repo"), caller.actor())));
         return list;
+    }
+
+    /** JAVA-2158: the owner's switch for the GitHub issues lane of a connected repository. */
+    static List<McpOperation<OfficiumCaller>> issueOperations(GithubIssueIntakeSettings issueIntake) {
+        return List.of(new McpOperation<>("github.setIssueIntake",
+                "Turns the GitHub issues lane of a connected repository on or off (off by default). While on, an "
+                        + "issue carrying `label` (default `officium`) becomes a card in Refine, third-party text "
+                        + "quoted, and the issue shows the card's phase. Owner only.",
+                WRITE, SCOPE_WRITE,
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "repo", McpSchemas.string(),
+                        "enabled", McpSchemas.bool(), "label", McpSchemas.string()),
+                        List.of("projectId", "repo", "enabled")),
+                Map.of("projectId", EX_PROJECT, "repo", "cmolg/javadaba-webpage", "enabled", true),
+                (caller, params) -> issueIntake.set(caller.accountId(), McpParams.uuid(params, "projectId"),
+                        McpParams.requiredString(params, "repo"), McpParams.bool(params, "enabled", false),
+                        McpParams.string(params, "label", null))));
     }
 }

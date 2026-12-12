@@ -35,6 +35,17 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
         </dependency>
+        <!-- JAVA-2160: the trace export to a project's collector: guarded client, headers sealed. -->
+        <dependency>
+            <groupId>com.javadaba</groupId>
+            <artifactId>platform-http</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.javadaba</groupId>
+            <artifactId>platform-secrets</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- JAVA-476: every scheduled job runs once per slot across app-api instances. -->
         <dependency>
             <groupId>com.javadaba</groupId>

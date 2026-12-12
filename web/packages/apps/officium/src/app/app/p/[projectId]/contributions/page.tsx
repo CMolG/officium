@@ -14,7 +14,7 @@ export default async function ContributionsPage({ params }: { params: Promise<{ 
   // above it or `next build` aborts the route's prerender -- same reason as `search`/`report`.
   return (
     <Suspense fallback={null}>
-      <ContributionsView projectId={projectId} />
+      <ContributionsView key={projectId} projectId={projectId} />
     </Suspense>
   );
 }

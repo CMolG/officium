@@ -1,0 +1,32 @@
+databaseChangeLog:
+  # JAVA-1839: the uses of a capability on a card. Expand only: a new table the previous release never names.
+  - changeSet:
+      id: 095-capability-executions
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_capability_execution (
+                id uuid primary key,
+                project_id uuid not null,
+                card_id uuid not null references officium_card (id) on delete cascade,
+                card_key text not null,
+                capability text not null,
+                capability_version int not null,
+                approach text not null,
+                phase text not null,
+                role text not null,
+                actor jsonb not null,
+                artifact_url text,
+                openable_by uuid,
+                status text not null,
+                cost numeric,
+                cost_unit text,
+                duration_ms bigint,
+                created_at timestamptz not null
+              );
+              create index if not exists officium_capability_execution_project_idx
+                on officium_capability_execution (project_id, created_at desc);
+              create index if not exists officium_capability_execution_card_idx
+                on officium_capability_execution (card_id, created_at desc);

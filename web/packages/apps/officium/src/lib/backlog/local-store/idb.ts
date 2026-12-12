@@ -1,5 +1,5 @@
 /**
- * The browser's IndexedDB, as much as the board's copy needs: one database, two object stores,
+ * The browser's IndexedDB, as much as the board's copy needs: one database, three object stores,
  * and a read-modify-write in one transaction. No library: the platform API is enough (JAVA-1575).
  *
  * The database name carries the schema version, so a copy written by another version is never
@@ -7,11 +7,11 @@
  * device. Every call rejects when storage is unavailable (no `indexedDB`, a private window, a
  * blocked or full origin) and the caller falls back to a full load.
  */
-export const BOARD_STORE_SCHEMA = 1;
+export const BOARD_STORE_SCHEMA = 2;
 
 const DB_PREFIX = "officium-board-";
 const DB_NAME = `${DB_PREFIX}${BOARD_STORE_SCHEMA}`;
-const STORES = ["cards", "meta"] as const;
+const STORES = ["cards", "meta", "details"] as const;
 export type BoardStoreName = (typeof STORES)[number];
 
 let opening: Promise<IDBDatabase> | null = null;
@@ -26,7 +26,7 @@ async function dropOtherVersions(): Promise<void> {
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, BOARD_STORE_SCHEMA);
     request.onupgradeneeded = () => {
       for (const store of STORES) request.result.createObjectStore(store);
     };
@@ -80,6 +80,14 @@ export async function idbUpdate<T>(store: BoardStoreName, key: string, update: (
   await finished(tx);
 }
 
+/** Every key of a store, without reading the records. */
+export async function idbKeys(store: BoardStoreName): Promise<string[]> {
+  const tx = (await open()).transaction(store, "readonly");
+  const request = tx.objectStore(store).getAllKeys();
+  await finished(tx);
+  return request.result.map(String);
+}
+
 export async function idbClear(store: BoardStoreName): Promise<void> {
   const tx = (await open()).transaction(store, "readwrite");
   tx.objectStore(store).clear();
@@ -87,14 +95,35 @@ export async function idbClear(store: BoardStoreName): Promise<void> {
 }
 
 /** Deletes every record whose key `test` accepts, in one transaction. */
-export async function idbDeleteWhere(store: BoardStoreName, test: (key: string) => boolean): Promise<void> {
+export async function idbDeleteWhere(store: BoardStoreName, test: (key: string, value: unknown) => boolean): Promise<void> {
   const tx = (await open()).transaction(store, "readwrite");
   const cursor = tx.objectStore(store).openCursor();
   cursor.onsuccess = () => {
     const at = cursor.result;
     if (!at) return;
-    if (test(String(at.key))) at.delete();
+    if (test(String(at.key), at.value)) at.delete();
     at.continue();
+  };
+  await finished(tx);
+}
+
+/**
+ * Keeps the `keep` most recently used records whose key `test` accepts and deletes the rest, in one
+ * transaction. `usedAt` reads a record's last use; a record without one counts as the oldest.
+ */
+export async function idbTrim(store: BoardStoreName, test: (key: string) => boolean, keep: number, usedAt: (record: unknown) => number): Promise<void> {
+  const tx = (await open()).transaction(store, "readwrite");
+  const objects = tx.objectStore(store);
+  const seen: { key: IDBValidKey; usedAt: number }[] = [];
+  const cursor = objects.openCursor();
+  cursor.onsuccess = () => {
+    const at = cursor.result;
+    if (at) {
+      if (test(String(at.key))) seen.push({ key: at.key, usedAt: usedAt(at.value) });
+      at.continue();
+      return;
+    }
+    seen.sort((a, b) => b.usedAt - a.usedAt).slice(keep).forEach((old) => objects.delete(old.key));
   };
   await finished(tx);
 }

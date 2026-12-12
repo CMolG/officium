@@ -14,46 +14,66 @@ import java.util.UUID;
  * model's family, one down and one up, never above the profile's ceiling (the highest family its action and deploy
  * cells use), at low to xhigh effort. A profile whose action and deploy cells use one family only never leaves it:
  * Eco builds and deploys on Sonnet alone (card://JAVA-1884), so its draws vary the effort and nothing else, though it
- * plans on Opus (card://JAVA-2091): planning is not drawn, so it does not raise the ceiling. Refine, ready and review keep their cell, so
- * the review that judges the work stays the same judge; research and security cells keep theirs too.
+ * plans on Opus (card://JAVA-2091): planning does not raise the ceiling. Which phases are drawn is the profile's
+ * {@code shufflePhases} (card://JAVA-2316): action and deploy by default, refine when the owner names it, so Eco's refine
+ * draws Sonnet or Opus (a cell above the ceiling keeps its own family in its pool) while its builds stay on Sonnet. A
+ * phase not named keeps its cell, so the review that judges the work stays the same judge; research and security cells
+ * keep theirs too.
  *
  * <p>The draw is a hash of the card and the phase, not a random number (invariant 8): every read of the same card in
  * the same phase gets the same pair, so a worker is never relaunched because two reads disagreed.
  */
 public final class RunShuffle {
 
-    public static final RunShuffle OFF = new RunShuffle(-1, -1);
+    public static final RunShuffle OFF = new RunShuffle(-1, -1, Set.of(Phase.ACTION, Phase.DEPLOY));
 
     static final List<String> FAMILIES = List.of("haiku", "sonnet", "opus");
     static final List<Effort> EFFORTS = List.of(Effort.LOW, Effort.MEDIUM, Effort.HIGH, Effort.XHIGH);
-    private static final Set<Phase> SHUFFLED = Set.of(Phase.ACTION, Phase.DEPLOY);
+    /** The phases a profile draws when it names none. */
+    public static final Set<Phase> DEFAULT_PHASES = Set.of(Phase.ACTION, Phase.DEPLOY);
+    /** The phases whose cells set the floor and the ceiling: the builds, never planning. */
+    private static final Set<Phase> BOUNDS = DEFAULT_PHASES;
 
     /** The indexes in {@link #FAMILIES} of the lowest and the highest family the profile uses; -1 when off. */
     private final int floor;
     private final int ceiling;
+    private final Set<Phase> phases;
 
-    private RunShuffle(int floor, int ceiling) {
+    private RunShuffle(int floor, int ceiling, Set<Phase> phases) {
         this.floor = floor;
         this.ceiling = ceiling;
+        this.phases = phases;
+    }
+
+    public static RunShuffle over(RoleMatrix matrix) {
+        return over(matrix, DEFAULT_PHASES);
     }
 
     /** Shuffle over {@code matrix}, its floor and ceiling read from the action and deploy cells, role overrides
-     *  included: the phases it draws for. */
-    public static RunShuffle over(RoleMatrix matrix) {
+     *  included; it draws for {@code phases} (action and deploy when null or empty), card://JAVA-2316. */
+    public static RunShuffle over(RoleMatrix matrix, Set<Phase> phases) {
         TreeSet<Integer> used = new TreeSet<>();
         for (Map.Entry<String, Map<Phase, RunCell>> row : matrix.runs().cells().entrySet()) {
             if (RunMatrix.WORKFLOW.equals(row.getKey())) {
                 continue;
             }
             row.getValue().forEach((phase, cell) -> {
-                if (SHUFFLED.contains(phase)) {
-                    used.add(family(cell.config().model()));
-                    cell.roles().values().forEach(role -> used.add(family(role.model())));
+                if (BOUNDS.contains(phase)) {
+                    used.add(claudeFamily(cell.config()));
+                    cell.roles().values().forEach(role -> used.add(claudeFamily(role)));
                 }
             });
         }
         used.remove(-1);
-        return used.isEmpty() ? OFF : new RunShuffle(used.first(), used.last());
+        return used.isEmpty()
+                ? OFF
+                : new RunShuffle(used.first(), used.last(),
+                        phases == null || phases.isEmpty() ? DEFAULT_PHASES : Set.copyOf(phases));
+    }
+
+    /** A cell on another provider never feeds the Claude floor or ceiling (card://JAVA-2227). */
+    private static int claudeFamily(RunConfig config) {
+        return Provider.CLAUDE_CODE.equals(config.provider()) ? family(config.model()) : -1;
     }
 
     public boolean on() {
@@ -64,7 +84,8 @@ public final class RunShuffle {
     public RunConfig apply(UUID cardId, Category category, SpikeSubtype subtype, Status status,
             RunConfig configured) {
         Phase phase = Phase.of(status).orElse(null);
-        if (!on() || configured == null || category == null || phase == null || !SHUFFLED.contains(phase)
+        if (!on() || configured == null || !Provider.CLAUDE_CODE.equals(configured.provider()) || category == null
+                || phase == null || !phases.contains(phase)
                 || WorkProfiles.CRITICAL_ACTION.contains(RoleMatrix.rowFor(category, subtype))) {
             return configured;
         }
@@ -92,7 +113,7 @@ public final class RunShuffle {
             return pool;
         }
         int lowest = floor == ceiling ? floor : 0;
-        for (int near = Math.max(lowest, family - 1); near <= Math.min(ceiling, family + 1); near++) {
+        for (int near = Math.max(lowest, family - 1); near <= Math.min(Math.max(ceiling, family), family + 1); near++) {
             String model = configured.model().replace(FAMILIES.get(family), FAMILIES.get(near));
             EFFORTS.forEach(effort -> pool.add(new RunConfig(model, effort)));
         }

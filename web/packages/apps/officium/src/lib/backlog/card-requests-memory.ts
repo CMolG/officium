@@ -1,5 +1,5 @@
 import { ApiError } from "./api-error";
-import { MAX_NOTE_LENGTH, type CardRequest, type RequestAnswer } from "./card-requests";
+import { MAX_NOTE_LENGTH, type CardRequest, type CardRequestKind, type RequestAnswer } from "./card-requests";
 import type { Actor, Card, ChangeEvent } from "./types";
 
 type Emit = (projectId: string, event: Omit<ChangeEvent, "projectId" | "at">) => void;
@@ -22,7 +22,7 @@ export class CardRequestStore {
     return (this.byProject.get(projectId) ?? []).filter((r) => r.status !== "closed").map((r) => ({ ...r }));
   }
 
-  open(projectId: string, cardKey: string, input: { action: string; detail?: string; why?: string }, actor: Actor): CardRequest {
+  open(projectId: string, cardKey: string, input: { action: string; detail?: string; why?: string; kind?: CardRequestKind }, actor: Actor): CardRequest {
     const card = this.requireCard(projectId, cardKey);
     if (this.live(projectId, card.id)) throw new ApiError("request_already_open", "This card already has a request.", 409);
     const request: CardRequest = {
@@ -41,6 +41,7 @@ export class CardRequestStore {
       answeredAt: null,
       note: null,
       closedAt: null,
+      kind: input.kind ?? "agent",
     };
     this.byProject.set(projectId, [...(this.byProject.get(projectId) ?? []), request]);
     this.changed(projectId, card, actor);

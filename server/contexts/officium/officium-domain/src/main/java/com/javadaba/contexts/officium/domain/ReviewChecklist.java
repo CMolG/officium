@@ -24,12 +24,15 @@ public final class ReviewChecklist {
     /** The label on its own line or with the table after it, optionally a list item and optionally bold. */
     private static final Pattern RULES_CHECKED = Pattern.compile(
             "(?m)^\\s*(?:[-*]\\s+)?\\**Rules checked\\**:\\**.*$");
-    private static final Pattern SCREENS = CategoryContracts.labeledLine("Screens");
+    static final Pattern SCREENS = CategoryContracts.labeledLine("Screens");
     private static final Set<String> VERDICTS = Set.of("pass", "violated", "not verified", "not applicable");
     private static final String VIOLATED = "violated";
 
     /** One row of the table: the rule as written, and its verdict normalized (no bold, no code, lower case). */
-    record Row(String rule, String verdict) {
+    record Row(String rule, String verdict, String evidence) {
+        Row(String rule, String verdict) {
+            this(rule, verdict, "");
+        }
     }
 
     private ReviewChecklist() {
@@ -41,6 +44,12 @@ public final class ReviewChecklist {
      */
     public static void require(ActorKind actor, Card card, Status to,
             Supplier<List<CardComment>> commentsSinceReview) {
+        require(actor, card, to, commentsSinceReview, ExhaustiveReview.OFF);
+    }
+
+    /** The same, with the project's exhaustive review (card://JAVA-2848) holding the approval to its coverage. */
+    public static void require(ActorKind actor, Card card, Status to,
+            Supplier<List<CardComment>> commentsSinceReview, ExhaustiveReview exhaustive) {
         if (!ReviewQuality.isApproval(card.status(), to) || card.category() == Category.EPIC
                 || !CategoryContracts.gated(actor, card.executor())) {
             return;
@@ -65,12 +74,16 @@ public final class ReviewChecklist {
                             + "`reviewReturn` and `ruleViolations`, not an approval with a note. Violated: "
                             + row.rule());
         });
+        exhaustive.requireNoUnverifiedCriteria(rows, to);
         boolean ui = card.signals() != null && card.signals().contains(Signal.TOUCHES_UI);
         if (ui && !CategoryContracts.hasLine(SCREENS, checked)) {
             throw OfficiumException.conflict(CategoryContracts.CONTRACT_UNMET, "review contract, exit: a card that "
                     + "touches the UI needs the line `Screens:` in the same comment as `" + RULES_CHECKED_LINE + "`, "
                     + "naming the captures at a laptop and a phone viewport. Comment them, then move it to "
                     + to.wire() + " again.");
+        }
+        if (ui) {
+            exhaustive.requireViewportCaptures(checked, "an approval", to);
         }
     }
 
@@ -105,7 +118,8 @@ public final class ReviewChecklist {
             }
             String verdict = cells[2].replace("*", "").replace("`", "").trim().toLowerCase(Locale.ROOT);
             if (VERDICTS.contains(verdict)) {
-                rows.add(new Row(cells[1].trim(), verdict));
+                String evidence = String.join("|", java.util.Arrays.asList(cells).subList(3, cells.length)).strip();
+                rows.add(new Row(cells[1].trim(), verdict, evidence));
             }
         }
         return rows;

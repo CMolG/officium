@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /**
  * Told of every committed write to an existing card (JAVA-882), so another product that follows a
- * card can follow it without Officium knowing who it is: Adiutor keeps a bridged task in step with
+ * card can follow it without Officium knowing who it is: Memorandum keeps a bridged task in step with
  * its card through this port. {@link ActivityPublisher#publish} calls each one after the change
  * event, never for {@code card.created}, and a listener that throws is logged and ignored, so it
  * can never fail the write that told it.

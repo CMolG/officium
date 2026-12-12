@@ -5,6 +5,7 @@ import { OpenOfficiumCta } from "@/components/shell/OpenOfficiumCta";
 import { BoardTheater } from "@/components/theater/BoardTheater";
 
 import { LandingSource } from "./LandingSource";
+import { TryDemoLink } from "./TryDemoLink";
 import { BOARD_PROOF } from "./landing-copy";
 import { COMPANY_FROM_PEOPLE } from "./landing-pricing";
 
@@ -34,6 +35,7 @@ export function LandingHero() {
 
         <div className="flex flex-row flex-wrap items-center gap-3">
           <OpenOfficiumCta placement="hero" />
+          <TryDemoLink />
           <Button asChild register="cta" variant="outline" size="md">
             {/* Plain `<a>`: the guide lives on the landing, another zone. */}
             <a href="/developers/docs/officium-mcp">MCP guide</a>

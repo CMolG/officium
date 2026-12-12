@@ -139,7 +139,9 @@ export function ProductNavBar({
         <div className="flex min-w-0 flex-row items-center gap-3">
           <LinkAs href={href} className="flex min-w-0 flex-row items-center gap-2.5">
             {mark && <ProductSeal brand={brand} size={28} />}
-            <span className="truncate font-[family-name:var(--font-jd-display)] text-[22px] font-extrabold uppercase leading-none tracking-[0.04em] text-[color:var(--jd-ink)]">
+            {/* leading-[1.25], not leading-none: the display face's ink is taller than 1 em and truncate
+                (overflow:hidden) cuts the glyphs at line-height 1 (JAVA-2163). */}
+            <span data-slot="product-wordmark" className="truncate font-[family-name:var(--font-jd-display)] text-[22px] font-extrabold uppercase leading-[1.25] tracking-[0.04em] text-[color:var(--jd-ink)]">
               <Text>{name}</Text>
               {/* The period is the product's signature, in the accent made visible: a logotype is
                   governed by 3:1, not by the text contrast rule. */}

@@ -14,8 +14,8 @@ import java.util.List;
 final class JdbcSendBackWrites {
 
     private static final String INSERT = "insert into officium_card_review_return (id, project_id, card_id, "
-            + "returned_at, actor, role, from_status, to_status, reasons, comment_id) "
-            + "values (?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, cast(? as text[]), ?)";
+            + "returned_at, actor, role, from_status, to_status, reasons, comment_id, severity) "
+            + "values (?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, cast(? as text[]), ?, ?)";
 
     private JdbcSendBackWrites() {
     }
@@ -35,6 +35,7 @@ final class JdbcSendBackWrites {
             statement.setString(8, entry.to().wire());
             statement.setString(9, arrayLiteral(entry.reasons()));
             statement.setObject(10, entry.commentId());
+            statement.setString(11, entry.severity() == null ? null : entry.severity().wire());
             statement.executeUpdate();
         }
     }

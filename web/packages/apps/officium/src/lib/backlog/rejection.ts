@@ -66,7 +66,7 @@ export function rejectionOutcome(
   if (to !== "rejected") return { rejection: null };
   if (from === "rejected" && !input) return { rejection: card.rejection ?? null };
   if (from === "done") return refused("card_done_not_rejectable", "A completed card shipped, so it isn't rejected: undo its work with a new card", 409);
-  if (!enabled) return refused("rejection_disabled", "Rejecting cards is not turned on here yet. Leave the card where it is, with a comment naming why it would be rejected", 409);
+  if (!enabled) return refused("rejection_disabled", "Rejecting cards is turned off here. Leave the card where it is, with a comment naming why it would be rejected", 409);
   const wires = REJECTION_REASONS.map((r) => r.id).join(", ");
   if (!input?.reason?.trim()) return refused("rejection_reason_required", `Rejecting a card needs a reason (${wires}) and a note saying what was wrong`);
   const reason = REJECTION_REASONS.find((r) => r.id === input.reason.trim());

@@ -76,4 +76,64 @@ class ModelPricesTest {
 
         assertThat(sonnet.costOf(new TokenUsage(5, 0, 0, 0, 0, 6))).isCloseTo(24e-6, within(1e-12));
     }
+
+    private static ModelPrice haiku() {
+        return new ModelPrice("claude-haiku-5-5", LocalDate.of(2026, 1, 1), 0.10, 0.125, 0.20, 0.01, 0.50, "s", null,
+                new LongPromptRates(0.50, 0.625, 1, 0.05, 2.50));
+    }
+
+    private static TokenUsage withLong(TokenUsage whole, LongPrompt longPart) {
+        return new TokenUsage(whole.tokensIn(), whole.cachedTokensIn(), 0, whole.tokensOut(),
+                whole.cacheWrite5mTokens(), whole.cacheWrite1hTokens(), longPart);
+    }
+
+    /** card://JAVA-1844: calls over 100,000 tokens of prompt are billed at the long rate, not the short one. */
+    @Test
+    void aLongPromptCallIsPricedAtTheLongRate() {
+        TokenUsage input = withLong(new TokenUsage(1_000_000, 0, 0, 0), new LongPrompt(1_000_000, 0, 0, 0, 0));
+        TokenUsage output = withLong(new TokenUsage(0, 0, 0, 1_000_000), new LongPrompt(0, 0, 1_000_000, 0, 0));
+
+        assertThat(haiku().costOf(input)).isCloseTo(0.50, within(1e-9));
+        assertThat(haiku().costOf(output)).isCloseTo(2.50, within(1e-9));
+    }
+
+    @Test
+    void aUsageWithoutALongPartIsPricedAtTheShortRate() {
+        assertThat(haiku().costOf(new TokenUsage(1_000_000, 0, 0, 0))).isCloseTo(0.10, within(1e-9));
+    }
+
+    @Test
+    void aMixedUsageIsTheSumOfItsTwoBands() {
+        TokenUsage mixed = withLong(new TokenUsage(3_000_000, 4_000_000, 0, 1_000_000, 500_000, 0),
+                new LongPrompt(1_000_000, 3_000_000, 400_000, 500_000, 0));
+        TokenUsage shortPart = new TokenUsage(2_000_000, 1_000_000, 0, 600_000, 0, 0);
+        TokenUsage longPart = new TokenUsage(1_000_000, 3_000_000, 0, 400_000, 500_000, 0);
+        ModelPrice noLongRates = new ModelPrice("m", LocalDate.of(2026, 1, 1), 0.10, 0.125, 0.20, 0.01, 0.50, "s",
+                null);
+
+        assertThat(haiku().costOf(mixed)).isCloseTo(
+                noLongRates.costOf(shortPart) + haikuLongOnly().costOf(longPart), within(1e-9));
+    }
+
+    private static ModelPrice haikuLongOnly() {
+        return new ModelPrice("m", LocalDate.of(2026, 1, 1), 0.50, 0.625, 1, 0.05, 2.50, "s", null);
+    }
+
+    /** A row with no long rates (Opus, Sonnet) prices the long part at its base rates: nothing changes for them. */
+    @Test
+    void aRowWithoutLongRatesPricesTheLongPartAtTheBaseRate() {
+        ModelPrice sonnet = new ModelPrice("claude-sonnet-5-5", LocalDate.of(2026, 1, 1), 2, 2.5, 4, 0.1, 10, "s",
+                null);
+        TokenUsage whole = new TokenUsage(1_000_000, 2_000_000, 0, 300_000, 100_000, 200_000);
+
+        assertThat(sonnet.costOf(withLong(whole, new LongPrompt(600_000, 1_000_000, 100_000, 100_000, 0))))
+                .isCloseTo(sonnet.costOf(whole), within(1e-9));
+    }
+
+    @Test
+    void aLongCountAboveItsTotalIsClampedToTheTotal() {
+        TokenUsage over = withLong(new TokenUsage(1_000_000, 0, 0, 0), new LongPrompt(9_000_000, 0, 0, 0, 0));
+
+        assertThat(haiku().costOf(over)).isCloseTo(0.50, within(1e-9));
+    }
 }

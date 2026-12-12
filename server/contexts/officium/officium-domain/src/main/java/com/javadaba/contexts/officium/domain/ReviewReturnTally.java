@@ -2,13 +2,10 @@ package com.javadaba.contexts.officium.domain;
 
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -63,15 +60,7 @@ public record ReviewReturnTally(int total, List<ByReason> byReason, List<ByCateg
 
     private static FirstTimePass firstTimePass(Map<UUID, Card> cards, List<ReviewReturn> returns,
             List<DeliveryFlow.Move> moves, Instant start, Instant end) {
-        Map<UUID, Instant> firstPass = new HashMap<>();
-        Set<UUID> reviewed = new HashSet<>();
-        moves.stream().sorted(Comparator.comparing(DeliveryFlow.Move::at)).forEach(m -> {
-            if (m.to() == Status.REVIEW) {
-                reviewed.add(m.cardId());
-            } else if (m.to().finished() && reviewed.contains(m.cardId())) {
-                firstPass.putIfAbsent(m.cardId(), m.at());
-            }
-        });
+        Map<UUID, Instant> firstPass = DeliveryFlow.approvals(moves);
         int passed = 0;
         int firstTime = 0;
         for (Map.Entry<UUID, Instant> pass : firstPass.entrySet()) {

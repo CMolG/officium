@@ -29,7 +29,7 @@ export function CategoryInfoButton({ category }: { category: Category }) {
           type="button"
           aria-label="About this category"
           data-testid="category-info"
-          className="flex size-11 shrink-0 flex-row items-center justify-center rounded-[var(--radius-jd-md)] border-[1.5px] border-[color:var(--jd-ink)] font-[family-name:var(--font-jd-serif)] text-lg italic hover:bg-muted"
+          className="relative flex size-8 shrink-0 flex-row pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[7px] pointer-coarse:after:content-[''] items-center justify-center rounded-[var(--radius-jd-md)] border-[1.5px] border-[color:var(--jd-ink)] font-[family-name:var(--font-jd-serif)] text-lg italic hover:bg-muted"
         >
           <Text aria-hidden="true">i</Text>
         </button>

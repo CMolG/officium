@@ -1,0 +1,20 @@
+databaseChangeLog:
+  # JAVA-1767: who chose a documentation node's icon (a person or the iconography rules) and the role the rules
+  # resolved, plus the project's icon culture. Expand only: nullable columns and one with a default, which the
+  # previous release's SELECT lists never name.
+  - changeSet:
+      id: 067-doc-node-icon-source
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_doc_node add column if not exists icon_source varchar(10);
+              alter table officium_doc_node add column if not exists icon_role varchar(20);
+              alter table officium_doc_settings add column if not exists icon_culture varchar(20) not null default 'western';
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_doc_settings drop column if exists icon_culture;
+              alter table officium_doc_node drop column if exists icon_role;
+              alter table officium_doc_node drop column if exists icon_source;

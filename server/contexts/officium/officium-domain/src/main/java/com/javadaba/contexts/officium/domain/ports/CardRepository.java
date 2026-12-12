@@ -12,6 +12,10 @@ import com.javadaba.contexts.officium.domain.SendBack;
 import com.javadaba.contexts.officium.domain.Status;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,9 +28,28 @@ public interface CardRepository {
 
     Optional<Card> findById(UUID projectId, UUID cardId);
 
+    /** Batch row lookup; persistent adapters override the fake's default with one query. */
+    default List<Card> findByIds(UUID projectId, Collection<UUID> ids) {
+        return ids.stream().map(id -> findById(projectId, id)).flatMap(Optional::stream).toList();
+    }
+
     Optional<Card> findByKey(UUID projectId, String key);
 
     Optional<Card> findByClientKey(UUID projectId, String clientKey);
+
+    /**
+     * card://JAVA-2666: the ids of the cards with these keys, in one read and with no view or access check. A key that
+     * is no card of the project is absent from the answer, so the caller leaves nothing out for it; a card the caller
+     * may not read is still answered, which is right for an exclusion list (it only keeps a card out of a pick).
+     * The default reads one row per key, for a fake; the JDBC adapter overrides it with one query.
+     */
+    default Map<String, UUID> idsByKeys(UUID projectId, Collection<String> keys) {
+        Map<String, UUID> ids = new LinkedHashMap<>();
+        for (String key : keys) {
+            findByKey(projectId, key).ifPresent(card -> ids.put(key, card.id()));
+        }
+        return ids;
+    }
 
     Page<Card> search(UUID projectId, CardSearchCriteria criteria);
 
@@ -96,9 +119,17 @@ public interface CardRepository {
     /** Every live card with a {@code blocks} edge into {@code cardId}, with its status. */
     Map<UUID, Status> blockerStatusById(UUID cardId);
 
+    /**
+     * Each card's {@code changed_at} (the marker the board's catch-up reads), for a whole list in one read; a card
+     * with none is absent. A store with no such marker answers empty: the view then carries none (JAVA-1634).
+     */
+    default Map<UUID, Instant> changedAtByIds(java.util.Collection<UUID> cardIds) {
+        return Map.of();
+    }
+
     /** {@link #blockerStatusById} for a whole list in one read: the blockers of each card, keyed by card. */
     default Map<UUID, Map<UUID, Status>> blockerStatusByCard(java.util.Collection<UUID> cardIds) {
-        Map<UUID, Map<UUID, Status>> result = new java.util.LinkedHashMap<>();
+        Map<UUID, Map<UUID, Status>> result = new LinkedHashMap<>();
         cardIds.forEach(id -> result.put(id, blockerStatusById(id)));
         return result;
     }
@@ -112,7 +143,37 @@ public interface CardRepository {
      * column while it is being worked. {@code beyondSprint} (JAVA-1146) leaves the active sprint: an
      * eligible card outside it that blocks a blocked sprint card, else the best card in no sprint.
      */
-    Optional<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyondSprint);
+    default Optional<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyondSprint) {
+        return nextEligible(projectId, skip, beyondSprint, Set.of());
+    }
+
+    /**
+     * {@link #nextEligible(UUID, Set, boolean)} bounded to cards in {@code statuses}, empty for all (card://JAVA-2181:
+     * a phase-bound loop's pick is one read, not a walk over every unit ranked ahead of its phase).
+     */
+    default Optional<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyondSprint, Set<Status> statuses) {
+        return nextEligible(projectId, skip, beyondSprint, statuses, 1).stream().findFirst();
+    }
+
+    /**
+     * The first {@code limit} cards of {@link #nextEligible(UUID, Set, boolean, Set)}'s ranking, best first
+     * (card://JAVA-2668: a session that prefers its own run reads its tie group in one read). The default asks one at a
+     * time; an adapter that can rank in one statement overrides it.
+     */
+    default List<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyondSprint,
+            Set<Status> statuses, int limit) {
+        List<Card> found = new ArrayList<>();
+        Set<UUID> passed = new HashSet<>(skip);
+        while (found.size() < limit) {
+            Optional<Card> next = nextEligible(projectId, passed, beyondSprint, statuses);
+            if (next.isEmpty()) {
+                break;
+            }
+            found.add(next.get());
+            passed.add(next.get().id());
+        }
+        return found;
+    }
 
     /** {@code human} cards, optionally narrowed to one assignee's account id (contract §3,
      *  {@code needs-human?assignee=me}). */

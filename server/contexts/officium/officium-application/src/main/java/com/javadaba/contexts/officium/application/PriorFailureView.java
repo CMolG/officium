@@ -30,6 +30,10 @@ public final class PriorFailureView {
     public static Map<String, Object> settingsView(QualitySettingsService.Effective effective) {
         Map<String, Object> view = settingsView(effective.priorFailures());
         view.put("profileRecommendations", Map.of("raiseAt", effective.profileRecommendations().raiseAt()));
+        view.put("writing", Map.of("enabled", effective.writing().enabled()));
+        view.put("holdoutChecks", Map.of("enabled", effective.holdoutChecks()));
+        view.put("testablePlans", Map.of("enabled", effective.testablePlans()));
+        view.put("exhaustiveReview", Map.of("enabled", effective.exhaustiveReview()));
         return view;
     }
 
@@ -40,14 +44,19 @@ public final class PriorFailureView {
         view.put("settings", settingsView(answer.settings()));
         view.put("customSettings", answer.customSettings());
         view.put("window", Map.of("from", answer.from().toString(), "to", answer.to().toString()));
-        view.put("items", failures.items().stream().map(PriorFailureView::item).toList());
+        var evidence = answer.evidence();
+        view.put("items", failures.items().stream().map(item -> item(item, evidence)).toList());
+        if (evidence.knowledge() != null) {
+            view.put("knowledge", evidence.knowledge());
+            view.put("knowledgeTruncated", evidence.truncated());
+        }
         view.put("recurring", failures.recurring().stream().map(PriorFailureView::recurring).toList());
         view.put("truncated", Map.of("cards", failures.droppedCards(), "findings", failures.droppedFindings(),
                 "window", answer.windowTruncated()));
         return view;
     }
 
-    private static Map<String, Object> item(PriorFailures.Item item) {
+    private static Map<String, Object> item(PriorFailures.Item item, PriorKnowledge.Result evidence) {
         PriorFailures.Failure failure = item.failure();
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("type", failure.kind() == PriorFailures.Failure.Kind.SEND_BACK ? "sendBack" : "escapedDefect");
@@ -63,6 +72,10 @@ public final class PriorFailureView {
         view.put("ruleViolations", failure.ruleViolations().stream().map(rule -> rule.id()).toList());
         view.put("paths", item.paths());
         view.put("quote", failure.quote());
+        if (failure.kind() == PriorFailures.Failure.Kind.ESCAPED_DEFECT) {
+            view.put("defectId", failure.id().toString());
+            view.putAll(evidence.corrections().getOrDefault(failure.id(), Map.of()));
+        }
         return view;
     }
 

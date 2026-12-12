@@ -45,6 +45,8 @@ export const SAVE_STATUS_LABELS_EN: SaveStatusLabels = {
 
 export interface SaveStatusProps {
   status: SaveState;
+  /** This status tracks account sync for data already saved on this device. */
+  locallySaved?: boolean;
   /** Called by the Try again button of a failed save. Without it a failure says so and offers nothing. */
   onRetry?: () => void;
   /** More to say after the failure (a quota, a conflict): shown beside "Not saved". */
@@ -70,7 +72,7 @@ function mark(status: SaveState): ReactNode {
   }
 }
 
-export function SaveStatus({ status, onRetry, failure, labels, className }: SaveStatusProps) {
+export function SaveStatus({ status, locallySaved, onRetry, failure, labels, className }: SaveStatusProps) {
   const words = { ...SAVE_STATUS_LABELS_EN, ...labels };
   const failed = status === "failed";
   return (
@@ -78,6 +80,7 @@ export function SaveStatus({ status, onRetry, failure, labels, className }: Save
       role={failed ? "alert" : "status"}
       data-jd-component="SaveStatus"
       data-state={status}
+      data-locally-saved={locallySaved ? "" : undefined}
       className={cn(
         "inline-flex flex-row flex-wrap items-center gap-1.5 text-xs font-medium",
         failed ? "text-[color:var(--jd-bad)]" : "text-[color:var(--jd-muted)]",

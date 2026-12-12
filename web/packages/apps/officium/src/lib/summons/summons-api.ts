@@ -1,11 +1,13 @@
 import { apiUrl } from "@javadaba/sdk/platform";
 
+import { assertAvailable } from "../local-gate";
 import { getBacklogRepository } from "../backlog/get-repository";
 import type { Summons, SummonsClient } from "./summons";
 
 const BASE = "/api/officium/v1/summons";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
+  assertAvailable(path.replace("/api/officium/v1", ""));
   const res = await fetch(apiUrl(path), {
     credentials: "include",
     ...init,

@@ -48,7 +48,7 @@ export interface ConnectAgentPanelProps {
 
 /** The agent connection, as the Connect an agent section of Integrations (JAVA-1629). Account-scoped: no project in it. */
 export function ConnectAgentPanel({ endpoint }: ConnectAgentPanelProps) {
-  const clients = officiumMcpClients(endpoint);
+  const clients = officiumMcpClients(endpoint, { local: IS_LOCAL });
   const [client, setClient] = useState(clients[0]?.id);
   const copy = useCopy().configuration.integrations;
 
@@ -59,8 +59,9 @@ export function ConnectAgentPanel({ endpoint }: ConnectAgentPanelProps) {
           {copy.agentHeading}
         </h2>
         <p className="max-w-prose text-pretty text-sm text-[color:var(--jd-muted)]">
-          Any MCP client can read and write your backlog through Officium&apos;s MCP server. Add the
-          server below, then follow the client&apos;s own sign-in step.
+          {IS_LOCAL
+            ? "Any MCP client can read and write your backlog through Officium Local's MCP server. Add the server below: Local has no accounts to log in to."
+            : "Any MCP client can read and write your backlog through Officium's MCP server. Add the server below, then follow the client's own sign-in step."}
         </p>
         <p className="text-sm text-[color:var(--jd-muted)]">{copy.agentScope}</p>
       </div>

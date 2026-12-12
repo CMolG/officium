@@ -6,6 +6,8 @@ import type { Metrics } from "../../lib/backlog/types";
 import { formatTokens } from "../../lib/backlog/format";
 import { formatEstimate } from "../../lib/backlog/value-format";
 
+const tokenCount = new Intl.NumberFormat("en-US");
+
 /** Whole percent of a share, or a dash over nothing (card://JAVA-1588). */
 const percent = (share: number | null) => (share === null ? "–" : `${Math.round(share * 100)}%`);
 
@@ -14,10 +16,7 @@ const percent = (share: number | null) => (share === null ? "–" : `${Math.roun
 export function TokenFigures({ metrics }: { metrics: Metrics }) {
   const coverage = metrics.tokenCoverage;
   const perCard = metrics.tokens.perDelivery;
-  const shown = metrics.tokens.byModel.length > 0 || (coverage !== undefined && coverage.deliveries > 0);
-  if (!shown) {
-    return null;
-  }
+  const hasModelTokens = metrics.tokens.byModel.length > 0;
   const partial = coverage !== undefined
     && [coverage.deliveredShare, coverage.hoursShare].some((share) => share !== null && share < coverage.warnBelow);
 
@@ -26,7 +25,7 @@ export function TokenFigures({ metrics }: { metrics: Metrics }) {
   const pricedColumn = cost !== undefined;
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex min-w-0 flex-col gap-4">
       {cost && (cost.usd !== null || cost.unpricedRows > 0) && (
         <div className="flex flex-col gap-1">
           <h2 className="text-xs font-bold uppercase tracking-widest text-[color:var(--jd-muted)]">Estimated API cost</h2>
@@ -42,7 +41,7 @@ export function TokenFigures({ metrics }: { metrics: Metrics }) {
           )}
         </div>
       )}
-      {coverage && (
+      {coverage && (coverage.deliveries > 0 || hasModelTokens) && (
         <div className="flex flex-col gap-2">
           {perCard && (
             <>
@@ -66,11 +65,14 @@ export function TokenFigures({ metrics }: { metrics: Metrics }) {
         </div>
       )}
 
-      {metrics.tokens.byModel.length > 0 && (
+      {!hasModelTokens ? (
+        <Text className="text-sm text-[color:var(--jd-muted)]">No agent tokens recorded for this period.</Text>
+      ) : (
         <div>
           <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[color:var(--jd-muted)]">Agent tokens by model</h2>
           {/* Five columns never shrink below reading width on a phone: the table scrolls sideways. */}
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Agent tokens by model" tabIndex={0}
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--jd-ink)] [&>div]:overflow-visible">
             <Table>
               <thead>
                 <tr>
@@ -88,10 +90,10 @@ export function TokenFigures({ metrics }: { metrics: Metrics }) {
                 {[...metrics.tokens.byModel, { ...metrics.tokens, model: "Total", usd: cost?.usd ?? null }].map((row) => (
                   <tr key={row.model} className={row.model === "Total" ? "font-semibold" : undefined}>
                     <td className="font-mono text-xs"><Text>{row.model}</Text></td>
-                    <td data-num><Text>{formatTokens(row.tokensIn)}</Text></td>
-                    <td data-num><Text>{formatTokens(row.cachedTokensIn)}</Text></td>
-                    <td data-num><Text>{formatTokens(row.tokensOut)}</Text></td>
-                    <td data-num><Text>{formatTokens(row.reasoningTokens)}</Text></td>
+                    <td data-num><Text>{tokenCount.format(row.tokensIn)}</Text></td>
+                    <td data-num><Text>{tokenCount.format(row.cachedTokensIn)}</Text></td>
+                    <td data-num><Text>{tokenCount.format(row.tokensOut)}</Text></td>
+                    <td data-num><Text>{tokenCount.format(row.reasoningTokens)}</Text></td>
                     {pricedColumn && (
                       <td data-num>
                         {row.usd === null || row.usd === undefined

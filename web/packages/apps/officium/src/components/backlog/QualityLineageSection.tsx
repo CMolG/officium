@@ -5,6 +5,7 @@ import { ShieldAlert } from "lucide-react";
 import { Button, Text } from "@javadaba/ui";
 
 import { formatDate } from "../../lib/backlog/format";
+import { useHideWho } from "../../lib/backlog/hide-who-context";
 import { DIMENSION_LABEL } from "../../lib/backlog/quality-lineage";
 import type { Card, CardDetail } from "../../lib/backlog/types";
 import { SectionHeading } from "./SectionHeading";
@@ -23,6 +24,7 @@ interface Props {
  * card; one that is not on this board reads as plain text.
  */
 export function QualityLineageSection({ detail, linkable, onOpenOther }: Props) {
+  const hideWho = useHideWho();
   const lineage = detail.lineage ?? null;
   const escaped = detail.escapedDefects ?? [];
   if (!lineage && escaped.length === 0) return null;
@@ -71,7 +73,9 @@ export function QualityLineageSection({ detail, linkable, onOpenOther }: Props) 
                 <Text>{" "}escaped {PHASE_LABEL[defect.escapedIn]} · {DIMENSION_LABEL[defect.qualityDimension]}</Text>
               </div>
               {defect.violatedRules.length > 0 && <Text className="text-sm">{defect.violatedRules.join(" · ")}</Text>}
-              <Text className="text-xs text-[color:var(--jd-muted)]">{formatDate(defect.at)} · {defect.by.name}</Text>
+              <Text className="text-xs text-[color:var(--jd-muted)]">
+                {formatDate(defect.at)}{!hideWho && defect.by.name && ` · ${defect.by.name}`}
+              </Text>
             </li>
           ))}
         </ul>

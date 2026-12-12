@@ -3,6 +3,7 @@ import { withComponentStamps } from "@javadaba/ui/next";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { SHARE_PAGE_HEADERS, SHARE_PAGE_SOURCE } from "./src/lib/share-headers";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 // Officium is a member of the root pnpm workspace, same reason as curriculum/aura/tributa: its
@@ -58,6 +59,7 @@ const nextConfig: NextConfig = {
       ? [
           { source: "/", destination: "/app", permanent: false },
           { source: "/landing", destination: "/app", permanent: false },
+          { source: "/demo", destination: "/app", permanent: false },
         ]
       : [];
     // JAVA-519: a project's roles moved from its own views to the workspace's settings. Bookmarks
@@ -81,6 +83,9 @@ const nextConfig: NextConfig = {
       // JAVA-1600: System design is an entry of Systema; its old address keeps its shape and its query.
       { source: "/app/p/:projectId/system-design", destination: "/app/p/:projectId/systema/system-design", permanent: true },
     ];
+  },
+  async headers() {
+    return [{ source: SHARE_PAGE_SOURCE, headers: SHARE_PAGE_HEADERS }];
   },
   async rewrites() {
     // Local: `/api/*` goes through a route handler that adds the owner's token server-side

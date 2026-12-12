@@ -2,6 +2,7 @@ package com.javadaba.contexts.officium.domain.ports;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** The pages a person opened, newest first (JAVA-799). */
@@ -12,9 +13,10 @@ public interface DocViewRepository {
 
     /**
      * Records that {@code accountId} opened the page, and in the same transaction keeps only the
-     * newest {@code keep} views of theirs in the project.
+     * newest {@code keep} views of theirs in the project. Answers when they last opened the page before
+     * this (JAVA-810: it tells whether they are a new reader of the page for the day).
      */
-    void record(UUID projectId, UUID accountId, UUID pageId, Instant at, int keep);
+    Optional<Instant> record(UUID projectId, UUID accountId, UUID pageId, Instant at, int keep);
 
     /** At most {@code limit} views, newest first. A trashed page's view stays until it is purged. */
     List<View> recent(UUID projectId, UUID accountId, int limit);

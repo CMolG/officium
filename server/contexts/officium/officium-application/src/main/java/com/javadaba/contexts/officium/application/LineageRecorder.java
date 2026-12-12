@@ -31,15 +31,21 @@ final class LineageRecorder {
 
     private final CardRepository cards;
     private final CardLinkRepository links;
+    private final QualityLedger quality;
     private final EscapedDefectRepository defects;
     private final ActivityPublisher activity;
 
-    LineageRecorder(CardRepository cards, CardLinkRepository links, EscapedDefectRepository defects,
+    LineageRecorder(CardRepository cards, CardLinkRepository links, QualityLedger quality,
             ActivityPublisher activity) {
+        this.quality = quality;
         this.cards = cards;
         this.links = links;
-        this.defects = defects;
+        this.defects = quality.escapedDefects();
         this.activity = activity;
+    }
+
+    QualityLedger quality() {
+        return quality;
     }
 
     /** The gate: {@code key} is null on a creation, {@code from} too. */

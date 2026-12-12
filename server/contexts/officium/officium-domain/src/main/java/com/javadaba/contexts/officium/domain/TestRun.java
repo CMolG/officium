@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * One full run of a project's test suites, as its runner reported it (JAVA-766, contract §8.12):
@@ -65,11 +66,27 @@ public record TestRun(UUID id, UUID projectId, String ref, String branch, String
         }
     }
 
-    /** How one suite did in the run. {@code seconds} is its wall time. */
-    public record SuiteResult(String name, boolean ok, double seconds) {
+    /**
+     * How one suite did in the run. {@code seconds} is its wall time. The rest is optional and sent by
+     * the project's runner (JAVA-2351): its {@code tier} (a word), its allowance {@code budgetSeconds}
+     * measured as {@code budgetMeasure} ("wall", the default, or "cpu") with the run's {@code cpuSeconds},
+     * and {@code carried}: not run, because its content was already proven. {@code audited} marks a
+     * re-run of a carried proof by the idle audit (JAVA-2347): it ran, so it is never also carried.
+     */
+    public record SuiteResult(String name, boolean ok, double seconds, String tier, Double budgetSeconds,
+            String budgetMeasure, Double cpuSeconds, boolean carried, boolean audited) {
 
         public SuiteResult {
             Objects.requireNonNull(name, "name");
+        }
+
+        public SuiteResult(String name, boolean ok, double seconds) {
+            this(name, ok, seconds, null, null, null, null, false, false);
+        }
+
+        public SuiteResult(String name, boolean ok, double seconds, String tier, Double budgetSeconds,
+                String budgetMeasure, Double cpuSeconds, boolean carried) {
+            this(name, ok, seconds, tier, budgetSeconds, budgetMeasure, cpuSeconds, carried, false);
         }
     }
 
@@ -122,6 +139,47 @@ public record TestRun(UUID id, UUID projectId, String ref, String branch, String
         return stripped;
     }
 
+    private static final Pattern TIER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,39}");
+
+    /** The three optional fields of a suite (JAVA-2351), each refused with its own code. */
+    private static SuiteResult optionalFields(String name, SuiteResult suite) {
+        String tier = suite.tier() == null ? null : suite.tier().strip();
+        if (tier != null && !TIER.matcher(tier).matches()) {
+            throw OfficiumException.badRequest("invalid_tier",
+                    "Suite \"" + name + "\" has a tier of 1 to 40 letters, digits, - or _");
+        }
+        Double budget = suite.budgetSeconds();
+        if (budget != null && !(budget > 0 && budget <= MAX_SECONDS)) {
+            throw OfficiumException.badRequest("invalid_budget_seconds",
+                    "Suite \"" + name + "\" has a budget above 0 and at most " + (long) MAX_SECONDS + " seconds");
+        }
+        String measure = suite.budgetMeasure();
+        if (measure != null && !measure.equals("wall") && !measure.equals("cpu")) {
+            throw OfficiumException.badRequest("invalid_budget_measure",
+                    "Suite \"" + name + "\" measures its budget as \"wall\" or \"cpu\"");
+        }
+        if (measure != null && budget == null) {
+            throw OfficiumException.badRequest("invalid_budget_measure",
+                    "Suite \"" + name + "\" names a budget measure without a budget");
+        }
+        Double cpu = suite.cpuSeconds();
+        if (cpu != null && !(cpu >= 0 && cpu <= MAX_SECONDS)) {
+            throw OfficiumException.badRequest("invalid_cpu_seconds",
+                    "Suite \"" + name + "\" used between 0 and " + (long) MAX_SECONDS + " CPU seconds");
+        }
+        if (suite.carried() && !suite.ok()) {
+            throw OfficiumException.badRequest("invalid_carried",
+                    "Suite \"" + name + "\" cannot be carried and failing: a carried proof is a passing one");
+        }
+        if (suite.audited() && suite.carried()) {
+            throw OfficiumException.badRequest("invalid_audited",
+                    "Suite \"" + name + "\" cannot be audited and carried: an audit is a run");
+        }
+        double seconds = suite.carried() ? 0 : suite.seconds();
+        return new SuiteResult(name, suite.ok(), seconds, tier, budget, measure, cpu, suite.carried(),
+                suite.audited());
+    }
+
     private static List<SuiteResult> suites(List<SuiteResult> suites) {
         if (suites == null || suites.isEmpty()) {
             throw OfficiumException.badRequest("suites_required", "A run reports at least one suite");
@@ -144,7 +202,7 @@ public record TestRun(UUID id, UUID projectId, String ref, String branch, String
                 throw OfficiumException.badRequest("invalid_seconds",
                         "Suite \"" + name + "\" took between 0 and " + (long) MAX_SECONDS + " seconds");
             }
-            result.add(new SuiteResult(name, suite.ok(), suite.seconds()));
+            result.add(optionalFields(name, suite));
         }
         return result;
     }
