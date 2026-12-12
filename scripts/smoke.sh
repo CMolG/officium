@@ -51,7 +51,7 @@ if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
 fi
 
 step "create a project"
-prefix="S$(date +%s | tail -c 6)"
+printf -v prefix 'S%04X%04X' "$RANDOM" "$RANDOM"
 project="$(api POST /officium/v1/projects "{\"name\":\"Smoke $prefix\",\"keyPrefix\":\"$prefix\"}")"
 pid="$(jq -r .id <<<"$project")"
 echo "project $pid"
