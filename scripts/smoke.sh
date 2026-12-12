@@ -51,7 +51,7 @@ if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
 fi
 
 step "create a project"
-prefix="S$(date +%s | tail -c 6)"
+printf -v prefix 'S%04X%04X' "$RANDOM" "$RANDOM"
 project="$(api POST /officium/v1/projects "{\"name\":\"Smoke $prefix\",\"keyPrefix\":\"$prefix\"}")"
 pid="$(jq -r .id <<<"$project")"
 echo "project $pid"
@@ -105,10 +105,11 @@ if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
   code="$(curl -sS -X DELETE -o /dev/null -w '%{http_code}' "$heartbeat/tokens/$device_id")"
   [[ "$code" == 401 ]] || fail "anonymous revocation returned $code"
 fi
+# Cross one UTC midnight away from the moves above, so one report always creates two entries.
 report="$(jq -nc --arg pid "$pid" --arg card "$ckey" '{
   session:("smoke-" + $card), machine:"local-smoke", attended:false, seq:1,
   tracks:[{projectId:$pid, card:$card, provider:"codex", model:"fixture", tokensIn:12, cachedTokensIn:3, tokensOut:2,
-           startedAt:((now-5)|todate), endedAt:(now|todate)}]}')"
+           startedAt:"2026-01-01T23:59:58Z", endedAt:"2026-01-02T00:00:03Z"}]}')"
 endpoint="$BASE/officium/v1/agent-sessions"
 code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$report" "$endpoint")"
 [[ "$code" != 501 ]] || fail "agent-sessions is still gated off on Local"
@@ -117,11 +118,21 @@ submit_usage() {
   curl -fsS -H "Authorization: Bearer $(jq -er .token <<<"$device")" -H 'Content-Type: application/json' -d "$report" "$endpoint"
 }
 receipt="$(submit_usage)"
-jq -e '.entries == 1 and (.stale | not)' <<<"$receipt" >/dev/null || fail "missing usage receipt: $receipt"
+# A report can span several phases or UTC days. Check the stored totals before and after the retry.
+check_usage() {
+  api GET "/officium/v1/projects/$pid/cards/$cid" | jq -e '
+    [.timeEntries[] | select(.source == "agentSession")] |
+    length == 2 and (map(.tokensIn) | add) == 12 and
+    (map(.cachedTokensIn) | add) == 3 and (map(.tokensOut) | add) == 2
+  ' >/dev/null || fail "the card does not hold the reported token totals"
+}
+jq -e --arg card "$ckey" '.cards == [$card] and .entries == 2 and .stale == false' <<<"$receipt" >/dev/null || fail "missing usage receipt: $receipt"
+check_usage
 submit_usage | jq -e '.stale == true and .entries == 0' >/dev/null || fail "a repeated report changed the ledger"
+check_usage
 api DELETE "/officium/v1/heartbeat/tokens/$device_id" >/dev/null
 trap - EXIT
-echo "one usage entry, duplicate ignored"
+echo "one report, two UTC days, token totals unchanged after retry"
 
 step "trace export (JAVA-2160): the settings route is served on Local, headers are sealed and never returned"
 api PUT "/officium/v1/projects/$pid/telemetry" '{"endpoint":"http://127.0.0.1:9/v1/traces","headers":{"x-test":"smoke-secret"}}' >/dev/null
