@@ -121,4 +121,99 @@ class ReviewChecklistTest {
         assertThat(ReviewChecklist.reviewStart(created, moves)).isEqualTo(REVIEW);
         assertThat(ReviewChecklist.reviewStart(created, List.of())).isEqualTo(created);
     }
+
+    private static final String COVERAGE = "Rules checked:\n| rule | verdict | evidence |\n|---|---|---|\n"
+            + "| AC1 | pass | covered |\n| AC2 | not verified | the canvas is private |\n";
+
+    private static void approveExhaustively(Card card, String text, java.util.function.Predicate<String> wall) {
+        ReviewChecklist.require(ActorKind.AGENT, card, Status.DEPLOY, () -> List.of(comment(text)),
+                ExhaustiveReview.on(wall));
+    }
+
+    @Test
+    void anApprovalWithANotVerifiedCriterionIsRefusedWithoutAnOpenWall() {
+        assertThatThrownBy(() -> approveExhaustively(aiInReview(List.of()), COVERAGE, key -> false))
+                .isInstanceOfSatisfying(OfficiumException.class,
+                        ex -> assertThat(ex.code()).isEqualTo("contract_unmet"))
+                .hasMessageContaining("cannot pass AC2 left `not verified`")
+                .hasMessageContaining("executor is human");
+    }
+
+    @Test
+    void aNotVerifiedCriterionPassesWhenItsEvidenceNamesAnOpenHumanCard() {
+        String walled = COVERAGE.replace("the canvas is private", "blocked by JAVA-77, see also JAVA-1");
+
+        assertThatCode(() -> approveExhaustively(aiInReview(List.of()), walled, key -> key.equals("JAVA-77")))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> approveExhaustively(aiInReview(List.of()), walled, key -> false))
+                .hasMessageContaining("AC2");
+    }
+
+    @Test
+    void onlyCriterionRowsAreHeldToIt() {
+        String other = COVERAGE.replace("| AC2 | not verified | the canvas is private |",
+                "| Step 1 | not verified | not run |\n| clean_code:naming | not verified | x |");
+
+        assertThatCode(() -> approveExhaustively(aiInReview(List.of()), other, key -> false))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void withTheSettingOffANotVerifiedCriterionStillApproves() {
+        assertThatCode(() -> approve(aiInReview(List.of()), List.of(comment(COVERAGE)), ActorKind.AGENT))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void aTouchesUiApprovalNeedsACapturePerViewportOnItsScreensLine() {
+        Card ui = aiInReview(List.of(Signal.TOUCHES_UI));
+        String passed = COVERAGE.replace("not verified", "pass");
+
+        assertThatThrownBy(() -> approveExhaustively(ui, passed + "\nScreens: laptop-1512x860.png\n", key -> false))
+                .isInstanceOfSatisfying(OfficiumException.class,
+                        ex -> assertThat(ex.code()).isEqualTo("contract_unmet"))
+                .hasMessageContaining("a capture for 390x844");
+        assertThatCode(() -> approveExhaustively(ui,
+                passed + "\nScreens: laptop-1512x860.png, phone-390x844.png\n", key -> false))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> approve(ui, List.of(comment(passed + "\nScreens: a.png, b.png\n")), ActorKind.AGENT))
+                .doesNotThrowAnyException();
+    }
+    // card://JAVA-2848: viewport labels cannot turn one capture into two pieces of evidence.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("com.javadaba.contexts.officium.domain.CaptureReferenceFixtures#duplicates")
+    void oneCaptureCannotProveBothViewports(String screens) {
+        Card ui = aiInReview(List.of(Signal.TOUCHES_UI));
+        String passed = COVERAGE.replace("not verified", "pass");
+
+        assertThatThrownBy(() -> approveExhaustively(ui, passed + "\nScreens: " + screens + "\n", key -> false))
+                .isInstanceOfSatisfying(OfficiumException.class,
+                        ex -> {
+                            assertThat(ex.code()).isEqualTo("contract_unmet");
+                            assertThat(ex.httpStatus()).isEqualTo(409);
+                        })
+                .hasMessageContaining("distinct captures for 1512x860 and 390x844");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("com.javadaba.contexts.officium.domain.CaptureReferenceFixtures#distinct")
+    void separateCaptureReferencesProveBothViewports(String screens) {
+        Card ui = aiInReview(List.of(Signal.TOUCHES_UI));
+        String passed = COVERAGE.replace("not verified", "pass");
+        assertThatCode(() -> approveExhaustively(ui, passed + "\nScreens: " + screens + "\n", key -> false))
+                .doesNotThrowAnyException();
+    }
+
+    // card://JAVA-2848: labels alone are not capture references, even when formatted as code.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("com.javadaba.contexts.officium.domain.CaptureReferenceFixtures#labels")
+    void viewportLabelsWithoutCapturesAreRefused(String screens) {
+        Card ui = aiInReview(List.of(Signal.TOUCHES_UI));
+        String review = COVERAGE.replace("not verified", "pass");
+        assertThatThrownBy(() -> approveExhaustively(ui, review + "\nScreens: " + screens + "\n", key -> false))
+                .isInstanceOfSatisfying(OfficiumException.class,
+                        ex -> assertThat(ex.code()).isEqualTo("contract_unmet"))
+                .hasMessageContaining("a capture for 1512x860", "a capture for 390x844");
+    }
+
 }

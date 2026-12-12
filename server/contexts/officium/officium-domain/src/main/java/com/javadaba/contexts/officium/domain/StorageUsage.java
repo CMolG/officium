@@ -23,6 +23,15 @@ public record StorageUsage(long usedBytes, long limitBytes) {
         return addedBytes <= 0 || usedBytes + addedBytes <= limitBytes;
     }
 
+    public static long cardBytes(String title, String description, String actionPlan, String epic,
+            Collection<String> tags) {
+        return bytesOf(title, description, actionPlan, epic) + bytesOf(tags);
+    }
+
+    public static long cardBytes(Card card) {
+        return cardBytes(card.title(), card.description(), card.actionPlan(), card.epic(), card.tags());
+    }
+
     /** UTF-8 size of every non-null value, the same measure the repository sums in SQL. */
     public static long bytesOf(String... values) {
         long total = 0;

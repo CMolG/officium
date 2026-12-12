@@ -4,10 +4,12 @@ import { Button, Text } from "@javadaba/ui";
 import type { SystemModel, SystemNode } from "../../lib/system-design/types";
 import { KindChip } from "./KindChip";
 import { KINDS } from "./kinds";
+import type { MapDetail } from "./MapStage";
+import { NodeDetail } from "./NodeDetail";
 import { NodeLinks } from "./NodeLinks";
 
 /** What the selected node is, from its description and the edges around it. */
-export function NodePanel({ model, node, onClose }: { model: SystemModel; node: SystemNode; onClose: () => void }) {
+export function NodePanel({ model, node, detail = null, onClose }: { model: SystemModel; node: SystemNode; detail?: MapDetail | null; onClose: () => void }) {
   const nameOf = (id: string) => model.nodes.find((n) => n.id === id)?.label ?? id;
   const note = (label: string | undefined, name: string) => (label ? `${name} (${label})` : name);
   const sends = model.edges.filter((e) => e.from === node.id).map((e) => note(e.label, nameOf(e.to)));
@@ -39,6 +41,7 @@ export function NodePanel({ model, node, onClose }: { model: SystemModel; node: 
       </Text>
       <NodeLinks title="Sends to" labels={sends} />
       <NodeLinks title="Receives from" labels={receives} />
+      {detail && <NodeDetail node={node} detail={detail} />}
     </aside>
   );
 }

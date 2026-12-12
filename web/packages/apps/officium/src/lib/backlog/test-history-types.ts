@@ -5,6 +5,15 @@ export interface TestSuiteResult {
   name: string;
   ok: boolean;
   seconds: number;
+  /** The project's own word for the kind of suite (`fast`, `integration`); optional (JAVA-2351). */
+  tier?: string;
+  /** The suite's allowance. With one, `growing` means the measured run is over it. */
+  budgetSeconds?: number;
+  /** What the budget is measured in: `wall` (default) or `cpu` (judged by `cpuSeconds`). */
+  budgetMeasure?: "wall" | "cpu";
+  cpuSeconds?: number;
+  /** Not run: its content was already proven. Passing, 0 s, and never a gap in the history. */
+  carried?: boolean;
 }
 
 /** One full test run, as the project's runner posted it with the pipeline token. */
@@ -28,6 +37,12 @@ export interface SuiteTrendPoint {
   startedAt: string;
   ok: boolean;
   seconds: number;
+  machine?: string;
+  tier?: string;
+  budgetSeconds?: number;
+  budgetMeasure?: "wall" | "cpu";
+  cpuSeconds?: number;
+  carried?: boolean;
 }
 
 /**
@@ -40,6 +55,12 @@ export interface SuiteTrend {
   latest: SuiteTrendPoint | null;
   median: number | null;
   growing: boolean;
+  tier?: string | null;
+  budgetSeconds?: number | null;
+  /** `budget` when the measured run carries a budget, else `median`. */
+  rule?: "budget" | "median";
+  /** The suite's oldest passing, not carried point ever recorded. */
+  first?: SuiteTrendPoint | null;
   /** Newest first. */
   points: SuiteTrendPoint[];
 }

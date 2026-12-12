@@ -1,6 +1,7 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.Actor;
+import com.javadaba.contexts.officium.domain.DocFrontmatterRefusedException;
 import com.javadaba.contexts.officium.domain.DocImport;
 import com.javadaba.contexts.officium.domain.DocImportCode;
 import com.javadaba.contexts.officium.domain.DocLint;
@@ -69,6 +70,11 @@ public class DocImportService {
 
     /** MCP {@code docs.importCode}: editor+ on the project. The plain code is in this answer only. */
     public IssuedCode issue(UUID accountId, UUID projectId) {
+        return issue(accountId, projectId, null);
+    }
+
+    /** As {@link #issue(UUID, UUID)}, for the MCP client authorization {@code signInFamily}, which ends the code. */
+    public IssuedCode issue(UUID accountId, UUID projectId, UUID signInFamily) {
         guard.requireAtLeast(projectId, accountId, Role.EDITOR);
         Instant now = Instant.now(clock);
         codes.deleteSpent(now);
@@ -80,7 +86,7 @@ public class DocImportService {
         String code = DocImportCode.PREFIX + randomHex() + randomHex();
         Instant expiresAt = now.plus(CODE_TTL);
         codes.save(new DocImportCode(UUID.randomUUID(), projectId, accountId, HeartbeatToken.hash(code), expiresAt,
-                null, now));
+                null, now, signInFamily));
         return new IssuedCode(code, expiresAt, publicApiUrl + "/officium/v1/projects/" + projectId + "/docs:import");
     }
 
@@ -142,6 +148,8 @@ public class DocImportService {
         } catch (DocVersionConflictException ex) {
             return PageResult.rejected(path, "version_conflict",
                     "The page changed while it was being imported: send the batch again");
+        } catch (DocFrontmatterRefusedException ex) {
+            return new PageResult(path, "rejected", null, ex.code(), ex.getMessage(), ex.findings());
         } catch (OfficiumException ex) {
             // Losing access mid-import ends the batch; anything about the page itself (its path, a
             // full allowance) is that page's answer, and the rest of the batch goes on.

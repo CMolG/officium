@@ -68,7 +68,23 @@ export interface LongestOpenCard {
   inStatusHours: number;
 }
 
+export interface ProductProgress {
+  features: number;
+  improvements: number;
+  fixes: number;
+  other: number;
+  withRegressions: number;
+  defects: number;
+  covered: number;
+  grossTokens: number | null;
+  freshAndOutput: number | null;
+  revenue: number;
+  visibility: number;
+  unassigned: number;
+}
+
 export interface Metrics {
+  productProgress?: ProductProgress;
   period: MetricsPeriod;
   /** Cards that FIRST reached review/deploy/done inside the period. */
   delivered: number;
@@ -93,6 +109,25 @@ export interface Metrics {
   reviewReturns: ReviewReturnMetrics;
   /** By AI work profile (card://JAVA-1527); absent from an API older than it. */
   profiles?: ProfileMetrics;
+  /** The plan quota the period used, laid on the cards delivered (card://JAVA-1845); absent from an API older than it. */
+  quotaShare?: QuotaShareMetrics;
+}
+
+/** Percentage points of each plan window. */
+export interface QuotaPoints {
+  fiveHour: number;
+  sevenDay: number;
+}
+
+/**  is null for a card no reading covered.  is what the period used;  the part nobody was
+ *  working during or that could not be measured. */
+export interface QuotaShareMetrics {
+  cards: { key: string; points: QuotaPoints | null }[];
+  meanPerCard: QuotaPoints | null;
+  cardsRead: number;
+  overhead: QuotaPoints;
+  notRead: QuotaPoints;
+  total: QuotaPoints;
 }
 
 /** By reason and by category, most first; a delivered card later rejected left `delivered`. */

@@ -5,6 +5,7 @@ import com.javadaba.contexts.officium.domain.HeartbeatToken;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.ports.HeartbeatCodeRepository;
 import com.javadaba.contexts.officium.domain.ports.HeartbeatTokenRepository;
+import com.javadaba.contexts.officium.domain.ports.MachineReadinessRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -15,7 +16,9 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * JAVA-186 (contract §4.2): liveness without model tokens. The harness's hooks beat with a heartbeat
@@ -41,21 +44,44 @@ public class HeartbeatService {
     /** A beat every few seconds stamps the last use once a minute, not on every beat. */
     static final Duration LAST_USE_RESOLUTION = Duration.ofMinutes(1);
     static final int MAX_MACHINE_LENGTH = 100;
+    static final int MAX_CARDS = 50;
+    static final int MAX_CARD_LENGTH = 64;
+    static final int MAX_READY = 32;
 
     private final HeartbeatTokenRepository tokens;
     private final HeartbeatCodeRepository codes;
     private final AgentWorkService agentWork;
     private final String publicApiUrl;
     private final Clock clock;
+    private final SpendCapService spendCaps;
+    /** JAVA-2177: how an agent pairs a machine; a field, as the pairing needs this service back. */
+    @Inject
+    HeartbeatPairing pairing;
+    /** JAVA-2188: a beat keeps the units its machine leases (a field: the constructors are called positionally). */
+    @Inject
+    UnitLeaseService leases;
+    /** card://JAVA-2626: a beat that names its slot's unit lights it when it is leased there (a field, like the rest). */
+    @Inject
+    LeasedUnitLight light;
+    /** JAVA-1839: what each machine reports ready on its beat (a field, like {@link #leases}). */
+    @Inject
+    MachineReadinessRepository readiness;
 
     @Inject
     public HeartbeatService(HeartbeatTokenRepository tokens, HeartbeatCodeRepository codes, AgentWorkService agentWork,
-            @ConfigProperty(name = "javadaba.officium.public-api-url", defaultValue = "https://javadaba.com/api") String publicApiUrl) {
-        this(tokens, codes, agentWork, publicApiUrl, Clock.systemUTC());
+            @ConfigProperty(name = "javadaba.officium.public-api-url", defaultValue = "https://javadaba.com/api") String publicApiUrl,
+            SpendCapService spendCaps) {
+        this(tokens, codes, agentWork, publicApiUrl, Clock.systemUTC(), spendCaps);
     }
 
     HeartbeatService(HeartbeatTokenRepository tokens, HeartbeatCodeRepository codes, AgentWorkService agentWork,
             String publicApiUrl, Clock clock) {
+        this(tokens, codes, agentWork, publicApiUrl, clock, null);
+    }
+
+    HeartbeatService(HeartbeatTokenRepository tokens, HeartbeatCodeRepository codes, AgentWorkService agentWork,
+            String publicApiUrl, Clock clock, SpendCapService spendCaps) {
+        this.spendCaps = spendCaps;
         this.tokens = tokens;
         this.codes = codes;
         this.agentWork = agentWork;
@@ -66,15 +92,119 @@ public class HeartbeatService {
     /**
      * @param model  the model the agent runs on, as its transcript says (JAVA-584); null keeps the last
      * @param effort the effort it runs at; null keeps the last
+     * @param cards  JAVA-1811: the cards the beating client session lit, at most 50 of 64 characters (cut, not
+     *               refused); null renews every card of the machine, empty renews none
      * @return the keys of the cards the beat kept alive; empty when the machine is working none.
      */
-    public List<String> beat(String token, String machine, String text, String model, String effort) {
+    public List<String> beat(String token, String machine, String text, String model, String effort,
+            List<String> cards) {
+        return beat(token, machine, text, model, effort, null, cards);
+    }
+
+    /** {@link #beat} with the harness revision (JAVA-2193): hex of at most 128 characters, dropped when it is not. */
+    public List<String> beat(String token, String machine, String text, String model, String effort,
+            String harness, List<String> cards) {
         UUID accountId = accountFor(token);
         if (machine == null || machine.isBlank()) {
             throw OfficiumException.badRequest("machine_required",
                     "Say which machine beats: the same name the agent passes as `machine`");
         }
-        return agentWork.beat(accountId, machine.strip(), text, label(model, 100), label(effort, 20));
+        cards = light == null ? cards : light.prepare(accountId, machine, cards(cards), null);
+        if (leases != null) {
+            leases.renew(machine);
+        }
+        return agentWork.beat(accountId, machine.strip(), text, label(model, 100), label(effort, 20),
+                revision(harness), cards(cards))
+                .stream().map(AgentWorkBoard.Beaten::cardKey).toList();
+    }
+
+    /** One stop order the beat's answer carries (card://JAVA-2157): the session on {@code card} ends. */
+    public record Order(String card, String command, String reason, double spent, double cap, String unit) {
+    }
+
+    /** The beat's whole answer: the cards kept alive, the stop orders among them, and whether the hook should
+     *  report its usage mid-run (true while any caps are in force for a card it lit). */
+    public record Beat(List<String> cards, List<Order> orders, boolean report) {
+    }
+
+    /** {@link #beat} plus the spend cap's orders for the cards it lit. No cap service, or no open stop, is an
+     *  empty list and {@code report:false}: a project with no setting sees the answer it always got. */
+    public Beat beatWithOrders(String token, String machine, String text, String model, String effort,
+            List<String> cards) {
+        return beatWithOrders(token, machine, text, model, effort, null, cards);
+    }
+
+    /** {@link #beatWithOrders} with the harness revision (JAVA-2193). */
+    public Beat beatWithOrders(String token, String machine, String text, String model, String effort,
+            String harness, List<String> cards) {
+        return beatWithOrders(token, machine, text, model, effort, harness, null, cards);
+    }
+
+    /**
+     * {@link #beatWithOrders} with the capabilities the machine reports ready (JAVA-1839): null keeps the last report,
+     * a list replaces it. At most 32 ids of the atom-id shape; the rest are cut, never refused, like the cards.
+     */
+    public Beat beatWithOrders(String token, String machine, String text, String model, String effort,
+            String harness, List<String> capabilities, List<String> cards) {
+        return beatWithOrders(token, machine, text, model, effort, harness, capabilities, cards, null);
+    }
+
+    /** {@link #beatWithOrders} that first lights {@code start}, the slot's unit, when it is leased to the machine. */
+    public Beat beatWithOrders(String token, String machine, String text, String model, String effort,
+            String harness, List<String> capabilities, List<String> cards, String start) {
+        UUID accountId = accountFor(token);
+        if (machine == null || machine.isBlank()) {
+            throw OfficiumException.badRequest("machine_required",
+                    "Say which machine beats: the same name the agent passes as `machine`");
+        }
+        cards = light == null ? cards : light.prepare(accountId, machine, cards(cards), start);
+        if (leases != null) {
+            leases.renew(machine);
+        }
+        if (capabilities != null && readiness != null) {
+            readiness.record(accountId, machine.strip(), readyIds(capabilities), Instant.now(clock));
+        }
+        var beaten = agentWork.beat(accountId, machine.strip(), text, label(model, 100), label(effort, 20),
+                revision(harness), cards(cards));
+        List<String> keys = beaten.stream().map(AgentWorkBoard.Beaten::cardKey).toList();
+        if (spendCaps == null || beaten.isEmpty()) {
+            return new Beat(keys, List.of(), false);
+        }
+        var byId = new java.util.HashMap<UUID, String>();
+        beaten.forEach(hit -> byId.put(hit.cardId(), hit.cardKey()));
+        List<Order> orders = spendCaps.ordersFor(List.copyOf(byId.keySet())).stream()
+                .map(stop -> new Order(byId.get(stop.cardId()), "stop", "spend-cap", stop.spent(), stop.cap(),
+                        stop.unit().wire()))
+                .toList();
+        return new Beat(keys, orders, spendCaps.anyCapIn(beaten.stream().map(AgentWorkBoard.Beaten::projectId)
+                .distinct().toList()));
+    }
+
+    /** JAVA-1811: the cards the client session lit, or null from a client that cannot say. Cut rather than
+     *  refused, like {@link #label}: a beat that failed would leave the card dark (CWE-770). */
+    private static List<String> cards(List<String> cards) {
+        return cards == null
+                ? null
+                : cards.stream().filter(c -> c != null && !c.isBlank()).limit(MAX_CARDS)
+                        .map(c -> label(c, MAX_CARD_LENGTH)).toList();
+    }
+
+    /** The ids a machine reports ready: atom-id shaped, at most {@link #MAX_READY}, the rest dropped. */
+    private static Set<String> readyIds(List<String> ids) {
+        return ids.stream().filter(id -> id != null && id.strip().matches("[a-z0-9][a-z0-9.-]{0,63}"))
+                .map(String::strip).limit(MAX_READY).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** What a machine last reported ready, or null when it never did (nothing is filtered then). */
+    public Set<String> readyOf(UUID accountId, String machine) {
+        return readiness == null || machine == null || machine.isBlank()
+                ? null
+                : readiness.find(accountId, machine.strip()).orElse(null);
+    }
+
+    /** The harness revision, or null when it is not hex of at most 128 characters: dropped, never refused. */
+    private static String revision(String value) {
+        return value != null && value.strip().matches("[0-9a-fA-F]{1,128}") ? value.strip() : null;
     }
 
     /** A short label from the harness, or null when blank; cut rather than refused, since a beat that
@@ -88,8 +218,12 @@ public class HeartbeatService {
     }
 
     /** A device's name as it will be shown on the web: no control characters, cut, null when blank. */
-    private static String machine(String value) {
+    static String machine(String value) {
         return label(value == null ? null : value.replaceAll("\\p{Cntrl}", ""), MAX_MACHINE_LENGTH);
+    }
+
+    public HeartbeatPairing pairing() {
+        return pairing;
     }
 
     /** The account a heartbeat token belongs to; the harness's session report (JAVA-245) signs with it too. */
@@ -130,15 +264,13 @@ public class HeartbeatService {
     }
 
     /**
-     * What sets this machine's heartbeat up from an agent (MCP {@code heartbeat.setup}, and JAVA-563's
-     * {@code harness.setup}): a one-time code, inside the one command that trades it for a token. The
-     * code is the only secret the agent ever sees, and it buys one device, once, for ten minutes.
+     * What the signed-in web app shows a person to paste into an interactive terminal: a one-time code
+     * inside the command that trades it for a token. It buys one device, once, for ten minutes. An
+     * agent never gets one (JAVA-2177): its command text is a process argument, so the MCP pairs
+     * instead, see {@link HeartbeatPairing}.
+     *
+     * @param signInFamily the native app's sign-in asking for it, handed to the token it buys
      */
-    public Setup setup(UUID accountId) {
-        return setup(accountId, null);
-    }
-
-    /** @param signInFamily the native app's sign-in asking for it, handed to the token it buys */
     public Setup setup(UUID accountId, UUID signInFamily) {
         return setup(accountId, signInFamily, publicApiUrl);
     }
@@ -185,7 +317,7 @@ public class HeartbeatService {
         return new IssuedToken(id, machine, token, now);
     }
 
-    private void makeRoomForADevice(UUID accountId, Instant now) {
+    void makeRoomForADevice(UUID accountId, Instant now) {
         List<HeartbeatToken> mine = tokens.list(accountId);
         if (mine.size() < MAX_DEVICES) {
             return;

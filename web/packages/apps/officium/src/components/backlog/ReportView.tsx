@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "@javadaba/ui/navigation";
 import { Printer } from "lucide-react";
 
-import { Button, Text } from "@javadaba/ui";
+import { Button, LoadingRegion, Text } from "@javadaba/ui";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
+import { ReportSkeleton } from "./skeletons/ReportSkeleton";
 import { STATUS_CONFIG } from "../../lib/backlog/status-config";
 import type { Timesheet } from "../../lib/backlog/types";
 import { formatDate } from "../../lib/backlog/format";
@@ -97,7 +98,7 @@ export function ReportView({ projectId }: ReportViewProps) {
       </p>
 
       {!timesheet ? (
-        <p className="py-10 text-sm text-[color:var(--jd-muted)]">Loading…</p>
+        <LoadingRegion loading label="Loading the time report…" fallback={<ReportSkeleton />} />
       ) : timesheet.entries.length === 0 ? (
         <p className="py-10 text-sm text-[color:var(--jd-muted)]">No time was logged in this range.</p>
       ) : (

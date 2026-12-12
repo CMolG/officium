@@ -97,9 +97,10 @@ export function ActiveProfileCard({ projectId, onActivated }: { projectId: strin
                 { value: DEFAULTS, label: copy.defaults, description: copy.defaultsHint },
                 ...view.profiles.map((p) => ({ value: p.id, label: p.name, description: p.builtin ? (p.customized ? copy.builtinEdited : copy.builtin) : copy.yours })),
               ]}
-              className="min-h-11 w-full min-w-0 justify-between sm:w-auto sm:flex-1"
+              className="min-h-11 min-w-0 flex-1 basis-56 justify-between"
             />
-            <Button type="button" register="ui" size="sm" className="min-h-11" disabled={busy || choice === activeId}
+            <div className="flex min-w-0 max-w-full flex-row flex-wrap gap-2">
+<Button type="button" register="ui" size="sm" className="min-h-11" disabled={busy || choice === activeId}
               aria-busy={busy || undefined} title={choice === activeId ? copy.alreadyActive : undefined} onClick={() => void activate()}>
               <Text>{busy ? copy.switching : copy.useProfile}</Text>
             </Button>
@@ -111,6 +112,7 @@ export function ActiveProfileCard({ projectId, onActivated }: { projectId: strin
               aria-describedby={view.editable ? undefined : PLAN_LOCKED_ID} onClick={(event) => openEditor(null, event.currentTarget)}>
               <Text>{copy.newProfile}</Text>
             </Button>
+            </div>
           </div>
           )}
           <ShuffleToggle projectId={projectId} view={view} owner={owner} client={client} onChanged={(next) => {

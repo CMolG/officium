@@ -12,9 +12,16 @@ import java.util.UUID;
  * with the heartbeat token.
  *
  * @param closedAt when the import was closed; null while it can still be used
+ * @param signInFamily the MCP client authorization (OAuth token family) that minted it, which closes
+ *                     it when that client is disconnected (JAVA-1513); null from anything else
  */
 public record DocImportCode(UUID id, UUID projectId, UUID accountId, String codeHash, Instant expiresAt,
-        Instant closedAt, Instant createdAt) {
+        Instant closedAt, Instant createdAt, UUID signInFamily) {
+
+    public DocImportCode(UUID id, UUID projectId, UUID accountId, String codeHash, Instant expiresAt,
+            Instant closedAt, Instant createdAt) {
+        this(id, projectId, accountId, codeHash, expiresAt, closedAt, createdAt, null);
+    }
 
     /** Tells an import code apart from every other Officium secret in a command or a log. */
     public static final String PREFIX = "ofdi_";

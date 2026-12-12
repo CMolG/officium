@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-2244: a project's docs policy: whether an agent write that breaks the frontmatter is refused, and the tag
+  # vocabulary. Expand only: both columns carry a default, which the previous release's SELECT lists never name.
+  - changeSet:
+      id: 082-doc-frontmatter-policy
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_doc_settings add column if not exists agent_frontmatter varchar(10) not null default 'warn';
+              alter table officium_doc_settings add column if not exists tag_vocabulary jsonb not null default '[]'::jsonb;
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_doc_settings drop column if exists tag_vocabulary;
+              alter table officium_doc_settings drop column if exists agent_frontmatter;

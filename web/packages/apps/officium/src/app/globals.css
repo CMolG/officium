@@ -17,8 +17,6 @@
    two copies of a palette are two palettes. What stays here is only what belongs to a PAGE:
    the base layer below and the scrollbars. */
 @import "./theme-tokens.css";
-/* The shared canvas engine's own classes (pan layer, pointer rules): the System design map draws on it. */
-@import "@javadaba/ui/canvas/theme/engine.css";
 
 @layer base {
   * {
@@ -36,3 +34,10 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--jd-line); border-radius: var(--radius-jd-pill); }
 ::-webkit-scrollbar-thumb:hover { background: var(--jd-control-border); }
+
+/* Systema map edges (xyflow): the class lands on the edge group, the stroke on its path. */
+.react-flow__minimap { background: var(--jd-page); border: 1px solid var(--jd-line); border-radius: 8px; }
+.react-flow__minimap-node { fill: var(--jd-ink); fill-opacity: 0.55; stroke: none; }
+.react-flow__edge-path { stroke: color-mix(in srgb, var(--jd-ink) 45%, transparent); stroke-width: 1.5; }
+.system-edge-active .react-flow__edge-path { stroke: var(--jd-ink); stroke-width: 2; }
+.system-edge-changed .react-flow__edge-path { stroke: var(--jd-warn); stroke-width: 3; }

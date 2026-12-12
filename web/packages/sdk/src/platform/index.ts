@@ -182,6 +182,39 @@ export function keepAwake(onEvent: (event: KeepAwakeEvent) => void = () => {}): 
   };
 }
 
+// ── Full screen ─────────────────────────────────────────────────────────────────────────────────
+
+/** `unavailable` where the browser has no full screen (an iPhone's, the server render). */
+export type FullscreenState = "on" | "off" | "unavailable";
+
+export function fullscreenState(): FullscreenState {
+  if (!hasDom() || document.fullscreenEnabled !== true) return "unavailable";
+  return document.fullscreenElement ? "on" : "off";
+}
+
+/** Asks for full screen; false when the browser refuses (no user gesture) or has none. */
+export async function enterFullscreen(): Promise<boolean> {
+  if (fullscreenState() !== "off") return fullscreenState() === "on";
+  try {
+    await document.documentElement.requestFullscreen();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function exitFullscreen(): void {
+  if (!hasDom() || !document.fullscreenElement) return;
+  // Leaving is best effort: a rejection means the browser already left.
+  void document.exitFullscreen().catch(() => {});
+}
+
+export function onFullscreenChange(listener: () => void): () => void {
+  if (!hasDom()) return () => {};
+  document.addEventListener("fullscreenchange", listener);
+  return () => document.removeEventListener("fullscreenchange", listener);
+}
+
 // ── Media queries ───────────────────────────────────────────────────────────────────────────────
 
 /** The one preference the ecosystem honours everywhere (`useVisualPerformance`). */
@@ -370,6 +403,24 @@ export function reloadApp(): void {
 /** Opens the system's print dialog for what the page shows (a card made to be printed). */
 export function printPage(): void {
   if (hasDom()) window.print();
+}
+
+/**
+ * Prints a standalone HTML document from an invisible frame, so the app's own chrome never reaches the paper
+ * and the dialog can save it as a PDF (JAVA-811).
+ */
+export function printHtml(html: string): void {
+  if (!hasDom()) return;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
+  frame.onload = () => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => frame.remove(), 60_000);
+  };
+  frame.srcdoc = html;
+  document.body.appendChild(frame);
 }
 
 /** The origin absolute links are built on — `apiOrigin`'s twin for pages instead of the API. */

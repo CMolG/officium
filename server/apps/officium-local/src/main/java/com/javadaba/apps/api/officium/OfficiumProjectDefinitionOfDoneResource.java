@@ -39,7 +39,8 @@ public class OfficiumProjectDefinitionOfDoneResource {
             DefinitionOfDoneRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return projects.setDefinitionOfDone(account.accountId(), id, request.expectedVersion(),
-                request.definitionOfDone(), OfficiumSession.actorOf(account));
+                OfficiumRequired.field(request.definitionOfDone(), "definitionOfDone"),
+                OfficiumSession.actorOf(account));
     }
 
     public record DefinitionOfDoneRequest(int expectedVersion, List<String> definitionOfDone) {

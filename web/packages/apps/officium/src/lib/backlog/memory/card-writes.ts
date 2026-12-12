@@ -69,8 +69,6 @@ export class MemoryCardWrites extends MemoryCardReads {
       const sprint = record.sprints.get(sprintId);
       if (!sprint) throw new Error("sprint_not_found");
       if (sprint.state === "closed") throw new Error("sprint_closed");
-      // JAVA-290, as the API: a sprint holds an epic's children, never the epic.
-      if (input.category === "epic") throw new Error("epic_not_plannable");
     }
     const rank = [...record.cards.values()].filter((c) => c.sprintId === sprintId).length;
     // As the API (JAVA-391): only a spike takes a subtype.
@@ -177,13 +175,6 @@ export class MemoryCardWrites extends MemoryCardReads {
     if (firstRefusal) throw new ApiError("workflow_first", firstRefusal, 409);
     const before = { epic: card.epic, category: card.category };
     Object.assign(card, next, { excerpt: excerptOf(next.description), lineage: parseLineage(next.description) });
-    if (card.category === "epic" && card.sprintId !== null) {
-      // As the API (JAVA-290): a card that becomes an epic leaves its sprint, to the backlog's end.
-      const fromSprintId = card.sprintId;
-      card.sprintId = null;
-      card.rank = [...record.cards.values()].filter((c) => c.id !== card.id && c.sprintId === null).length;
-      this.reindexRank(record, fromSprintId);
-    }
     this.editCard(card, actor);
     this.emit(projectId, { type: "card.updated", cardId: card.id, cardKey: card.key, version: card.version, actor });
     if ((before.epic !== card.epic || before.category !== card.category) && (shapesAnEpic(before) || shapesAnEpic(card))) {

@@ -149,6 +149,25 @@ public class JdbcAgentRunRepository implements AgentRunRepository {
         return result;
     }
 
+    @Override
+    public List<LiveRun> liveSeenAfter(Instant cutoff) {
+        List<LiveRun> result = new ArrayList<>();
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(
+                        "select r.*, c.key as card_key from officium_agent_run r join officium_card c "
+                                + "on c.id = r.card_id and c.project_id = r.project_id where r.ended_at is null "
+                                + "and r.last_seen_at > ? and c.deleted_at is null")) {
+            statement.setTimestamp(1, Timestamp.from(cutoff));
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next())
+                    result.add(new LiveRun(map(rs), rs.getString("card_key")));
+            }
+            return result;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to restore live agent runs", ex);
+        }
+    }
+
     private static AgentRun map(ResultSet rs) throws SQLException {
         Timestamp endedAt = rs.getTimestamp("ended_at");
         return new AgentRun(rs.getObject("id", UUID.class), rs.getObject("project_id", UUID.class),

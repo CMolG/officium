@@ -8,7 +8,9 @@
 
 const DEVICE_KEY = "officium.presence.device";
 
-export type RecordedBeat = { kind: "beat"; visible: boolean; focused: boolean } | { kind: "close" };
+export type RecordedBeat =
+  | { kind: "beat"; visible: boolean; focused: boolean; tab: string }
+  | { kind: "close"; tab: string };
 
 declare global {
   interface Window {
@@ -19,17 +21,24 @@ declare global {
 
 let tabDevice: string | null = null;
 
-/**  only exists in secure contexts; a frame on a blank parent is not one. */
+/** The dashed 8-4-4-4-12 form the API's `UUID.fromString` accepts. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `crypto.randomUUID` only exists in secure contexts; a frame on a blank parent is not one. */
 function newId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /** Kept in `localStorage` so a device stays one row across visits; a per-tab id when storage is off. */
 export function deviceId(): string {
   try {
     const stored = localStorage.getItem(DEVICE_KEY);
-    if (stored) return stored;
+    if (stored && UUID_SHAPE.test(stored)) return stored;
     const fresh = newId();
     localStorage.setItem(DEVICE_KEY, fresh);
     return fresh;
@@ -37,6 +46,29 @@ export function deviceId(): string {
     tabDevice ??= newId();
     return tabDevice;
   }
+}
+
+/** A const object, not a module `let`: the compiler reorders a read-and-reassigned module binding. */
+const currentTab: { id: string | null } = { id: null };
+
+/** One id per tab (JAVA-1148): two tabs of a browser share a device, never a tab. */
+export function tabId(): string {
+  currentTab.id ??= newId();
+  return currentTab.id;
+}
+
+/** A page restored from the back/forward cache closed its tab on `pagehide`; it comes back as a new one. */
+export function newTab(): string {
+  currentTab.id = newId();
+  return currentTab.id;
+}
+
+export function onPageShow(listener: () => void): () => void {
+  const handler = (event: PageTransitionEvent) => {
+    if (event.persisted) listener();
+  };
+  window.addEventListener("pageshow", handler);
+  return () => window.removeEventListener("pageshow", handler);
 }
 
 /** Browser and OS family only, never the full user agent. */

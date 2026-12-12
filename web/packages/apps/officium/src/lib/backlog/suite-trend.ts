@@ -9,20 +9,28 @@ export const TREND_MIN_HISTORY = 5;
 export const TREND_RATIO_PERCENT = 125;
 export const TREND_MIN_DELTA_SECONDS = 10;
 
-/** `points` newest first. */
-export function suiteTrend(suite: string, points: SuiteTrendPoint[]): SuiteTrend {
-  const passing = points.filter((point) => point.ok);
+/** `points` newest first; `first` is the suite's oldest passing, not carried point ever recorded. */
+export function suiteTrend(suite: string, points: SuiteTrendPoint[], first: SuiteTrendPoint | null = null): SuiteTrend {
   const latest = points[0] ?? null;
-  if (passing.length === 0) return { suite, latest, median: null, growing: false, points };
-  const measured = passing[0];
-  const before = passing.slice(1, TREND_WINDOW + 1);
+  const tier = points.find((point) => point.tier)?.tier ?? null;
+  const measurable = points.filter((point) => point.ok && !point.carried);
+  const base = { suite, latest, points, tier, first };
+  if (measurable.length === 0) return { ...base, median: null, growing: false, budgetSeconds: null, rule: "median" };
+  const measured = measurable[0];
+  // The memory backend does not record the run's machine share, so the machine alone is the basis.
+  const before = measurable.slice(1).filter((point) => point.machine === measured.machine).slice(0, TREND_WINDOW);
   const median = before.length === 0 ? null : medianOf(before.map((point) => point.seconds));
+  const budget = measured.budgetSeconds ?? null;
+  const figure = measured.budgetMeasure === "cpu" ? (measured.cpuSeconds ?? null) : measured.seconds;
+  if (budget !== null && figure !== null) {
+    return { ...base, median, growing: figure > budget, budgetSeconds: budget, rule: "budget" };
+  }
   const growing =
     median !== null &&
     before.length >= TREND_MIN_HISTORY &&
     measured.seconds * 100 > median * TREND_RATIO_PERCENT &&
     measured.seconds - median >= TREND_MIN_DELTA_SECONDS;
-  return { suite, latest, median, growing, points };
+  return { ...base, median, growing, budgetSeconds: budget, rule: "median" };
 }
 
 function medianOf(values: number[]): number {

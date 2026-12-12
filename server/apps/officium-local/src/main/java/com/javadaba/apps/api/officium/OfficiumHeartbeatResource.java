@@ -2,6 +2,7 @@ package com.javadaba.apps.api.officium;
 
 import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.apps.api.account.SignInBound;
+import com.javadaba.contexts.officium.application.HeartbeatPairing;
 import com.javadaba.contexts.officium.application.HeartbeatService;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.CookieParam;
@@ -24,7 +25,7 @@ import java.util.UUID;
  * alive with its machine's heartbeat token, and the account managing those devices from the web
  * (JAVA-675).
  *
- * <p>Only {@code /tokens/redeem} is anonymous, and it is in {@code IpRateLimitFilter}, like Fluxor's
+ * <p>Only {@code /tokens/redeem} and {@code /tokens/pending} are anonymous, and it is in {@code IpRateLimitFilter}, like Fluxor's
  * enrollments: a real machine redeems once, so the limit only ever stops someone trying codes. The
  * beat is not: it is authenticated, and one beat every few seconds from several agents behind one
  * address would trip a per-IP anti-abuse limit with nothing abusive going on.
@@ -54,8 +55,11 @@ public class OfficiumHeartbeatResource {
         String token = authorization != null && authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())
                 ? authorization.substring(BEARER.length()).strip()
                 : null;
-        BeatRequest body = request == null ? new BeatRequest(null, null, null, null) : request;
-        return new BeatResult(heartbeat.beat(token, body.machine(), body.text(), body.model(), body.effort()));
+        BeatRequest body = request == null ? new BeatRequest(null, null, null, null, null, null, null, null) : request;
+        HeartbeatService.Beat beat = heartbeat.beatWithOrders(token, body.machine(), body.text(), body.model(),
+                body.effort(), body.harness(), body.capabilities(), body.cards(), body.start());
+        return new BeatResult(beat.cards(), beat.orders().isEmpty() ? null : beat.orders(),
+                beat.report() ? Boolean.TRUE : null);
     }
 
     @GET
@@ -116,6 +120,20 @@ public class OfficiumHeartbeatResource {
                 .header("Cache-Control", "no-store").build();
     }
 
+    /**
+     * JAVA-2177: the agent setup command's call. The token goes to the file and the handle to a header
+     * the command reads without a process argument; the token authorizes nothing until approved.
+     */
+    @POST
+    @Path("/tokens/pending")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.TEXT_PLAIN)
+    public Response pending(PendingRequest request) {
+        HeartbeatPairing.Pending pending = heartbeat.pairing().pending(request == null ? null : request.machine());
+        return Response.status(Response.Status.CREATED).entity(pending.token()).type(MediaType.TEXT_PLAIN_TYPE)
+                .header("X-Officium-Pairing", pending.pairing()).header("Cache-Control", "no-store").build();
+    }
+
     private HeartbeatService.IssuedToken redeem(RedeemRequest request) {
         RedeemRequest body = request == null ? new RedeemRequest(null, null) : request;
         HeartbeatService.Redeemed redeemed = heartbeat.redeem(body.code(), body.machine());
@@ -132,15 +150,24 @@ public class OfficiumHeartbeatResource {
         }
     }
 
-    /** {@code model} and {@code effort} are optional (JAVA-584): what the agent runs on, shown on its card. */
-    public record BeatRequest(String machine, String text, String model, String effort) {
+    /** {@code model} and {@code effort} are optional (JAVA-584): what the agent runs on, shown on its card.
+     *  {@code cards} (JAVA-1811) are the ids or keys this client session lit; absent renews every card of the machine.
+     *  {@code start} (JAVA-2626) is the loop slot's unit, lit when it is leased to the machine; absent lights nothing. */
+    public record BeatRequest(String machine, String text, String model, String effort, String harness,
+            List<String> capabilities, List<String> cards, String start) {
     }
 
-    /** The cards the beat kept alive: empty when that machine's agent is working none. */
-    public record BeatResult(List<String> cards) {
+    /** The cards the beat kept alive: empty when that machine's agent is working none. {@code orders} and
+     *  {@code report} (JAVA-2157) are additive and absent unless a spend cap is in play, so an older hook reads the
+     *  same answer it always did. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record BeatResult(List<String> cards, List<HeartbeatService.Order> orders, Boolean report) {
     }
 
     public record DeviceRequest(String machine) {
+    }
+
+    public record PendingRequest(String machine) {
     }
 
     public record RedeemRequest(String code, String machine) {

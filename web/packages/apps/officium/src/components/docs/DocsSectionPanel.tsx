@@ -4,20 +4,22 @@ import { Suspense } from "react";
 
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { DocListState, DocPageSummary, DocTemplate, DocTreeNode } from "../../lib/backlog/types";
-import { ARCHIVE_PATH, CHANGELOG_PATH, RECENT_PATH, SEARCH_PATH, TEMPLATES_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "../../lib/docs/doc-path";
+import { ARCHIVE_PATH, CAPABILITY_EXECUTIONS_PATH, CHANGELOG_PATH, RECENT_PATH, SEARCH_PATH, TEMPLATES_PATH, TEST_HISTORY_PATH, TRASH_PATH, UNPUBLISHED_PATH } from "../../lib/docs/doc-path";
 import { ChangelogPanel } from "./ChangelogPanel";
 import { DocRecentPanel } from "./DocRecentPanel";
 import { DocSearchPanel } from "./DocSearchPanel";
 import { DocStatePanel } from "./DocStatePanel";
 import { DocTemplatesPanel } from "./DocTemplatesPanel";
+import { CapabilityExecutionsPanel } from "./CapabilityExecutionsPanel";
 import { TestHistoryPanel } from "./TestHistoryPanel";
 import { IS_LOCAL } from "../../lib/edition";
 import { CloudLocked } from "../cloud/CloudLocked";
 
 /** The reserved paths that are sections rather than pages, and which one each is. */
-const SECTIONS: Readonly<Record<string, "changelog" | "tests" | "recent" | "search" | "templates" | DocListState>> = {
+const SECTIONS: Readonly<Record<string, "changelog" | "tests" | "executions" | "recent" | "search" | "templates" | DocListState>> = {
   [CHANGELOG_PATH]: "changelog",
   [TEST_HISTORY_PATH]: "tests",
+  [CAPABILITY_EXECUTIONS_PATH]: "executions",
   [RECENT_PATH]: "recent",
   [SEARCH_PATH]: "search",
   [TEMPLATES_PATH]: "templates",
@@ -71,6 +73,7 @@ export function DocsSectionPanel({
     return <ChangelogPanel projectId={projectId} repository={repository} pages={pages} canWrite={canWrite} isOwner={isOwner} />;
   }
   if (section === "tests") return <TestHistoryPanel projectId={projectId} repository={repository} />;
+  if (section === "executions") return <CapabilityExecutionsPanel projectId={projectId} repository={repository} />;
   if (section === "recent") return <DocRecentPanel projectId={projectId} repository={repository} liveTick={liveTick} />;
   if (section === "search") {
     return (

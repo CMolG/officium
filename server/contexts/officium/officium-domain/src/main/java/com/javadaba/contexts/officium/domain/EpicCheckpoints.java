@@ -26,6 +26,8 @@ public final class EpicCheckpoints {
 
     /** The tag of an epic's test card (fast-tests.md, "Inside an epic"). */
     public static final String TEST_TAG = "epic-test";
+    /** The tag of the checkpoint that owns the epic's contracts (its `### Contracts`): built before its siblings. */
+    public static final String CONTRACT_TAG = "contract-owner";
 
     private EpicCheckpoints() {
     }
@@ -134,8 +136,12 @@ public final class EpicCheckpoints {
                 .thenComparingInt(Card::rank).thenComparingInt(Card::number);
         Map<UUID, Integer> waiting = new HashMap<>();
         Map<UUID, List<Card>> unblocks = new HashMap<>();
+        // card://JAVA-2612: the checkpoint that owns the epic's contracts comes before every other one.
+        List<UUID> owners = kept.stream().filter(card -> card.tags().contains(CONTRACT_TAG)).map(Card::id).toList();
         for (Card card : kept) {
-            List<UUID> inside = blockersOf.getOrDefault(card.id(), List.of()).stream().filter(siblings::contains)
+            List<UUID> inside = java.util.stream.Stream.concat(
+                    blockersOf.getOrDefault(card.id(), List.of()).stream().filter(siblings::contains),
+                    owners.contains(card.id()) ? java.util.stream.Stream.empty() : owners.stream())
                     .distinct().toList();
             waiting.put(card.id(), inside.size());
             inside.forEach(blocker -> unblocks.computeIfAbsent(blocker, id -> new ArrayList<>()).add(card));

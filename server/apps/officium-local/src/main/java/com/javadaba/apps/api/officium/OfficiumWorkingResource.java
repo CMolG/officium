@@ -4,6 +4,7 @@ import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.apps.api.sse.SseKeepAlive;
 import com.javadaba.contexts.officium.application.AccountSignals;
 import com.javadaba.contexts.officium.application.AgentWorkService;
+import com.javadaba.contexts.officium.application.SharedWork;
 import com.javadaba.contexts.officium.application.ProjectEventBroadcaster;
 import com.javadaba.contexts.officium.application.ProjectService;
 import com.javadaba.contexts.officium.application.ProjectView;
@@ -38,16 +39,18 @@ public class OfficiumWorkingResource {
 
     private final AgentWorkService agentWork;
     private final ProjectService projects;
+    private final SharedWork sharedWork;
     private final ProjectEventBroadcaster broadcaster;
     private final AccountSignals signals;
     private final AccountSessionCodec codec;
     private final long heartbeatMillis;
 
-    public OfficiumWorkingResource(AgentWorkService agentWork, ProjectService projects,
+    public OfficiumWorkingResource(AgentWorkService agentWork, SharedWork sharedWork, ProjectService projects,
             ProjectEventBroadcaster broadcaster, AccountSignals signals, AccountSessionCodec codec,
             @ConfigProperty(name = "javadaba.officium.events.heartbeat-seconds", defaultValue = "15") int heartbeatSeconds) {
         this.agentWork = agentWork;
         this.projects = projects;
+        this.sharedWork = sharedWork;
         this.broadcaster = broadcaster;
         this.signals = signals;
         this.codec = codec;
@@ -57,7 +60,7 @@ public class OfficiumWorkingResource {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public List<AgentWorkService.ProjectWorkView> list(@CookieParam(OfficiumSession.COOKIE) String session) {
-        return agentWork.activeEverywhere(OfficiumSession.require(codec, session).accountId());
+        return sharedWork.activeEverywhere(OfficiumSession.require(codec, session).accountId());
     }
 
     @GET

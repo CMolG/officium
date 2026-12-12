@@ -1,0 +1,31 @@
+databaseChangeLog:
+  # JAVA-1845: the session kind (loop or interactive) on its entries and overhead, and the account quota
+  # readings a session status line saw. Expand only: nullable columns and a new table, so the previous release
+  # ignores them. Number 078: control holds 070-077, the epic base 070-072.
+  - changeSet:
+      id: 078-session-kind-quota-readings
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry add column if not exists session_kind text;
+              alter table officium_session_overhead add column if not exists session_kind text;
+              create table if not exists officium_quota_reading (
+                id uuid primary key,
+                account_id uuid not null,
+                session_ref text,
+                at timestamptz not null,
+                five_hour_pct double precision,
+                five_hour_resets_at timestamptz,
+                seven_day_pct double precision,
+                seven_day_resets_at timestamptz
+              );
+              create index if not exists officium_quota_reading_account_at on officium_quota_reading (account_id, at);
+              create index if not exists officium_quota_reading_session on officium_quota_reading (session_ref);
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_quota_reading;
+              alter table officium_session_overhead drop column if exists session_kind;
+              alter table officium_card_time_entry drop column if exists session_kind;

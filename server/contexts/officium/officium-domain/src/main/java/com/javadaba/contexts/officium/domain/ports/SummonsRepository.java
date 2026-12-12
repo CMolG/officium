@@ -3,6 +3,7 @@ package com.javadaba.contexts.officium.domain.ports;
 import com.javadaba.contexts.officium.domain.Summons;
 import com.javadaba.contexts.officium.domain.SummonsItem;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,15 @@ public interface SummonsRepository {
 
     List<Summons> openFor(UUID accountId);
 
-    /** Inserts, or overwrites the account's open summons for the project. */
+    /**
+     * Inserts, or overwrites the whole row: for the writes that overwrite the person's fields on purpose (a new
+     * round, a close). A write on behalf of one actor touches only that actor's columns, as {@link #asked} does.
+     */
     void save(Summons summons);
+
+    /** Records that an agent asked again: touches only {@code asked_at} of a still-open round (JAVA-1573). */
+    void asked(UUID summonsId, Instant at);
+
+    /** Inserts a first round unless the account already has one open for the project; false when it lost the race. */
+    boolean openFirst(Summons summons);
 }

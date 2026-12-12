@@ -1,6 +1,7 @@
 package com.javadaba.contexts.officium.application.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.javadaba.contexts.officium.application.CardService;
 import com.javadaba.contexts.officium.application.WorkProfileService;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.platform.mcp.McpOperation;
@@ -22,11 +23,12 @@ final class McpProfiles {
     private McpProfiles() {
     }
 
-    static List<McpOperation<OfficiumCaller>> operations(WorkProfileService profiles) {
+    static List<McpOperation<OfficiumCaller>> operations(WorkProfileService profiles, CardService cards) {
         return List.of(
                 new McpOperation<>("profiles.list",
-                        "Your work profiles: Claude Standard and Claude Eco (built in for every account; `customized` "
-                                + "when you edited your copy) and your own, each with its `version`. With `projectId`, "
+                        "Your work profiles: Claude Standard, Claude Eco, Codex Standard and Codex Eco (built in for every "
+                                + "account; `customized` when you edited your copy) and your own, each with its "
+                                + "`version`. With `projectId`, "
                                 + "`active` is the profile that project's owner activated, and `active: true` marks "
                                 + "yours when it is the one. A profile is a distribution of roles, models, efforts and "
                                 + "mods over the role matrix: the active one decides what cards.next hands and with which "
@@ -70,14 +72,23 @@ final class McpProfiles {
                                 + "(card://JAVA-1858): each card's action and deploy phases run on a model and "
                                 + "effort drawn near the configured cell (one model family down or up, never above "
                                 + "the profile's highest, at low to xhigh effort), the same for the same card and "
-                                + "phase on every read, so outcomes can be compared per model; planning, analysis "
-                                + "and review keep their cell. Leave `shuffle` out to keep it as it is.",
+                                + "phase on every read, so outcomes can be compared per model. `shufflePhases` "
+                                + "names the phases drawn (card://JAVA-2316; default `action` and `deploy`); add "
+                                + "`refine` to draw it too (a cell above the builds' ceiling keeps its own family "
+                                + "in its pool, so Eco's refine draws Sonnet or Opus while its builds stay on "
+                                + "Sonnet). A phase not named keeps its cell. Leave `shuffle` and `shufflePhases` "
+                                + "out to keep them as they are.",
                         WRITE, SCOPE_WRITE,
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "profileId", McpSchemas.string(),
-                                "shuffle", McpSchemas.bool()), List.of("projectId")),
-                        Map.of("projectId", EX_PROJECT, "profileId", "claude-eco", "shuffle", true),
+                                "shuffle", McpSchemas.bool(),
+                                "shufflePhases", McpSchemas.array(McpSchemas.string())), List.of("projectId")),
+                        Map.of("projectId", EX_PROJECT, "profileId", "claude-eco", "shuffle", true,
+                                "shufflePhases", List.of("action", "deploy", "refine")),
                         (caller, params) -> profiles.activate(caller.accountId(), McpParams.uuid(params, "projectId"),
                                 McpParams.string(params, "profileId", null), McpParams.bool(params, "shuffle", null),
+                                params.hasNonNull("shufflePhases")
+                                        ? McpParams.stringArray(params, "shufflePhases")
+                                        : null,
                                 caller.actor())),
                 new McpOperation<>("roles.list",
                         "The roles of Fluxor's catalog (ADR 0018): each has its `roleId`, `version`, `title`, "
@@ -95,11 +106,13 @@ final class McpProfiles {
                                 + "answers `unknown_role`: work under the card's category contract.",
                         READ, SCOPE_READ,
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "roleId", McpSchemas.string(),
-                                "version", McpSchemas.integer()), List.of("projectId", "roleId")),
+                                "version", McpSchemas.integer(), "cardId", McpCardRef.schema()),
+                                List.of("projectId", "roleId")),
                         Map.of("projectId", EX_PROJECT, "roleId", "code-reviewer"),
                         (caller, params) -> profiles.role(caller.accountId(), McpParams.uuid(params, "projectId"),
                                 McpParams.requiredString(params, "roleId"),
-                                McpParams.integer(params, "version", null))),
+                                McpParams.integer(params, "version", null),
+                                McpCardRef.optionalId(cards, caller, params))),
                 new McpOperation<>("mods.list",
                         "The mods of Fluxor's catalog (ADR 0018, card://JAVA-1569): the rules a session follows on top "
                                 + "of its role. Each has its `modId`, `title`, `description`, `tags`, `domains`, "

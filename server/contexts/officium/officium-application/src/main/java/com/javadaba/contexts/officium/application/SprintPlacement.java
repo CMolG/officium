@@ -66,13 +66,6 @@ final class SprintPlacement {
         return planned;
     }
 
-    /** A card that became an epic leaves its sprint for the end of the backlog, and its history says why (JAVA-290). */
-    Optional<Card> unplanEpic(UUID projectId, Card epic, Actor actor) {
-        String from = sprintName(projectId, epic.sprintId());
-        return plan(projectId, epic, null, cards.sprintOrder(projectId, null).size(), actor, "card.sprint",
-                "Taken out of " + from + " to the backlog: an epic isn't planned, its children are");
-    }
-
     /** The name a history line gives a sprint: the backlog for null, else the sprint's name. */
     String sprintName(UUID projectId, UUID sprintId) {
         if (sprintId == null) {

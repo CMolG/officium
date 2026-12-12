@@ -84,9 +84,9 @@ export function SidebarFacts({ detail, sprints, sprint, setTimeTrackingOpen, set
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => setAssigneeModalOpen(true)} className="mt-1 min-h-11 text-sm font-semibold underline underline-offset-4">
+          {!readOnly && <button type="button" onClick={() => setAssigneeModalOpen(true)} className="mt-1 min-h-11 text-sm font-semibold underline underline-offset-4">
             <Text>Manage assignees</Text>
-          </button>
+          </button>}
         </div>
       )}
     </>

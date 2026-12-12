@@ -1,0 +1,23 @@
+databaseChangeLog:
+  # JAVA-807: a page shared to the web through an unguessable link. Only the token's SHA-256 is kept, so a
+  # database read cannot reopen a link. One link per page; deleting the page (the purge) takes it along.
+  # Expand only: a new table nothing else reads.
+  - changeSet:
+      id: 070-doc-public-links
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_doc_public_link (
+                id uuid primary key default gen_random_uuid(),
+                project_id uuid not null references officium_project(id) on delete cascade,
+                page_id uuid not null references officium_doc_page(id) on delete cascade,
+                token_hash text not null,
+                created_by uuid not null,
+                created_at timestamptz not null default now()
+              );
+              create unique index if not exists uq_officium_doc_public_link_page
+                on officium_doc_public_link (page_id);
+              create unique index if not exists uq_officium_doc_public_link_token
+                on officium_doc_public_link (token_hash);

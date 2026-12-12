@@ -90,7 +90,7 @@ To make the button useful, start the loop on your computer in standby: `/autoloo
 
 ### An agent left a card half done
 
-A session that ends by lapse leaves the card in **In progress** with nobody on it. The next agent session on the same computer asks for the cards it left behind (`cards.resumable`) and finishes them before picking new work.
+A session that ends by lapse leaves the card in **In progress** with nobody on it. The next agent session of the same account asks for the cards it left behind (`cards.resumable`) and finishes them before picking new work. A session on the same computer gets them first. Another computer of the same account gets them once the first computer no longer holds them. Another account never gets them; a person frees a card for anyone by moving it back to **To do**.
 
 ### A long command keeps the card live
 

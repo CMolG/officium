@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
-import { ConfigPendingView } from "@/components/configuration/ConfigPendingView";
+import { WakeReasonsView } from "@/components/configuration/wake-reasons/WakeReasonsView";
 
 export const metadata: Metadata = {
   title: "Officium — Wake reasons",
 };
 
-export default function WakeReasonsPage() {
-  return <ConfigPendingView section="wake-reasons" />;
+export default async function WakeReasonsPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <WakeReasonsView projectId={projectId} />;
 }

@@ -22,13 +22,15 @@ import { FIELD_FOCUS_RING } from "../lib/focus-ring";
  * off the page's layout. From `md` up it steps to the design's 15.
  */
 
-export interface InputProps extends React.ComponentProps<"input"> {
+export interface InputProps extends Omit<React.ComponentProps<"input">, "size"> {
   /** `cta` is the pill field of the website's marketing register. */
   register?: "ui" | "cta";
+  /** `sm` is the compact field of a dense panel (the `ui` register only): 32 px, and 44 on a coarse pointer, because an `<input>` cannot host the hit-area pseudo-element the other compact controls use. `md` is the default 44. */
+  size?: "md" | "sm";
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, register = "ui", ...props }, ref) => {
+  ({ className, type, register = "ui", size = "md", ...props }, ref) => {
     return (
       <input
         type={type}
@@ -37,7 +39,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           "block w-full border bg-[color:var(--jd-raised)] text-base md:text-[15px]",
           register === "cta"
             ? "min-h-[52px] rounded-full px-[18px]"
-            : "min-h-11 rounded-[var(--radius-jd-control)] px-3.5",
+            : size === "sm"
+              ? "min-h-8 pointer-coarse:min-h-11 rounded-[var(--radius-jd-sm)] px-3"
+              : "min-h-11 rounded-[var(--radius-jd-control)] px-3.5",
           "border-[color:var(--jd-control-border)] text-[color:var(--jd-ink)]",
           "placeholder:text-[color:var(--jd-faint)] caret-[color:var(--jd-ink)]",
           "transition-[border-color,background-color] duration-[var(--jd-dur-fast)]",

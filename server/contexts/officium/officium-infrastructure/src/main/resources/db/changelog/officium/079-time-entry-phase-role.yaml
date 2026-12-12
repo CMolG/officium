@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-1845: the delivery phase and the role an imputed entry was worked in. Expand only: nullable columns, so the
+  # previous release ignores them. Number 079: control holds 070-078 for officium, the epic base 070-072.
+  - changeSet:
+      id: 079-time-entry-phase-role
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry add column if not exists phase text;
+              alter table officium_card_time_entry add column if not exists role text;
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry drop column if exists role;
+              alter table officium_card_time_entry drop column if exists phase;

@@ -27,13 +27,9 @@ export class MemoryCore {
   protected listeners = new Map<string, Set<(event: ChangeEvent) => void>>();
   /** projectId -> cardId -> session. No expiry here: the mock has no agent that can crash. */
   protected working = new Map<string, Map<string, AgentWork>>();
-  /**
-   * JDB-244: the demo's stand-in for the project's machine. Connected by default so attachments
-   * work with no agent around; the e2e suite can take it offline (`mock-test-hooks.ts`). The
-   * "machine's disk" is this map: attachment id -> the file as uploaded.
-   */
+  /** JDB-244: the demo's stand-in for the project's machine, which the e2e suite can take offline
+   *  (`mock-test-hooks.ts`). Attachments no longer need it (JAVA-3090). */
   protected machineOnline = new Map<string, boolean>();
-  protected machineFiles = new Map<string, Blob>();
   /** Reads the board repeats on every live event, counted: what a burst of agent writes costs the
    *  page (`mock-test-hooks.ts`'s `repositoryCalls`). */
   readonly calls: Record<string, number> = {};
@@ -78,7 +74,7 @@ export class MemoryCore {
    *  with `business_plan_required` (JAVA-1009). A quota under its cap, or none set, lets it through. */
   protected requireCollaboratorRoom(joining: number) {
     const quota = this.collaboratorQuota;
-    if (!quota || joining <= 0 || quota.used < quota.cap) return;
+    if (!quota || quota.cap === null || joining <= 0 || quota.used < quota.cap) return;
     throw new ApiError("business_plan_required", collaboratorFullMessage(quota.cap, quota.used), 403);
   }
 
@@ -190,6 +186,7 @@ export class MemoryCore {
     if (entries) card.loggedHours = totalHours(entries);
     card.version += 1;
     card.updatedAt = now();
+    card.changedAt = card.updatedAt;
     card.updatedBy = actor;
   }
 

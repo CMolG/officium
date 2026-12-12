@@ -1,9 +1,12 @@
+"use client";
+
 import { JavadabaLogo, ToolMark, toolFor } from "@javadaba/brand";
 
 /*
  * ProductSeal -- the small mark of a product or a tool, wherever the chrome names one: the tour's
  * card, the menu's launcher, a footer. A tool (an API, an email editor) is drawn as its category's
- * mark; a product as its glass seal. One place decides which, so a caller passes only the slug.
+ * mark; a product as its glass seal. The client boundary keeps only the slug and size in the
+ * navigation payload. The complete SVG still ships in the initial HTML.
  */
 
 export interface ProductSealProps {

@@ -14,6 +14,7 @@ import com.javadaba.contexts.officium.application.TimeEntryView;
 import com.javadaba.contexts.officium.application.WorkPick;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.contexts.officium.domain.CardComment;
+import com.javadaba.contexts.officium.domain.Page;
 import com.javadaba.platform.mcp.McpOperation;
 import com.javadaba.platform.mcp.McpSchemas;
 
@@ -38,6 +39,11 @@ final class McpCardAnswers {
     private static final String VIEW_SENTENCE = " `view` is \"short\" by default: the answer is the key fields of "
             + "what the call touched, and \"full\" answers what it answered before.";
 
+    private static final String VIEWS_SENTENCE = " Opt-in focused views: \"plan\" (the action plan and workflow), "
+            + "\"review\" (every send-back with its findings comment, review exit and remediation plan) and "
+            + "\"changes\" with the opaque `cursor` it returned (\"unchanged\" only when every section digest "
+            + "matches; else the changed sections plus the current plan and review evidence, never a diff).";
+
     /** The card fields every short card answer keeps, the hook's bytes first (officium-temporary-refs). */
     private static final List<String> CARD_BASE = List.of("id", "projectId", "key", "status", "version", "updatedAt");
     private static final Map<String, List<String>> CARD_EXTRAS = Map.of(
@@ -54,7 +60,8 @@ final class McpCardAnswers {
             "cards.move", "cards.setRunState", "cards.setSprint", "cards.setWorkflow", "cards.setExecutor",
             "cards.link", "cards.unlink",
             "cards.requestHuman", "cards.acknowledgeHumanEdit", "cards.setActivelyWorking", "cards.reportStatus",
-            "cards.comment", "cards.logTime", "cards.requestAction", "cards.attachForm");
+            "cards.comment", "cards.logTime", "cards.requestAction", "cards.attachForm",
+            "cards.search", "cards.needsHuman", "cards.resumable", "cards.workingEverywhere");
 
     private McpCardAnswers() {
     }
@@ -68,23 +75,52 @@ final class McpCardAnswers {
         if (!SHAPED.contains(op.key())) {
             return op;
         }
-        return new McpOperation<>(op.key(), op.summary() + VIEW_SENTENCE, op.mode(), op.scope(),
-                withViewParameter(op.inputSchema()), op.example(), (caller, params) -> {
+        String focused = switch (op.key()) {
+            case "cards.get" -> VIEWS_SENTENCE;
+            case "cards.search" -> " Use view \"progress\" with a sprint or a JQL key IN (...) filter for status,"
+                    + " review verdicts and exact send-back comment IDs across cards. Use view \"handoff\" with "
+                    + "`keys` (or an explicit JQL filter) for the phase, effective card runs, open human requests "
+                    + "and capability holds for those cards. When runConfigAuthority is next-run, use the "
+                    + "scheduler's pick before launching the run.";
+            default -> "";
+        };
+        return new McpOperation<>(op.key(), op.summary() + VIEW_SENTENCE + focused, op.mode(), op.scope(),
+                withViewParameter(op.key(), op.inputSchema()), op.example(), (caller, params) -> {
                     Object answer = op.handler().handle(caller, params);
-                    return "full".equals(params.path("view").asText()) ? answer : shape(op.key(), answer);
+                    String view = params.path("view").asText();
+                    if ("cards.get".equals(op.key()) && McpCardViews.VIEWS.contains(view)
+                            && answer instanceof CardDetailView detail) {
+                        return McpCardViews.of(view, detail, params);
+                    }
+                    if ("cards.search".equals(op.key()) && "progress".equals(view) && answer instanceof Page<?> page) {
+                        return McpCardListAnswers.progress(page);
+                    }
+                    return "full".equals(view) ? answer : shape(op.key(), answer);
                 });
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> withViewParameter(Map<String, Object> schema) {
+    private static Map<String, Object> withViewParameter(String key, Map<String, Object> schema) {
         Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>) schema.get("properties"));
-        properties.put("view", McpSchemas.stringEnum("short", "full"));
+        List<String> views = new ArrayList<>(List.of("short", "full", "summary", "compact", "brief"));
+        if ("cards.get".equals(key)) { // card://JAVA-3113: opt-in focused views; `sinceVersion` pairs with "changes".
+            views.addAll(McpCardViews.VIEWS);
+            properties.put("cursor", McpSchemas.string());
+        }
+        if ("cards.search".equals(key)) {
+            views.addAll(List.of("progress", "handoff"));
+        }
+        properties.put("view", // card://JAVA-2189: agents sent summary, compact or brief 79 times; each is the short card.
+                McpSchemas.stringEnum(views.toArray(String[]::new)));
         Map<String, Object> shaped = new LinkedHashMap<>(schema);
         shaped.put("properties", properties);
         return shaped;
     }
 
     private static Object shape(String key, Object answer) {
+        if (McpCardListAnswers.KEYS.contains(key)) {
+            return McpCardListAnswers.shape(answer);
+        }
         return switch (key) {
             case "cards.get" -> answer instanceof CardDetailView detail ? detailAnswer(detail) : answer;
             case "cards.next", "cards.unit" -> answer instanceof WorkPick pick ? nextAnswer(pick) : answer;
@@ -148,6 +184,9 @@ final class McpCardAnswers {
         out.set("checkpoints", MAPPER.valueToTree(detail.checkpoints()));
         out.set("checkpointProgress", MAPPER.valueToTree(detail.card().checkpointProgress()));
         out.set("form", MAPPER.valueToTree(detail.form()));
+        if (detail.holdoutChecks() != null) {
+            out.set("holdoutChecks", MAPPER.valueToTree(detail.holdoutChecks()));
+        }
         return out;
     }
 

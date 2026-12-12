@@ -24,7 +24,8 @@ const DESTINATION = "/app";
  * `/app` asks for the account itself if the click lands before the answer. What this never
  * does is flash the dialog at somebody who is already signed in.
  *
- * `defaultMode="login"` for the same reason as the gate: a button that says OPEN, not JOIN.
+ * `defaultMode="signup"`: the visitors who press this on the landing are new, and a password typed in
+ * sign-in mode dead-ends for an unknown email (JAVA-3009). The gate behind it, for returning users, keeps login.
  * The mock-backed build (`USES_MEMORY_BACKEND`) has no account to ask for, so there it stays
  * a plain link, exactly as `/app` itself does.
  */
@@ -32,7 +33,7 @@ export function OpenOfficiumCta({
   placement,
   section,
 }: {
-  placement: "nav" | "hero" | "section";
+  placement: "nav" | "hero" | "section" | "demo";
   /** The Rule of Seven section the click came from (`landing-copy.ts`), for the conversion. */
   section?: string;
 }) {
@@ -69,11 +70,11 @@ export function OpenOfficiumCta({
         surface="product"
         kicker={null}
         title="Your Javadaba account"
-        subtitle="Sign in to open your projects and their backlogs."
+        subtitle="Create your account, or sign in, to open your projects and their backlogs."
         ariaLabel="Javadaba account"
       >
         <AccountForm
-          defaultMode="login"
+          defaultMode="signup"
           benefits={false}
           onAuthenticated={() => {
             setOpen(false);

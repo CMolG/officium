@@ -113,7 +113,7 @@ export function SelectionBubble({ editor, turnInto, actions = [], describeLink, 
               {onOpenLink ? (
                 <ToolbarButton title="Open link" icon={ExternalLink} onClick={() => onOpenLink(state.link ?? "")} />
               ) : WEB_LINK.test(state.link) ? (
-                <a href={state.link} target="_blank" rel="noopener noreferrer nofollow" aria-label="Open link" className="inline-flex size-8 flex-row items-center justify-center pointer-coarse:size-11">
+                <a href={state.link} target="_blank" rel="noopener noreferrer nofollow ugc" aria-label="Open link" className="inline-flex size-8 flex-row items-center justify-center pointer-coarse:size-11">
                   <ExternalLink size={15} aria-hidden="true" />
                 </a>
               ) : null}

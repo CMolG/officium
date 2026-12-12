@@ -132,6 +132,25 @@ export function keepAwake(onEvent: (event: KeepAwakeEvent) => void = () => {}): 
 
 // ── Media queries ───────────────────────────────────────────────────────────────────────────────
 
+// ── Full screen ─────────────────────────────────────────────────────────────────────────────────
+
+export type FullscreenState = "on" | "off" | "unavailable";
+
+// An Android screen is already the whole screen.
+export function fullscreenState(): FullscreenState {
+  return "on";
+}
+
+export async function enterFullscreen(): Promise<boolean> {
+  return true;
+}
+
+export function exitFullscreen(): void {}
+
+export function onFullscreenChange(_listener: () => void): () => void {
+  return () => {};
+}
+
 // The accessibility setting is read asynchronously on Android; the answer is cached so the
 // synchronous signature stays the web's, and it starts at "motion allowed" until it arrives.
 let reducedMotion = false;
@@ -270,6 +289,9 @@ export function reloadApp(): void {
 
 /** Android prints through the share sheet's own Print, so there is nothing to open here. */
 export function printPage(): void {}
+
+/** Android prints through the share sheet's own Print: a page leaves there as a saved file instead. */
+export function printHtml(_html: string): void {}
 
 export function currentOrigin(): string {
   return apiOrigin;

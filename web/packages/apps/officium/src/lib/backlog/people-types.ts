@@ -57,10 +57,11 @@ export interface PersonProject {
   teamId: string | null;
 }
 
-/** The collaborators an owner has across all their projects, against the cap they include (JAVA-1009). */
+/** The collaborators an owner has across all their projects, against the cap they include (JAVA-1009).
+ *  `cap` is null for an organization with the Business plan: every person is a paid seat, with no limit (JAVA-1010). */
 export interface CollaboratorQuota {
   used: number;
-  cap: number;
+  cap: number | null;
 }
 
 /** Everyone with access to a project the caller owns, excluding the caller. */

@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - changeSet:
+      id: 069-heartbeat-pending
+      author: javadaba
+      context: default
+      comment: >
+        JAVA-2177. A machine asks for its heartbeat token first and an account approves it by a pairing
+        handle, so no secret travels inside the command an agent runs. A pending token is NOT a row of
+        officium_heartbeat_token: no query can read it as a device. Hashes only, ten minutes, swept on
+        each call. Expand-only: a new table the previous release ignores.
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_heartbeat_pending (
+                id uuid primary key,
+                token_hash text not null unique,
+                pairing_hash text not null unique,
+                machine text,
+                expires_at timestamptz not null,
+                created_at timestamptz not null
+              );

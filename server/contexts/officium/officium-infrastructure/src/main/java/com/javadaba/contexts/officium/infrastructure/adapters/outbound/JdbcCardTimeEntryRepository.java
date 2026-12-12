@@ -29,7 +29,8 @@ public class JdbcCardTimeEntryRepository implements CardTimeEntryRepository {
 
     private static final String COLUMNS = "id, card_id, entry_date, hours, who, account_id, note, created_at, source, "
             + "concept, model, tokens_in, cached_tokens_in, reasoning_tokens, tokens_out, started_at, ended_at, "
-            + "session_ref, subagent, effort, profile_id, attended, cache_write_5m_tokens, cache_write_1h_tokens";
+            + "session_ref, subagent, effort, profile_id, attended, cache_write_5m_tokens, cache_write_1h_tokens, "
+            + "session_kind, phase, role, provider, " + UsageColumns.NAMES;
 
     private static final String SELECT = "select " + COLUMNS + " from officium_card_time_entry";
 
@@ -42,7 +43,7 @@ public class JdbcCardTimeEntryRepository implements CardTimeEntryRepository {
     @Override
     public CardTimeEntry insert(CardTimeEntry entry) {
         String sql = "insert into officium_card_time_entry (" + COLUMNS + ") "
-                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, entry.id());
@@ -68,8 +69,7 @@ public class JdbcCardTimeEntryRepository implements CardTimeEntryRepository {
             statement.setString(20, entry.effort());
             statement.setString(21, entry.profileId());
             statement.setObject(22, entry.attended());
-            statement.setLong(23, tokens == null ? 0 : tokens.cacheWrite5mTokens());
-            statement.setLong(24, tokens == null ? 0 : tokens.cacheWrite1hTokens());
+            TimeEntryTail.bind(statement, 23, entry);
             statement.executeUpdate();
             return entry;
         } catch (SQLException ex) {
@@ -231,13 +231,14 @@ public class JdbcCardTimeEntryRepository implements CardTimeEntryRepository {
                 PreparedStatement statement = connection.prepareStatement(
                         "select e.card_id, sum(e.tokens_in) as tokens_in, sum(e.cached_tokens_in) as cached_tokens_in, "
                                 + "sum(e.reasoning_tokens) as reasoning_tokens, sum(e.tokens_out) as tokens_out, "
-                                + "sum(e.cache_write_5m_tokens) as cache_write_5m_tokens, sum(e.cache_write_1h_tokens) as cache_write_1h_tokens "
+                                + "sum(e.cache_write_5m_tokens) as cache_write_5m_tokens, sum(e.cache_write_1h_tokens) as cache_write_1h_tokens, "
+                                + UsageColumns.SUMS + " "
                                 + "from officium_card_time_entry e join officium_card c on c.id = e.card_id "
                                 + "where c.project_id = ? and e.tokens_out is not null group by e.card_id")) {
             statement.setObject(1, projectId);
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
-                    result.put(rs.getObject("card_id", UUID.class), usage(rs));
+                    result.put(rs.getObject("card_id", UUID.class), UsageColumns.usage(rs));
                 }
             }
         } catch (SQLException ex) {
@@ -297,19 +298,16 @@ public class JdbcCardTimeEntryRepository implements CardTimeEntryRepository {
 
     private static CardTimeEntry map(ResultSet rs) throws SQLException {
         Long tokensOut = rs.getObject("tokens_out", Long.class);
-        TokenUsage tokens = tokensOut == null ? null : usage(rs);
+        TokenUsage tokens = tokensOut == null ? null : UsageColumns.usage(rs);
         return new CardTimeEntry(rs.getObject("id", UUID.class), rs.getObject("card_id", UUID.class),
                 rs.getDate("entry_date").toLocalDate(), rs.getDouble("hours"), rs.getString("who"),
                 rs.getObject("account_id", UUID.class), rs.getString("note"),
                 rs.getTimestamp("created_at").toInstant(), TimeSource.fromWire(rs.getString("source")),
                 TimeConcept.fromWire(rs.getString("concept")), rs.getString("model"), rs.getString("effort"), tokens,
                 instant(rs, "started_at"), instant(rs, "ended_at"), rs.getString("session_ref"),
-                rs.getString("subagent"), rs.getString("profile_id"), rs.getObject("attended", Boolean.class));
-    }
-
-    private static TokenUsage usage(ResultSet rs) throws SQLException {
-        return new TokenUsage(rs.getLong("tokens_in"), rs.getLong("cached_tokens_in"), rs.getLong("reasoning_tokens"),
-                rs.getLong("tokens_out"), rs.getLong("cache_write_5m_tokens"), rs.getLong("cache_write_1h_tokens"));
+                rs.getString("subagent"), rs.getString("profile_id"), rs.getObject("attended", Boolean.class),
+                rs.getString("session_kind"), rs.getString("phase"), rs.getString("role"),
+                rs.getString("provider"));
     }
 
     private static Timestamp timestamp(Instant value) {

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@javadaba/ui/navigation";
-import { configurationPath } from "../../lib/configuration/places";
+import { StorageFullNotice } from "../billing/StorageFullNotice";
 
 import { ApiError } from "../../lib/backlog/api-error";
 import type { BacklogRepository } from "../../lib/backlog/repository";
@@ -13,6 +12,7 @@ import { announcementFor } from "../../lib/docs/doc-live";
 import { useDocPresence } from "../../lib/docs/presence/use-doc-presence";
 import { pageCommandDefs, usePageCommands } from "../../lib/docs/page-commands";
 import { useDocPageLive } from "../../lib/docs/use-doc-page-live";
+import { useDocPresenter } from "../../lib/docs/use-doc-presenter";
 import { DocBacklinks } from "./DocBacklinks";
 import { useDocRedirect } from "./use-doc-redirect";
 import { DocHistoryPanel } from "./DocHistoryPanel";
@@ -95,6 +95,8 @@ export function DocPagePanel({
   const [attempt, setAttempt] = useState(0);
   // The title is the page's rename (JAVA-1537): the command menu's Rename puts the caret in it.
   const titleRef = useRef<HTMLHeadingElement>(null);
+  // The text the editor holds, for the command menu to present (JAVA-808); null while nobody edits.
+  const draftBody = useRef<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyLost, setHistoryLost] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -119,9 +121,11 @@ export function DocPagePanel({
           titleField: () => titleRef.current,
           onArchive: () => void lifecycleAction("archive"),
           onDelete: () => void lifecycleAction("delete"),
+          onPresent: () => presenter.present(draftBody.current ?? page.body, null),
         })
       : [],
   );
+  const presenter = useDocPresenter(page?.title ?? "");
   const commenting = useCommenting({ repository, projectId, path, page, canWrite, owner });
   const files = useDocFileContext(repository, projectId, path, page?.version ?? 0, page?.body ?? "");
 
@@ -210,6 +214,7 @@ export function DocPagePanel({
     people,
     files,
     commenting: page.builtin ? undefined : commenting,
+    onPresent: presenter.present,
     actions: (
       <DocPageActions
         page={page}
@@ -249,9 +254,7 @@ export function DocPagePanel({
         {historyLost && (
           <p role="status" className={NOTE} data-testid="history-not-kept">
             Saved. The previous version wasn&apos;t kept: the owner&apos;s storage is full.{" "}
-            <Link href={configurationPath("documentation", projectId)} className="font-medium underline underline-offset-2">
-              See what takes the space
-            </Link>
+            <StorageFullNotice projectId={projectId} placement="history" />
           </p>
         )}
       </>
@@ -276,6 +279,7 @@ export function DocPagePanel({
         {announcement}
       </p>
       <UnsavedDraftsNotice projectId={projectId} current={path} />
+      {presenter.element}
       {canWrite && !page.builtin && !page.archivedAt && !deleted ? (
         <DocPageEditing
           reading={reading}
@@ -293,6 +297,7 @@ export function DocPagePanel({
           onEditingChange={setEditing}
           onHoldChange={setHolding}
           titleRef={titleRef}
+          draftBody={draftBody}
         />
       ) : (
         <DocPageObserving reading={reading} repository={repository} />

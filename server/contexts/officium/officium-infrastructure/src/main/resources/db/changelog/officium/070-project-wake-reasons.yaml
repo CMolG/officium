@@ -1,0 +1,18 @@
+databaseChangeLog:
+  # JAVA-1831: a project's closed list of wake reasons for human cards. One row per project, the list replaced
+  # under its version. Expand only: a new table the previous release ignores, and a project with no row keeps
+  # today's behavior (the check is off).
+  - changeSet:
+      id: 070-project-wake-reasons
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_project_wake_reasons (
+                project_id uuid primary key references officium_project (id) on delete cascade,
+                reasons jsonb not null,
+                version integer not null,
+                updated_at timestamptz not null,
+                updated_by jsonb
+              );

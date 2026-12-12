@@ -27,7 +27,7 @@ final class McpCardRequests {
     static List<McpOperation<OfficiumCaller>> operations(CardRequestService requests) {
         Map<String, Object> ask = new LinkedHashMap<>();
         ask.put("projectId", McpSchemas.string());
-        ask.put("cardId", McpSchemas.string());
+        ask.put("cardId", McpCardRef.schema());
         ask.put("action", McpSchemas.string());
         ask.put("detail", McpSchemas.string());
         ask.put("why", McpSchemas.string());

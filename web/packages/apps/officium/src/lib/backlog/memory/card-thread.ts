@@ -164,6 +164,6 @@ export class MemoryCardThread extends MemoryCardWork {
     detail.comments = [...detail.comments, comment];
     this.editCard(card, actor);
     this.emit(projectId, { type: "card.comment", cardId: card.id, cardKey: card.key, version: card.version, actor });
-    return { ...card, ...detail };
+    return this.projectCardDetail(projectId, record, card);
   }
 }

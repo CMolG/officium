@@ -3,6 +3,7 @@
 import type { BacklogRepository } from "./repository";
 import { getSharedBacklogRepository } from "./memory-backend";
 import { ApiBacklogRepository } from "./api-repository";
+import { scopedRepository } from "./backend-scope";
 
 /**
  * Chosen by ENV, never by editing a component (JDB-226 directive):
@@ -23,8 +24,12 @@ let apiInstance: ApiBacklogRepository | null = null;
  */
 export const USES_MEMORY_BACKEND = process.env.NEXT_PUBLIC_OFFICIUM_BACKEND === "memory";
 
+export function getMemoryBacklogRepository() {
+  return scopedRepository() ?? getSharedBacklogRepository();
+}
+
 export function getBacklogRepository(): BacklogRepository {
-  if (USES_MEMORY_BACKEND) return getSharedBacklogRepository();
+  if (USES_MEMORY_BACKEND || scopedRepository()) return getMemoryBacklogRepository();
   if (!apiInstance) apiInstance = new ApiBacklogRepository();
   return apiInstance;
 }

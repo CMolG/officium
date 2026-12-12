@@ -78,7 +78,8 @@ export function BoardHeader({ inTheater, project, projectId, sprintName, setEdit
         {/* card://JAVA-1528: the autoloop's switch, left of Members; it carries the strip's ml-auto. A Theater scene has
             no API to ask and no loop to start, so it shows none. */}
         {!inTheater && <AutoloopControlButton canWrite={project !== null && !viewer} />}
-        {project && !inTheater && (
+        {/* Keep the same line breaks while project permissions load. */}
+        {!inTheater && (
           <Button
             type="button"
             register="ui"
@@ -88,7 +89,7 @@ export function BoardHeader({ inTheater, project, projectId, sprintName, setEdit
             aria-describedby={viewer ? "board-view-only" : undefined}
             title={!owner && !viewer ? "Only the project owner can change its name, icon and color" : undefined}
             onClick={() => setEditProjectOpen(true)}
-            className="min-h-11 shrink-0 sm:min-h-8"
+            className={`${project === null ? "invisible " : ""}min-h-11 shrink-0 sm:min-h-8`}
           >
             Edit project
           </Button>

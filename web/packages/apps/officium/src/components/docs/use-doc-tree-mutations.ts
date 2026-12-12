@@ -6,6 +6,7 @@ import type { BacklogRepository } from "../../lib/backlog/repository";
 import { isConflict, type DocSortMode, type DocTree, type DocTreeNode } from "../../lib/backlog/types";
 import { findNode, moveWithin, siblingsOf } from "../../lib/docs/doc-tree";
 import { useDocStars } from "../../lib/docs/use-doc-stars";
+import { useDocSubscriptions } from "../../lib/docs/use-doc-subscriptions";
 import type { DocNodeActions } from "./doc-node-actions";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
@@ -21,7 +22,7 @@ export interface PageDraft {
 }
 
 /** What the tree does to a node by itself; templates and the import come from the view (JAVA-801). */
-export type TreeNodeActions = Omit<DocNodeActions, "newTemplate" | "importFiles">;
+export type TreeNodeActions = Omit<DocNodeActions, "newTemplate" | "importFiles" | "openBeside" | "canOpenBeside" | "exportCollection" | "exportState">;
 /** One status line for the tree: a refused drop or copy (`useDocMoves`) speaks on it too, and whichever spoke last is shown. */
 function useTreeNotice(movesNotice: string | null) {
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +61,7 @@ export function useDocTreeMutations({
   const [newCollection, setNewCollection] = useState(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const { toggle: toggleStar, isStarred } = useDocStars();
+  const { toggle: toggleWatch, isSubscribed } = useDocSubscriptions();
 
   /** Runs one node write; `null` once it is done, or what to tell the person. */
   const write = useCallback(
@@ -110,8 +112,10 @@ export function useDocTreeMutations({
         ),
       toggleStar: (node, kind) => void toggleStar(node.path, kind),
       isStarred: (node, kind) => isStarred(node.path, kind),
+      toggleWatch: (node) => void toggleWatch(node.path, "collection"),
+      isWatched: (node) => isSubscribed(node.path, "collection"),
     }),
-    [write, repository, projectId, moveTo, duplicate, setNotice, toggleStar, isStarred],
+    [write, repository, projectId, moveTo, duplicate, setNotice, toggleStar, isStarred, toggleWatch, isSubscribed],
   );
 
   /** A page's width (JAVA-795): shown at once, put back by a re-read if the API refuses it. */

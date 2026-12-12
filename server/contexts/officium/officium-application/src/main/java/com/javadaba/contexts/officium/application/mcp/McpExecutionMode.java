@@ -3,6 +3,7 @@ package com.javadaba.contexts.officium.application.mcp;
 import com.javadaba.contexts.officium.application.ExecutionModeSettings;
 import com.javadaba.contexts.officium.application.mcp.OfficiumMcpRegistry.OfficiumCaller;
 import com.javadaba.contexts.officium.domain.ExecutionMode;
+import com.javadaba.contexts.officium.domain.WorkflowAuthor;
 import com.javadaba.platform.mcp.McpOperation;
 import com.javadaba.platform.mcp.McpParams;
 import com.javadaba.platform.mcp.McpSchemas;
@@ -45,16 +46,20 @@ final class McpExecutionMode {
                                 + "`dryRun: true` stores nothing and answers the `preview`: the open cards, how many "
                                 + "belong to an epic unit and how many stand alone, each open epic with its checkpoints, "
                                 + "and the card workflows whose action role the implementer would replace (their mods "
-                                + "stay). `expectedVersion` is the one projects.executionMode returned.",
+                                + "stay). `workflowAuthor` is `session` (a workflow session writes the workflow of a card that enters Refine with none, the default) or `server` (the server drafts it from the role matrix, no model); omitted keeps the stored one. "
+                                + "`expectedVersion` is the one projects.executionMode returned.",
                         McpOperation.WRITE, "officium:write",
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "expectedVersion",
                                 McpSchemas.integer(), "mode", McpSchemas.stringEnum("card", "epic"), "implementerRole",
-                                McpSchemas.string(), "dryRun", McpSchemas.bool()),
+                                McpSchemas.string(), "workflowAuthor", McpSchemas.stringEnum("session", "server"),
+                                "dryRun",
+                                McpSchemas.bool()),
                                 List.of("projectId", "expectedVersion", "mode")),
                         Map.of("projectId", EX_PROJECT, "expectedVersion", 0, "mode", "epic", "dryRun", true),
                         (caller, params) -> settings.get().set(caller.accountId(), McpParams.uuid(params, "projectId"),
                                 ExecutionMode.of(McpParams.string(params, "mode", null),
                                         McpParams.string(params, "implementerRole", null)),
+                                WorkflowAuthor.fromWire(McpParams.string(params, "workflowAuthor", null)),
                                 McpParams.integer(params, "expectedVersion", 0),
                                 params.path("dryRun").asBoolean(false), caller.actor())));
     }

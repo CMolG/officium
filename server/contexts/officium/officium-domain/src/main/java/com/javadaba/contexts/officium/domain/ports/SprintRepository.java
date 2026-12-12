@@ -2,7 +2,9 @@ package com.javadaba.contexts.officium.domain.ports;
 
 import com.javadaba.contexts.officium.domain.Sprint;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +19,9 @@ public interface SprintRepository {
     List<Sprint> listByProject(UUID projectId);
 
     Optional<Sprint> findActive(UUID projectId);
+
+    /** Active and planned sprints with a stored end date on or after the given day, across the supplied projects. */
+    List<Sprint> upcomingEnds(Set<UUID> projectIds, LocalDate from);
 
     /** The number the next sprint takes ({@code "<KEY> Sprint <n>"}), never reused. */
     int nextNumber(UUID projectId);

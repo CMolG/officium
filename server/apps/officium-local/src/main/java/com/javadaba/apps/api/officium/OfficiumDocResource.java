@@ -2,6 +2,7 @@ package com.javadaba.apps.api.officium;
 
 import com.javadaba.apps.api.account.AccountSession;
 import com.javadaba.apps.api.account.AccountSessionCodec;
+import com.javadaba.contexts.officium.application.DocGraphService;
 import com.javadaba.contexts.officium.application.DocImportService;
 import com.javadaba.contexts.officium.application.DocMoveService;
 import com.javadaba.contexts.officium.application.DocPageView;
@@ -14,6 +15,7 @@ import com.javadaba.contexts.officium.application.DocStarService;
 import com.javadaba.contexts.officium.application.DocTemplates;
 import com.javadaba.contexts.officium.application.DocTreeService;
 import com.javadaba.contexts.officium.domain.Actor;
+import com.javadaba.contexts.officium.domain.DocGraph;
 import com.javadaba.contexts.officium.domain.DocImportCode;
 import com.javadaba.contexts.officium.domain.DocSearchQuery;
 import com.javadaba.contexts.officium.domain.OfficiumException;
@@ -51,11 +53,13 @@ public class OfficiumDocResource {
     private final DocMoveService moves;
     private final DocStarService navigation;
     private final DocRoomService rooms;
+    private final DocGraphService graphs;
     private final AccountSessionCodec codec;
 
     public OfficiumDocResource(DocService docs, DocSearchService search, DocLifecycleService lifecycle,
             DocTreeService tree, DocImportService imports, DocPresenceService presence, DocMoveService moves,
-            DocStarService navigation, DocRoomService rooms, AccountSessionCodec codec) {
+            DocStarService navigation, DocRoomService rooms, DocGraphService graphs, AccountSessionCodec codec) {
+        this.graphs = graphs;
         this.docs = docs;
         this.search = search;
         this.lifecycle = lifecycle;
@@ -83,11 +87,15 @@ public class OfficiumDocResource {
             @QueryParam("state") String state, @QueryParam("collection") String collection,
             @QueryParam("author") String author, @QueryParam("updatedAfter") String updatedAfter,
             @QueryParam("updatedBefore") String updatedBefore, @QueryParam("limit") Integer limit,
-            @QueryParam("offset") Integer offset) {
+            @QueryParam("offset") Integer offset, @QueryParam("type") String type,
+            @QueryParam("docStatus") String docStatus, @QueryParam("tags") List<String> tags,
+            @QueryParam("audience") List<String> audience, @QueryParam("mode") String mode) {
         UUID accountId = reader(session, authorization, projectId);
-        if (query != null && !query.isBlank()) {
+        boolean filtered = (type != null && !type.isBlank()) || (docStatus != null && !docStatus.isBlank())
+                || (tags != null && !tags.isEmpty()) || (audience != null && !audience.isEmpty());
+        if ((query != null && !query.isBlank()) || filtered) {
             return search.search(accountId, projectId, DocSearchQuery.of(query, collection, author, updatedAfter,
-                    updatedBefore, state, limit, offset));
+                    updatedBefore, state, limit, offset, type, docStatus, tags, audience), mode);
         }
         if (state != null && !state.isBlank()) {
             return switch (state) {
@@ -230,6 +238,16 @@ public class OfficiumDocResource {
     public DocMoveService.Backlinks backlinks(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, @PathParam("path") String path) {
         return moves.backlinks(OfficiumSession.require(codec, session).accountId(), projectId, path);
+    }
+
+    /** The link graph around a page (JAVA-2245): REST twin of {@code docs.graph}. */
+    @GET
+    @Path("/{path: .+}:graph")
+    public DocGraph graph(@CookieParam(OfficiumSession.COOKIE) String session,
+            @HeaderParam(HttpHeaders.AUTHORIZATION) String authorization,
+            @PathParam("projectId") UUID projectId, @PathParam("path") String path,
+            @QueryParam("depth") Integer depth, @QueryParam("direction") String direction) {
+        return graphs.graph(reader(session, authorization, projectId), projectId, path, depth, direction);
     }
 
     public record MoveRequest(String to, Integer position, Integer expectedVersion) {

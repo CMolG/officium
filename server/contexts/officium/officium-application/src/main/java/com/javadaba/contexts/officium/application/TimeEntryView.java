@@ -1,6 +1,7 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.CardTimeEntry;
+import com.javadaba.contexts.officium.domain.CardVisibility;
 import com.javadaba.contexts.officium.domain.TokenUsage;
 import com.javadaba.contexts.officium.domain.ports.CardTimeEntryRepository.KeyedTimeEntry;
 
@@ -24,6 +25,13 @@ public record TimeEntryView(UUID id, UUID cardId, String cardKey, LocalDate date
     /** The timesheet's entries alone carry the card's title, epic and status (JAVA-1661). */
     public static TimeEntryView of(KeyedTimeEntry keyed) {
         return of(keyed.entry(), keyed.cardKey(), keyed.cardTitle(), keyed.cardEpic(), keyed.cardStatus());
+    }
+
+    /** The entry of a card its reader may not open: the title is the placeholder and what was typed is gone (JAVA-871). */
+    public TimeEntryView withoutCardText() {
+        return new TimeEntryView(id, cardId, cardKey, date, hours, who, accountId, null, createdAt, source, concept,
+                model, effort, tokensIn, cachedTokensIn, reasoningTokens, tokensOut, startedAt, endedAt, subagent,
+                profileId, CardVisibility.PLACEHOLDER_TITLE, cardEpic, cardStatus);
     }
 
     private static TimeEntryView of(CardTimeEntry entry, String cardKey, String cardTitle, String cardEpic,

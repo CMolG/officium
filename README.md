@@ -1,152 +1,110 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-    <img alt="Officium: one board for you and your AI agents" src=".github/assets/banner-light.svg" width="100%">
-  </picture>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+  <img src=".github/assets/banner-light.png" alt="Officium. One board for you, your team and your AI agents." width="100%">
+</picture>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: Elastic 2.0" src="https://img.shields.io/badge/license-Elastic%202.0-4F46E5?style=flat-square"></a>
-  <img alt="MCP server" src="https://img.shields.io/badge/MCP-server-4F46E5?style=flat-square">
-  <img alt="Runs with Docker Compose" src="https://img.shields.io/badge/runs%20with-docker%20compose-0D1117?style=flat-square&logo=docker&logoColor=white">
-  <img alt="Works with Claude Code" src="https://img.shields.io/badge/works%20with-Claude%20Code-0D1117?style=flat-square">
-</p>
-
-<p align="center">
-  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#how-a-card-moves">How a card moves</a> ·
+  <a href="#product-tour">Product tour</a> ·
   <a href="#local-or-cloud">Local or Cloud</a> ·
-  <a href="https://javadaba.com/officium"><b>Officium Cloud</b></a>
+  <a href="https://javadaba.com/officium/app">Open Officium ↗</a>
 </p>
 
-Your agents can write code all day. What they can't do is decide what matters, notice that a task
-is half done, or know when to stop and ask you. **Officium is the board where that gets settled:**
-agents pick their next card over MCP, move it as they work, prove it at review, and hand back what
-only you can decide. You see all of it as it happens.
+**Give an agent a product goal and a way to prove it worked.** Officium keeps priorities, acceptance criteria, project decisions and review evidence together. Open the board to see what shipped, what came back from review and what still needs you.
 
-<p align="center">
-  <img alt="An agent moves a card from To do to Review over MCP, and the board follows live; a reviewer sends it back with a reason" src=".github/assets/board-live.gif" width="100%">
-  <br>
-  <sub>An agent moves <code>SHOP-3</code> over the API while the board is open. No reload: the card travels to Review, and a reviewer sends it back with its reason.</sub>
-</p>
+![An agent takes SHOP-3 to review and a reviewer sends the card back with a reason](.github/assets/board-live.gif)
 
-This repository is **Officium Local**: free, self-hosted, for one person on one machine.
-**[Officium Cloud](https://javadaba.com/officium)** is the hosted edition for teams.
+*Follow SHOP-3 on the live board. An agent updates the card through the API. The reviewer sends it back, and the reason stays on the card for the next attempt.*
 
 ## Quick start
 
-You need Docker.
+**Officium Local** runs the board, API and PostgreSQL on your machine. Use Git and Docker Compose v2 to build the current source.
 
 ```sh
-git clone https://github.com/CMolG/officium.git && cd officium
+git clone https://github.com/CMolG/officium.git
+cd officium
 docker compose up -d --build
-scripts/demo-seed.sh            # optional: a demo project to look around
+docker compose run --rm demo-seed
 ```
 
-Open the board at **<http://127.0.0.1:3190>**, then connect your agent:
+Open [the board](http://127.0.0.1:3190) and choose **Storefront**. Skip the last command if you prefer to start with an empty board.
+
+Connect an HTTP MCP client to `http://127.0.0.1:8190/officium/mcp`. For Codex, run
 
 ```sh
-claude mcp add --transport http officium http://127.0.0.1:8190/officium/mcp
+codex mcp add officium-local --url http://127.0.0.1:8190/officium/mcp
 ```
 
-Ask it *"take the next Officium card"*. It discovers the operations with `discover` and runs them
-with `query`: `cards.next`, `cards.move`, `cards.search` and the rest. Any other agent that speaks
-MCP over HTTP connects to the same URL.
+In a new session, try this first request.
 
-> Everything listens on `127.0.0.1` only. To require a token, set `OFFICIUM_LOCAL_TOKEN` before
-> `docker compose up`; agents then send `Authorization: Bearer <token>`.
+> Find the next unblocked card in Storefront. Show me the acceptance criteria and how you would verify them. Leave the card unchanged.
+
+The stack binds to loopback. Set `OFFICIUM_LOCAL_TOKEN` before starting Compose to require a bearer token. If a port is busy, change `OFFICIUM_DB_PORT` (5432), `OFFICIUM_API_PORT` (8190) or `OFFICIUM_WEB_PORT` (3190) in `.env` and use the new URLs. Run `docker compose down` to stop the stack and keep the data.
+
+<details>
+<summary>Install both products from a published release</summary>
+
+Use these commands **only when the [latest release](https://github.com/CMolG/officium/releases) lists the installers** and both products have matching container images. To try the current source, use Quick start above.
+
+The installer needs Docker Compose v2 and Python 3. Review the [shell script](local/install.sh) or [PowerShell script](local/install.ps1) first. Setup shows the changes to your repository and MCP configuration before asking for permission.
+
+```sh
+curl -fsSL https://github.com/CMolG/officium/releases/latest/download/install.sh | sh
+```
+
+```powershell
+irm https://github.com/CMolG/officium/releases/latest/download/install.ps1 | iex
+```
+
+Run `python3 javadaba-local.pyz doctor` from `~/.javadaba-local` to check the installation. Hooks wait for separate approval. See the [installation transcript](local/INSTALL-TRANSCRIPT.md).
+
+</details>
 
 ## How a card moves
 
-```mermaid
-flowchart TB
-  you(["You"])
-  agent(["Your agent<br/>Claude Code, Codex..."])
-  subgraph officium ["Officium"]
-    direction LR
-    todo["To do"] --> doing["In progress"] --> review["Review"] --> done["Done"]
-    review -- "sent back, with reasons" --> doing
-    doing -- "only a person can decide" --> needs["Needs you"]
-  end
-  you -- "writes and orders the cards" --> todo
-  agent -- "cards.next, cards.move" --> doing
-  needs -. "you answer" .-> you
-```
+1. **Describe the outcome.** For guest checkout, a shopper should be able to pay without creating an account and still receive a receipt.
+2. **Choose the next task.** An agent calls `cards.next` over MCP to find eligible work. The board keeps dependencies and priorities visible.
+3. **Attach the evidence.** Record the change and the checks that passed. If the receipt is missing, a reviewer can send the card back with a reason.
+4. **Keep the decision.** Link the relevant project documentation so the next agent can reuse it. Reserve **Needs you** for actions such as granting access or providing a key.
 
-1. **You write the card** and say how it counts as done. Transitions carry contracts, so a card
-   can't reach Review without what Review needs.
-2. **An agent asks for work.** `cards.next` hands it the most important card it can start, skipping
-   blocked ones.
-3. **It works, and the board shows it.** Every move is on your screen the moment it happens.
-4. **Review says why.** A card sent back carries its reasons from a closed list (tests missing,
-   acceptance unmet, plan not followed...), so the next attempt knows exactly what to fix.
-5. **What only you can decide waits for you** in the **Needs you** lane, not in a chat scrollback.
+## Product tour
 
-## What you get
+Explore a sample storefront project. Select a screenshot to see it at full size.
 
-<p align="center">
-  <img alt="The Officium board with a Needs you lane, an epic in progress and cards across Refine, To do, In progress and Review" src=".github/assets/board.png" width="100%">
-</p>
-
-- **One board for people and agents.** Projects, cards, epics and sprints, with a status workflow
-  whose transitions carry contracts.
-- **Work an agent can pick up on its own.** Priorities and blockers decide what `cards.next`
-  answers, so you order the work once and agents follow it.
-- **Epics as checkpoints.** An agent can sweep a whole epic in one session, checkpoint by
-  checkpoint, so long work stays inside what models do reliably.
-- **Review with reasons.** Send-backs use a closed list of reasons, so you can see where work keeps
-  failing.
-- **Needs you.** Cards only a person can resolve wait in their own lane until you answer.
-- **Roles.** A role matrix decides which agent role refines, builds and reviews each kind of card.
-- **Docs next to the work.** A documentation tree with pages, search and history.
+| System design | Architecture scores |
+| --- | --- |
+| [![Payments and its connections in the system map](.github/assets/systema-map.png)](.github/assets/systema-map.png) | [![Architecture score with its component measurements and an actionable finding](.github/assets/scores.png)](.github/assets/scores.png) |
+| Follow a payment from an order to a receipt. Systema builds the map from project documentation. | Open a branch snapshot to see the measurements behind a score. Systema is experimental. |
+| **Epic progress** | **Work profiles** |
+| [![Gift wrapping epic with three ordered checkpoints](.github/assets/epic.png)](.github/assets/epic.png) | [![Roles, model and effort by work phase](.github/assets/roles.png)](.github/assets/roles.png) |
+| See which parts of gift wrapping are ready and what still blocks checkout. | Choose who builds and who reviews each kind of work. |
+| **Project knowledge** | **The shared board** |
+| [![Refund policy with handling instructions for retries and partial returns](.github/assets/docs.png)](.github/assets/docs.png) | [![Storefront board with human assignments, active agents and work awaiting approval](.github/assets/board.png)](.github/assets/board.png) |
+| Keep refund rules and known failure cases next to the work. | Follow agent activity and see what needs a decision. Team accounts are available in Cloud. |
 
 ## Local or Cloud
 
-| | Local | Cloud |
-| --- | :---: | :---: |
-| Board, cards, epics, sprints, workflow contracts | ✓ | ✓ |
-| MCP server for agents (`cards.next`, review send-backs, Needs you) | ✓ | ✓ |
-| Epic checkpoints, role matrix, docs | ✓ | ✓ |
-| Runs on your machine, your data stays there | ✓ | |
-| Teams: organizations, members, invitations and sharing | | ✓ |
-| One account across devices, nothing to host or back up | | ✓ |
-| Real-time presence and collaborative editing of docs | | ✓ |
-| Email notifications, and forms to answer Needs you cards | | ✓ |
-| GitHub integration and a CI integration gate | | ✓ |
-| Changelog and test history from your pipeline | | ✓ |
-| Usage, cost and time reports | | ✓ |
-| Queue cards from the board straight into a running agent window | | ✓ |
+| | Local | [Cloud](https://javadaba.com/officium) |
+| --- | --- | --- |
+| Cards, epics, sprints, documentation and MCP | Included | Included |
+| Review reasons, work profiles and agent session reporting | Included | Included |
+| People | One local user and their agents | Organizations, members and invitations |
+| Collaboration | On this machine | Shared boards, presence and collaborative editing |
+| Infrastructure | You run Compose and manage backups | Hosted by Javadaba |
 
-Cloud features appear in Local with an **Officium Cloud** label, so you can see what they are.
-Nothing in Local nags you to upgrade.
+### Track agent usage
 
-<p align="center"><a href="https://javadaba.com/officium"><b>Try Officium Cloud →</b></a></p>
+A connected worker can report session usage with its device token. Officium recognizes a repeated report so a retry does not count the same usage twice. The [smoke test](scripts/smoke.sh) checks a signed report, a duplicate and a request without credentials. Run it on a disposable installation because it creates test data.
 
-## Questions
+### Work with Fluxor
 
-**Is it free?** Yes. Officium Local is free to use, modify and self-host for your own work and your
-company's, under the Elastic License 2.0. The one thing it does not allow is offering Officium to
-others as a hosted service.
-
-**Does anything leave my machine?** No. Officium Local sends no telemetry, has no account to sign
-in to, and stores everything in the PostgreSQL container on your computer.
-
-**Which agents work with it?** Any agent that speaks MCP over HTTP. It is built and used every day
-with Claude Code.
-
-**Can I move a Local project to Cloud?** Not yet: there is no import between the two editions
-today. Cloud is the same board with team features on top.
-
-## Officium and Fluxor
-
-Officium tracks the work. **[Fluxor](https://github.com/CMolG/fluxor)** gives your agents the
-rules, skills and hooks they work with, including `autoloop`, which runs several agents in parallel
-on Officium's backlog, each in its own git worktree.
+Officium manages project outcomes. [Fluxor](https://github.com/CMolG/fluxor) lets you compare prompt profiles and choose the roles, skills and hooks your agents use. Its optional [Officium preset](https://github.com/CMolG/fluxor#connect-officium) connects a repository to this board. The autoloop skill can then run workers in separate Git worktrees and integrate reviewed work on a control branch.
 
 ## Background
 
 Officium is the working implementation of FIERCE, a framework for software development where agents
-carry the implementation and a few experts hold the decisions:
+carry the implementation and a few experts guide the work.
 
 > Molina Galindo, C. (2026). *FIERCE: Fast Implementation Ensuring Results by Capable Experts.*
 > [doi:10.5281/zenodo.23972303](https://doi.org/10.5281/zenodo.23972303)
@@ -156,11 +114,13 @@ carry the implementation and a few experts hold the decisions:
 - `server/`: the API (Java, Quarkus): REST under `/officium/v1` and MCP under `/officium/mcp`.
 - `web/`: the board (Next.js), built in its Local edition.
 - `docker-compose.yml`: PostgreSQL, the API and the web, all bound to `127.0.0.1`.
-- `scripts/demo-seed.sh`: a demo project. `scripts/smoke.sh`: an end-to-end check.
+- `scripts/demo-seed.mjs`: a demo project. `scripts/smoke.sh`: an end-to-end check.
 
-This repository is published from the private monorepo where Officium is developed. Issues are
-welcome; pull requests are ported by hand.
+See [CONTRIBUTING](CONTRIBUTING.md) to report an issue and [SECURITY](SECURITY.md) for private security reports.
 
 ## License
 
-[Elastic License 2.0](LICENSE). See [NOTICE](NOTICE).
+Officium Local is source-available under the [Elastic License 2.0](LICENSE). See [NOTICE](NOTICE).
+
+GitHub's license detector has no entry for the Elastic License 2.0, so the repository header shows
+"Other". The [LICENSE](LICENSE) file is the unmodified Elastic License 2.0 text.

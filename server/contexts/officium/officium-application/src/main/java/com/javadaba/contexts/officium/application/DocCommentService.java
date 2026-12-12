@@ -63,6 +63,9 @@ public class DocCommentService {
     private final StorageQuotaService quota;
     private final ActivityPublisher activity;
     private final Clock clock;
+    /** Set by CDI; null where a test builds the service by hand: a comment tells the page's subscribers (JAVA-814). */
+    @Inject
+    DocSubscriptionNotifier subscribers;
 
     @Inject
     public DocCommentService(DocCommentRepository comments, DocPageRepository docs, ProjectAccessGuard guard,
@@ -135,6 +138,9 @@ public class DocCommentService {
             }
         }
         recorded(page, actor, now, parentId == null ? "Comment added" : "Reply added");
+        if (subscribers != null) {
+            subscribers.commented(page, actor, parentId != null, text, saved.id());
+        }
         return threadOf(page, parentId == null ? saved.id() : rootIdOf(page, parentId));
     }
 

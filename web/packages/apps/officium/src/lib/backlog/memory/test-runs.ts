@@ -19,7 +19,7 @@ export class MemoryTestRuns extends MemoryOrganization {
       .map((run) => ({ ...run, suites: run.suites.map((suite) => ({ ...suite })) }));
   }
 
-  async listTestSuites(projectId: string, query: { suite?: string; points?: number } = {}): Promise<SuiteTrend[]> {
+  async listTestSuites(projectId: string, query: { suite?: string; tier?: string; points?: number } = {}): Promise<SuiteTrend[]> {
     this.count("listTestSuites");
     const record = this.requireRecord(projectId);
     const recent = [...record.testRuns].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, query.points ?? 30);
@@ -27,13 +27,14 @@ export class MemoryTestRuns extends MemoryOrganization {
     for (const run of recent) {
       for (const suite of run.suites) {
         const points = series.get(suite.name) ?? [];
-        points.push({ ref: run.ref, startedAt: run.startedAt, ok: suite.ok, seconds: suite.seconds });
+        points.push({ ...suite, ref: run.ref, startedAt: run.startedAt, machine: run.machine });
         series.set(suite.name, points);
       }
     }
     return [...series.entries()]
       .filter(([name]) => !query.suite || name === query.suite)
-      .map(([name, points]) => suiteTrend(name, points))
+      .map(([name, points]) => suiteTrend(name, points, firstPoint(record.testRuns, name)))
+      .filter((trend) => !query.tier || trend.tier === query.tier)
       .sort((a, b) => Number(b.growing) - Number(a.growing) || a.suite.localeCompare(b.suite));
   }
 
@@ -60,4 +61,14 @@ export class MemoryTestRuns extends MemoryOrganization {
     this.emit(record.project.id, { type: "tests.changed", actor });
     return { ...stored };
   }
+}
+
+/** The suite's oldest passing, not carried result across every run, not only the window. */
+function firstPoint(runs: TestRun[], name: string): SuiteTrendPoint | null {
+  const oldest = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  for (const run of oldest) {
+    const suite = run.suites.find((s) => s.name === name && s.ok && !s.carried);
+    if (suite) return { ...suite, ref: run.ref, startedAt: run.startedAt, machine: run.machine };
+  }
+  return null;
 }

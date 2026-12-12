@@ -3,6 +3,7 @@
 // card://JAVA-1385 [temporary]: moved from TaskModal, which React Compiler skips
 "use no memo";
 
+import { useReadOnly } from "../../../lib/backlog/read-only-context";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import type { Assignee, CardDetail } from "../../../lib/backlog/types";
 import { AddSignalDialog } from "../AddSignalDialog";
@@ -30,11 +31,12 @@ export interface TaskModalDialogsProps {
 
 /** The three dialogs a card opens from its sidebar. */
 export function TaskModalDialogs({ projectId, repository, detail, projectAssignees, writes, signals, timeTrackingOpen, setTimeTrackingOpen, onChanged, onConflict }: TaskModalDialogsProps) {
+  const readOnly = useReadOnly();
   const { assigneeModalOpen, setAssigneeModalOpen, saveAssignees, sendBackTo, setSendBackTo } = writes;
   const { addSignalOpen, setAddSignalOpen, addSignal } = signals;
   return (
     <>
-      {assigneeModalOpen && (
+      {!readOnly && assigneeModalOpen && (
         <AssigneeModal
           current={detail.assignees}
           projectAssignees={projectAssignees}
@@ -46,7 +48,7 @@ export function TaskModalDialogs({ projectId, repository, detail, projectAssigne
         />
       )}
 
-      {addSignalOpen && (
+      {!readOnly && addSignalOpen && (
         <AddSignalDialog
           projectId={projectId}
           repository={repository}
@@ -56,7 +58,7 @@ export function TaskModalDialogs({ projectId, repository, detail, projectAssigne
         />
       )}
 
-      {sendBackTo && (
+      {!readOnly && sendBackTo && (
         <ReviewExitDialog
           projectId={projectId}
           repository={repository}

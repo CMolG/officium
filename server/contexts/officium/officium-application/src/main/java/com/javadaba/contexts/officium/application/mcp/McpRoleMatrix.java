@@ -41,8 +41,11 @@ final class McpRoleMatrix {
                         + "{categories: {<category or \"spike/ux-ui\">: {<phase>: [role ids]}}, signals: "
                         + "{<signal>: {<phase>: [role ids]}}}: each cell it names replaces the default one, [] "
                         + "empties it, and {} goes back to the defaults. Role ids are Fluxor's kebab-case atom "
-                        + "ids. `runs` (optional) is {<row>: {<phase>: {model, effort, roles?: {<role>: {model, "
-                        + "effort}}}}}: the model and effort a cell is worked with; omit it to keep the project's. "
+                        + "ids. `runs` (optional) is {<row>: {<phase>: {provider?, model, effort, roles?: {<role>: {provider?, model, "
+                        + "effort}}}}}: the provider, model and effort a cell is worked with; `provider` is one of "
+                        + "meta.states' `providers` (default `claude-code`), `effort` must be one of that provider's "
+                        + "(null for a provider with none), and anything else is refused, never substituted; "
+                        + "omit `runs` to keep the project's. "
                         + "`mods` (optional) is {<row or signal>: {<phase>: [mod ids]}}, 20 a cell; "
                         + "omit it to keep the project's. " + RoleMatrixPlanText.WRITE
                         + "`expectedVersion` is the one projects.roleMatrix returned.",

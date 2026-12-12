@@ -6,6 +6,7 @@ import { Panel, Text } from "@javadaba/ui";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import type { AgentWindow } from "../../lib/backlog/types";
+import { windowNames } from "../../lib/backlog/window-names";
 import { accountLimits, NEAR_FULL } from "../backlog/QueueToWindow";
 import { AgentWindowCard, WINDOW_ORDER } from "./AgentWindowCard";
 
@@ -75,6 +76,7 @@ export function AgentWindowsPanel() {
     }
   }
 
+  const names = windowNames(windows ?? []);
   const limits = windows ? accountLimits(windows) : null;
   const limitParts = limits
     ? [
@@ -113,7 +115,7 @@ export function AgentWindowsPanel() {
           {[...windows]
             .sort((x, y) => WINDOW_ORDER.indexOf(x.state) - WINDOW_ORDER.indexOf(y.state))
             .map((w) => (
-              <AgentWindowCard key={w.sessionId} agentWindow={w} busy={busy} onUnqueue={(projectId, cardKey) => void unqueue(projectId, cardKey)} />
+              <AgentWindowCard key={w.sessionId} agentWindow={w} name={names.get(w.sessionId) ?? w.sessionId} busy={busy} onUnqueue={(projectId, cardKey) => void unqueue(projectId, cardKey)} />
             ))}
         </ul>
       )}

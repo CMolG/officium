@@ -8,8 +8,9 @@ import { useAnnouncements } from "./toast-announcements";
 import { PEEK_PX, peekOf, ToastStackItems } from "./toast-stack-items";
 import { ToastStrip } from "./toast-strip";
 import { toastStore } from "./toast";
-import type { ToastLabels } from "./toast.shared";
+import { TOAST_SIDE_CLASS, toastSide, type ToastLabels, type ToastPosition } from "./toast.shared";
 import type { ToastSnapshot } from "./toast-store";
+import { useStackBottom } from "./use-stack-bottom";
 import { useToastHolds } from "./use-toast-holds";
 
 const EMPTY: ToastSnapshot = { visible: [], queued: 0 };
@@ -20,8 +21,8 @@ export interface ToastStackProps {
   dock?: boolean;
   /** Told how many toasts are on screen now, so a page can keep clear of the stack (JAVA-1624). */
   onVisibleChange?: (count: number) => void;
-  /** The edge the stack hangs from: the bottom on a page, the top (under the 32 px menu bar) on Javadaba OS. */
-  corner?: "bottom" | "top";
+  /** Where the stack sits: the top places hang under the 32 px menu bar, the bottom ones clear the page's own pieces. */
+  position?: ToastPosition;
 }
 
 /**
@@ -29,21 +30,26 @@ export interface ToastStackProps {
  * or focus, with the hint for the queue and the holds that pause every clock at once. Owns the live
  * region, so only the claimant speaks (see `toast-owner`). Escape on a toast dismisses that toast.
  */
-export function ToastStack({ labels, dock = false, onVisibleChange, corner = "bottom" }: ToastStackProps) {
-  const atTop = corner === "top";
+export function ToastStack({ labels, dock = false, onVisibleChange, position = "bottom-right" }: ToastStackProps) {
+  const atTop = position.startsWith("top");
+  const side = toastSide(position);
+  const corner = atTop ? "top" : "bottom";
   const snapshot = React.useSyncExternalStore(toastStore.subscribe, toastStore.getSnapshot, () => EMPTY);
   const announcements = useAnnouncements(snapshot.visible, labels);
   const root = React.useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
   const unfocus = React.useCallback(() => setFocused(false), []);
+  const pointerAt = React.useRef<{ x: number; y: number } | null>(null);
+  const unhover = React.useCallback(() => setHovered(false), []);
+  const bottom = useStackBottom(!dock && corner === "bottom");
 
   React.useEffect(() => {
     onVisibleChange?.(snapshot.visible.length);
     return () => onVisibleChange?.(0);
   }, [snapshot.visible, onVisibleChange]);
 
-  useToastHolds(root, snapshot.visible, unfocus);
+  useToastHolds(root, snapshot.visible, unfocus, { at: pointerAt, onReleased: unhover });
 
   /** Escape on a toast moves focus to the next open toast, or back to the stack, never to the page body. */
   const dismissFromKeyboard = (id: string) => {
@@ -60,6 +66,18 @@ export function ToastStack({ labels, dock = false, onVisibleChange, corner = "bo
   const newest = [...snapshot.visible].reverse();
   const total = newest.length + snapshot.queued;
   const collapsed = !dock && !hovered && !focused && newest.length > 1;
+  const open = !dock && (hovered || focused) && newest.length > 1;
+  // At the bottom the list grows upward from the front toast, which never moves, and Dismiss all sits at the far end.
+  const dismissAllFirst = open && !atTop;
+  const dismissAll = open && (
+    <button
+      type="button"
+      onClick={() => toastStore.dismiss()}
+      className={`pointer-events-auto min-h-11 cursor-pointer ${side === "left" ? "self-start" : "self-end"} rounded-lg px-2 text-[13px] font-semibold text-[color:var(--jd-ink)] underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--jd-focus)]`}
+    >
+      {labels.dismissAll}
+    </button>
+  );
   const items = (
     <ToastStackItems newest={newest} labels={labels} collapsed={collapsed} onEscape={dismissFromKeyboard} corner={corner} />
   );
@@ -76,16 +94,32 @@ export function ToastStack({ labels, dock = false, onVisibleChange, corner = "bo
           ? "pointer-events-none sticky bottom-0 z-10 flex w-full flex-col gap-2 outline-none"
           : // The corner stays as each surface has it (Lib-Overlays § toast.stack): bottom right on a desk, the full
             // width of the gutters on a phone. A page that must keep clear of it reads `onVisibleChange`.
-            `pointer-events-none fixed inset-x-4 ${atTop ? "top-11" : "bottom-4"} z-[101] flex flex-col gap-2 outline-none sm:left-auto sm:right-4 sm:w-full sm:max-w-sm`
+            `${open ? "pointer-events-auto" : "pointer-events-none"} fixed inset-x-4 ${atTop ? "top-11" : ""} z-[101] flex flex-col gap-2 outline-none ${TOAST_SIDE_CLASS[side]}`
       }
+      style={dock || atTop ? undefined : { bottom }}
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse") pointerAt.current = { x: event.clientX, y: event.clientY };
+      }}
       onPointerEnter={(event) => {
         if (event.pointerType !== "mouse") return;
+        pointerAt.current = { x: event.clientX, y: event.clientY };
         setHovered(true);
         toastStore.pause("pointer", true);
       }}
       onPointerLeave={() => {
+        pointerAt.current = null;
         setHovered(false);
         toastStore.pause("pointer", false);
+      }}
+      onMouseDown={(event) => {
+        // WebKit gives a pressed button no focus: it focuses this root, and the root keeps it (and the focus hold)
+        // after the button is gone. Chromium's own focus-on-press is cancelled by the prevention, so the stack
+        // focuses the button itself, in every engine (JAVA-2973). A press outside a button is untouched: text stays selectable.
+        if (event.button !== 0) return;
+        const button = (event.target as Element).closest("button");
+        if (!button) return;
+        event.preventDefault();
+        button.focus({ preventScroll: true });
       }}
       onFocus={() => {
         setFocused(true);
@@ -99,7 +133,7 @@ export function ToastStack({ labels, dock = false, onVisibleChange, corner = "bo
     >
       <ToastAnnouncer announcements={announcements} label={labels.region} />
       {snapshot.queued > 0 && !dock && (
-        <Text as="p" size="sm" tone="muted" className="self-end rounded-md bg-[color:var(--jd-raised)] px-2 py-1">
+        <Text as="p" size="sm" tone="muted" className={`${side === "left" ? "self-start" : "self-end"} rounded-md bg-[color:var(--jd-raised)] px-2 py-1`}>
           {labels.waiting(snapshot.queued)}
         </Text>
       )}
@@ -111,22 +145,17 @@ export function ToastStack({ labels, dock = false, onVisibleChange, corner = "bo
         )
       ) : (
         // The same box open and closed: a toast that holds the focus is not remounted when the stack opens around it.
+        <>
+        {dismissAllFirst && dismissAll}
         <div
-          className={collapsed ? "relative w-full" : "flex w-full flex-col gap-2"}
+          className={collapsed ? "relative w-full" : `flex w-full ${atTop ? "flex-col" : "flex-col-reverse"} gap-2`}
           style={collapsed ? { height: 44 + peekOf(newest.length) * PEEK_PX } : undefined}
         >
           {items}
         </div>
+        </>
       )}
-      {!dock && !collapsed && newest.length > 1 && (
-        <button
-          type="button"
-          onClick={() => toastStore.dismiss()}
-          className="pointer-events-auto min-h-11 cursor-pointer self-end rounded-lg px-2 text-[13px] font-semibold text-[color:var(--jd-ink)] underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--jd-focus)]"
-        >
-          {labels.dismissAll}
-        </button>
-      )}
+      {atTop && dismissAll}
     </div>
   );
 }

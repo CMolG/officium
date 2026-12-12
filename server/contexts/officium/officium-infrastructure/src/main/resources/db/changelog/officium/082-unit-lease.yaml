@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # JAVA-2188: which machine holds which unit of work, so several machines can work one sprint without taking the same
+  # unit. Expand only: one new table. Number 082: the branch holds 079-081.
+  - changeSet:
+      id: 082-unit-lease
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_unit_lease (
+                project_id uuid not null,
+                unit_key text not null,
+                machine text not null,
+                acquired_at timestamptz not null,
+                expires_at timestamptz not null,
+                primary key (project_id, unit_key)
+              );
+              create index if not exists officium_unit_lease_machine on officium_unit_lease (project_id, machine);

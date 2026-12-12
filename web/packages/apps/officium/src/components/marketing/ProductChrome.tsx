@@ -5,6 +5,7 @@ import { AccountMenuActions, AccountMenuRow } from "@javadaba/account";
 import { ConsentLink } from "@javadaba/analytics";
 import { ProductFooter, ProductNavBar, type ProductNavLink, type ProductNavSection } from "@javadaba/ui";
 
+import { OFFICIUM_LOCAL } from "@/lib/editions";
 import { OpenOfficiumCta } from "@/components/shell/OpenOfficiumCta";
 
 /**
@@ -15,6 +16,7 @@ import { OpenOfficiumCta } from "@/components/shell/OpenOfficiumCta";
 const FOOTER_PAGES: readonly ProductNavLink[] = [
   { label: "Officium overview", href: "/" },
   { label: "Officium backlog over MCP for AI agents", href: "/agents" },
+  { label: OFFICIUM_LOCAL.repoLabel, href: OFFICIUM_LOCAL.repoUrl, plain: true },
 ];
 
 export function ProductChrome({ sections, children }: { sections: readonly ProductNavSection[]; children: ReactNode }) {

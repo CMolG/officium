@@ -4,6 +4,8 @@ import com.javadaba.apps.api.account.AccountSession;
 import com.javadaba.apps.api.account.AccountSessionCodec;
 import com.javadaba.contexts.officium.application.SprintService;
 import com.javadaba.contexts.officium.application.SprintView;
+import com.javadaba.contexts.officium.application.CardService;
+import com.javadaba.contexts.officium.domain.Status;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.SprintState;
 import jakarta.ws.rs.Consumes;
@@ -20,6 +22,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.time.LocalDate;
+import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.UUID;
@@ -31,10 +34,26 @@ public class OfficiumSprintResource {
 
     private final SprintService sprints;
     private final AccountSessionCodec codec;
+    private final CardService cards;
 
-    public OfficiumSprintResource(SprintService sprints, AccountSessionCodec codec) {
+    public OfficiumSprintResource(SprintService sprints, AccountSessionCodec codec, CardService cards) {
         this.sprints = sprints;
         this.codec = codec;
+        this.cards = cards;
+    }
+
+    /** Compact inputs preserve the forecast's guarded, ordered 200-card sample (card://JAVA-2743). */
+    @GET
+    @Path("/throughput")
+    public List<FinishedWork> throughput(@CookieParam(OfficiumSession.COOKIE) String session,
+            @PathParam("projectId") UUID projectId) {
+        UUID accountId = OfficiumSession.require(codec, session).accountId();
+        return cards.search(accountId, projectId, new CardService.SearchRequest(null, Status.DONE, null,
+                null, null, null, null, null, null, null, null, null, 200)).items().stream()
+                .map(card -> new FinishedWork(card.estimate(), card.updatedAt())).toList();
+    }
+
+    public record FinishedWork(double estimate, Instant doneAt) {
     }
 
     @GET

@@ -1,0 +1,23 @@
+databaseChangeLog:
+  # JAVA-2227: the providers an agent can run on, as data. A fourth provider is a row, not a deploy. Expand only: a
+  # new table and a nullable column the previous release ignores. A run config stored before providers has no
+  # provider and reads as claude-code, so no stored row is rewritten. A provider with no efforts takes no effort.
+  - changeSet:
+      id: 079-providers
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_provider (
+                id text primary key,
+                label text not null,
+                efforts text[] not null default '{}',
+                position int not null
+              );
+              insert into officium_provider (id, label, efforts, position) values
+                ('claude-code', 'Claude Code', '{low,medium,high,xhigh,max}', 1),
+                ('codex', 'Codex', '{low,medium,high}', 2),
+                ('local', 'Local model', '{}', 3)
+              on conflict (id) do nothing;
+              alter table officium_card_phase_run add column if not exists provider text;

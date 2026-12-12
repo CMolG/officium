@@ -6,11 +6,14 @@
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import type { BoardCard } from "../../../lib/backlog/board-copy";
 import type { CardDetail } from "../../../lib/backlog/types";
+import { CardExecutions } from "../CardExecutions";
 import { CardRoles } from "../CardRoles";
 import { CategoryBlock } from "./CategoryBlock";
 import { ExecutorBlock } from "./ExecutorBlock";
 import { HistoryBlock } from "./HistoryBlock";
 import { SidebarFacts } from "./SidebarFacts";
+import { RestrictionBlock } from "./RestrictionBlock";
+import type { OnChanged } from "./types";
 import { RankedByBlock } from "./RankedByBlock";
 import { SignalsBlock } from "./SignalsBlock";
 import type { CardSignals } from "./use-card-signals";
@@ -27,10 +30,11 @@ export interface TaskModalSidebarProps {
   sprint: Parameters<typeof SidebarFacts>[0]["sprint"];
   setTimeTrackingOpen: (open: boolean) => void;
   cards: BoardCard[];
+  onChanged: OnChanged;
 }
 
 /** The right-hand column: who does it, category, signals, roles, facts and history. */
-export function TaskModalSidebar({ projectId, repository, detail, isEpic, writes, signals, sprints, sprint, setTimeTrackingOpen, cards }: TaskModalSidebarProps) {
+export function TaskModalSidebar({ projectId, repository, detail, isEpic, writes, signals, sprints, sprint, setTimeTrackingOpen, cards, onChanged }: TaskModalSidebarProps) {
   const { changeExecutor, changeRunState, changeCategory, changeSubtype, setAssigneeModalOpen, saveFields } = writes;
   const { removedSignal, removeSignal, undoRemoveSignal, setAddSignalOpen } = signals;
   return (
@@ -52,7 +56,9 @@ export function TaskModalSidebar({ projectId, repository, detail, isEpic, writes
         setAddSignalOpen={setAddSignalOpen}
       />
       <RankedByBlock detail={detail} />
+      <RestrictionBlock projectId={projectId} repository={repository} detail={detail} onChanged={onChanged} />
       <CardRoles card={detail} />
+      <CardExecutions projectId={projectId} repository={repository} cardKey={detail.key} />
       <SidebarFacts
         detail={detail}
         sprints={sprints}

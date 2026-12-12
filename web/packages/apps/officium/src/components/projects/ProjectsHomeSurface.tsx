@@ -24,8 +24,9 @@ import { FolderMenuScope } from "./FolderMenuScope";
 import { FolderTree } from "./FolderTree";
 import { CreateFolderDialog } from "./CreateFolderDialog";
 import { CreateProjectDialog } from "./CreateProjectDialog";
-import { HomeFigures } from "./HomeFigures";
+import { HomeTop } from "./HomeTop";
 import { ProjectMenuScope } from "./ProjectMenuScope";
+import { FolderTreeSkeleton } from "./skeletons/FolderTreeSkeleton";
 import { ProjectTile } from "./ProjectTile";
 import { UsageMeter } from "./UsageMeter";
 import { IS_LOCAL } from "../../lib/edition";
@@ -81,11 +82,11 @@ export function ProjectsHomeSurface() {
       setNeedsYou(perProject.flat());
       setLoadError(null);
       // The allowance, the figures and what sits beside them are information, not the page: a failure leaves them out.
-      repository.getUsage().then(setUsage, () => setUsage(null));
+      if (!IS_LOCAL) repository.getUsage().then(setUsage, () => setUsage(null));
       loadHomeFigures().then(setFigures, () => setFigures(null));
       loadProjectGlances(nextProjects.map((p) => p.id)).then(setGlances, () => setGlances({}));
       repository.listWorkingEverywhere().then(
-        (all) => setWorking(Object.fromEntries(all.map(({ project, items }) => [project.id, items.length]))),
+        (all) => setWorking(Object.fromEntries(nextProjects.map((p) => [p.id, all.find(({ project }) => project.id === p.id)?.items.length ?? 0]))),
         () => setWorking({}),
       );
     } catch (err) {
@@ -142,7 +143,7 @@ export function ProjectsHomeSurface() {
             Officium<span className="text-[color:var(--jd-accent-mark)]">.</span>
           </span>
         </h1>
-        {usage && !IS_LOCAL && <UsageMeter usage={usage} />}
+        {usage && !IS_LOCAL && <UsageMeter usage={usage} upgrade />}
         <div className="ml-auto flex flex-row flex-wrap items-center gap-2">
           <Button type="button" register="ui" variant="outline" size="sm" onClick={() => setCreateFolderOpen(true)}>
             <FolderPlus size={14} /> New folder
@@ -181,7 +182,7 @@ export function ProjectsHomeSurface() {
               <FolderTree folders={folders} selectedFolderId={selectedFolderId} onSelect={selectFolder} />
             </FolderMenuScope>
           ) : (
-            <p className="text-sm text-[color:var(--jd-muted)]">Loading…</p>
+            <LoadingRegion loading label="Loading the folders…" fallback={<FolderTreeSkeleton />} />
           )}
         </nav>
 
@@ -190,7 +191,7 @@ export function ProjectsHomeSurface() {
           className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-4 sm:px-6 md:min-h-0 md:overflow-y-auto"
           style={trayInset ? { paddingBottom: trayInset } : undefined}
         >
-          <HomeFigures figures={figures} waiting={needsYouHere.map((item) => item.card)} now={now} />
+          <HomeTop figures={figures} waiting={needsYouHere.map((item) => item.card)} now={now} />
 
           {recentProjects.length > 0 && selectedFolderId === null && !query && (
             <section aria-labelledby="home-recent-heading">
@@ -324,7 +325,7 @@ function ProjectGrid({
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
       {projects.map((project) => (
-        <ProjectTile key={project.id} project={project} working={working[project.id] ?? 0} glance={glances[project.id]} now={now} />
+        <ProjectTile key={project.id} project={project} working={working[project.id]} glance={glances[project.id]} now={now} />
       ))}
     </div>
   );

@@ -2,8 +2,8 @@
 
 import { useAuthSession } from "@javadaba/account";
 
-import { USES_MEMORY_BACKEND } from "./get-repository";
-import { YOU as CURRENT_USER } from "./memory-seed";
+import { usesMemoryBackend } from "./backend-scope";
+import { YOU as CURRENT_USER } from "./memory-people";
 
 /**
  * Who is looking: the ecosystem session's account, or the mock backend's one person (it has no
@@ -11,5 +11,5 @@ import { YOU as CURRENT_USER } from "./memory-seed";
  */
 export function useCurrentAccountId(): string | undefined {
   const { session } = useAuthSession();
-  return session?.accountId ?? (USES_MEMORY_BACKEND ? CURRENT_USER.accountId : undefined);
+  return session?.accountId ?? (usesMemoryBackend() ? CURRENT_USER.accountId : undefined);
 }

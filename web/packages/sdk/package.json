@@ -25,6 +25,10 @@
       "types": "./src/storage/index.ts",
       "react-native": "./src/storage/index.native.ts",
       "default": "./src/storage/index.ts"
+    },
+    "./legal": {
+      "types": "./src/legal.ts",
+      "default": "./src/legal.ts"
     }
   },
   "files": [

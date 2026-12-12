@@ -4,13 +4,14 @@ import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.AgentRun;
 import com.javadaba.contexts.officium.domain.CardRequest;
 import com.javadaba.contexts.officium.domain.CardRules;
-import com.javadaba.contexts.officium.domain.CardSearchCriteria;
 import com.javadaba.contexts.officium.domain.Category;
 import com.javadaba.contexts.officium.domain.Executor;
 import com.javadaba.contexts.officium.domain.OfficiumException;
+import com.javadaba.contexts.officium.domain.Phase;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.RunState;
 import com.javadaba.contexts.officium.domain.Status;
+import com.javadaba.contexts.officium.domain.ports.CardRepository;
 import com.javadaba.contexts.officium.domain.ports.CardRequestRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -18,11 +19,9 @@ import jakarta.inject.Inject;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -41,24 +40,30 @@ public class AgentWorkService {
     private final CardService cards;
     private final ActivityPublisher activity;
     private final AgentWorkBoard board;
-    private final AgentRunService runs;
+    final AgentRunService runs;
     private final CardRequestRepository requests;
+    private final CardRepository rows;
     private final EpicSweeps sweeps;
     private final CheckpointService checkpoints;
     private final Clock clock;
     private volatile boolean restored;
 
+    private CapabilityRules capabilityRules;
+
     @Inject
     public AgentWorkService(ProjectAccessGuard guard, ProjectService projects, CardService cards,
             ActivityPublisher activity, AgentRunService runs, CardRequestRepository requests, EpicSweeps sweeps,
-            CheckpointService checkpoints) {
-        this(guard, projects, cards, activity, runs, requests, sweeps, checkpoints, Clock.systemUTC());
+            CheckpointService checkpoints, RunContext context, CardRepository rows, CapabilityRules capabilityRules) {
+        this(guard, projects, cards, activity, runs, requests, sweeps, checkpoints, Clock.systemUTC(),
+                context.board(), rows);
+        this.capabilityRules = capabilityRules;
     }
 
     /** {@code sweeps} null: every project executes card by card. */
-    AgentWorkService(ProjectAccessGuard guard, ProjectService projects, CardService cards, ActivityPublisher activity,
-            AgentRunService runs, CardRequestRepository requests, EpicSweeps sweeps, CheckpointService checkpoints,
-            Clock clock) {
+    public AgentWorkService(ProjectAccessGuard guard, ProjectService projects, CardService cards,
+            ActivityPublisher activity, AgentRunService runs, CardRequestRepository requests, EpicSweeps sweeps,
+            CheckpointService checkpoints,
+            Clock clock, AgentWorkBoard board, CardRepository rows) {
         this.guard = guard;
         this.projects = projects;
         this.cards = cards;
@@ -68,7 +73,8 @@ public class AgentWorkService {
         this.sweeps = sweeps;
         this.checkpoints = checkpoints;
         this.clock = clock;
-        this.board = new AgentWorkBoard(clock);
+        this.board = board;
+        this.rows = rows;
     }
 
     /** The sweep's checkpoint write, which the MCP table reaches through this service (card://JAVA-1876). */
@@ -82,7 +88,7 @@ public class AgentWorkService {
      * until the next "start" write. Its first use after start-up puts back every run still alive;
      * from there the heartbeat and the writes renew them like any other session.
      */
-    private AgentWorkBoard board() {
+    AgentWorkBoard board() {
         if (!restored) {
             synchronized (board) {
                 if (!restored) {
@@ -143,66 +149,105 @@ public class AgentWorkService {
      * leaves nothing out.
      */
     public Optional<CardView> next(UUID accountId, UUID projectId, boolean beyondSprint, List<String> excludedKeys) {
-        Set<UUID> working = working(accountId, projectId, excludedKeys);
-        return answered(accountId, projectId, working).or(() -> ranked(accountId, projectId, beyondSprint, working));
+        Set<UUID> working = working(projectId, idsOf(projectId, excludedKeys));
+        return answered(accountId, projectId, working)
+                .or(() -> ranked(accountId, projectId, beyondSprint, working, Set.of()));
     }
 
     /**
      * {@link #next} as a unit of work (card://JAVA-1874): in a project that executes by epic, a card of an open epic
      * answers its epic with the sweep it is worked in, and an epic another session holds passes with all its cards.
+     * {@code in} bounds the ranking to cards in those statuses, empty for all (card://JAVA-2181, {@link PhasedPick}).
+     * {@code phases} bounds it to the loop's phases (card://JAVA-2178), empty for all: in epic mode a unit in another
+     * phase is passed inside one read of the board, never by asking again. Outside epic mode (card://JAVA-2666)
+     * {@code in} is ignored whenever {@code phases} is set: the phases rank from their own statuses
+     * ({@link PhasedPick#statuses(Set, boolean)}), so a caller passes {@code in} only with no phases.
      */
-    public Optional<WorkPick> pick(UUID accountId, UUID projectId, boolean beyondSprint, List<String> excludedKeys) {
-        if (sweeps == null || !sweeps.epicMode(projectId)) {
-            return next(accountId, projectId, beyondSprint, excludedKeys).map(WorkPick::alone);
-        }
-        Set<UUID> working = working(accountId, projectId, excludedKeys);
+    public Optional<WorkPick> pick(UUID accountId, UUID projectId, boolean beyond, List<String> excludedKeys,
+            Set<Status> in, Set<Phase> phases) {
+        return pick(accountId, projectId, beyond, excludedKeys, idsOf(projectId, excludedKeys), in, phases);
+    }
+
+    /**
+     * {@link #pick} for a caller that already holds the ids of {@code excludedKeys} (card://JAVA-2666): {@link PhasedPick}
+     * asks again after each unit it passes, and must not resolve the whole passed list again each time.
+     */
+    public Optional<WorkPick> pick(UUID accountId, UUID projectId, boolean beyond, List<String> excludedKeys,
+            Set<UUID> excludedIds, Set<Status> in, Set<Phase> phases) {
+        Set<UUID> working = working(projectId, excludedIds);
         Optional<CardView> answered = answered(accountId, projectId, working);
-        return answered.isPresent()
-                ? answered.map(WorkPick::alone)
-                : sweeps.pick(projectId, working,
-                        skip -> ranked(accountId, projectId, beyondSprint, skip),
-                        key -> cards.get(accountId, projectId, key));
+        if (answered.isPresent() || sweeps == null || !sweeps.epicMode(projectId)) {
+            // card://JAVA-2666: no card stands for a sweep here, so a phase ranks from its own status only.
+            Set<Status> own = phases.isEmpty() ? in : PhasedPick.statuses(phases, false);
+            return answered.or(() -> ranked(accountId, projectId, beyond, working, own)).map(WorkPick::alone);
+        }
+        return sweeps.pick(projectId, working, InFlightReviews.keysIn(excludedKeys), phases, this::capabilityHeld,
+                skip -> ranked(accountId, projectId, beyond, skip, in), key -> cards.get(accountId, projectId, key));
+    }
+
+    Set<UUID> awaitingAnswer(UUID projectId) {
+        return requests.live(projectId).stream().filter(r -> r.status() == CardRequest.Status.OPEN)
+                .map(CardRequest::cardId).collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** The cards whose required capability is still missing, from one project-wide evaluation. */
+    public Set<UUID> capabilityHeldIds(UUID projectId) {
+        return capabilityRules == null ? Set.of() : capabilityRules.heldIds(projectId);
+    }
+
+    boolean capabilityHeld(WorkPick unit) {
+        return CapabilityRules.held(capabilityRules, unit);
     }
 
     /** {@link #card} as the unit the slot holding it works: its epic and sweep in a project that executes by epic. */
     public WorkPick unit(UUID accountId, UUID projectId, String key) {
-        CardView card = card(accountId, projectId, key);
         return sweeps == null
-                ? WorkPick.alone(card)
-                : sweeps.unitOf(projectId, card, found -> cards.get(accountId, projectId, found));
+                ? WorkPick.alone(card(accountId, projectId, key))
+                : InFlightReviews.unit(sweeps, projectId, key, found -> cards.get(accountId, projectId, found));
     }
 
-    private Set<UUID> working(UUID accountId, UUID projectId, List<String> excludedKeys) {
-        Set<UUID> working = new HashSet<>();
-        board().active(projectId).forEach(view -> working.add(view.cardId()));
-        for (String key : excludedKeys) {
-            try {
-                working.add(cards.get(accountId, projectId, key).id());
-            } catch (OfficiumException unknown) {
-                // Not a card of this project: nothing to leave out.
-            }
-        }
-        return working;
+    /** card://JAVA-2666: the ids of the cards behind {@code keys}, from one read of the stored rows ({@link WorkingCards}). */
+    Set<UUID> idsOf(UUID projectId, Collection<String> keys) {
+        return WorkingCards.idsOf(rows, projectId, keys);
     }
 
-    private Optional<CardView> answered(UUID accountId, UUID projectId, Set<UUID> working) {
-        for (CardRequest request : requests.live(projectId)) {
-            if (request.status() == CardRequest.Status.OPEN || working.contains(request.cardId())) {
-                continue;
-            }
-            CardView card = cards.get(accountId, projectId, request.cardId().toString());
-            // A card closed (done or rejected) or handed to a person since the answer is no longer an agent's to resume.
-            if (!Status.fromWire(card.status()).closed() && Executor.AI.wire().equals(card.executor())) {
-                return Optional.of(card);
-            }
-        }
-        return Optional.empty();
+    /** card://JAVA-2668: {@link PreferredRun} asks for the working set by key; the keys cost one read, never a view each. */
+    Set<UUID> working(UUID accountId, UUID projectId, List<String> excludedKeys) {
+        return working(projectId, idsOf(projectId, excludedKeys));
     }
 
-    private Optional<CardView> ranked(UUID accountId, UUID projectId, boolean beyondSprint, Set<UUID> skip) {
-        Optional<CardView> inSprint = cards.next(accountId, projectId, skip, false);
+    private Set<UUID> working(UUID projectId, Set<UUID> excludedIds) {
+        return CapabilityRules.leavingOut(capabilityRules, projectId,
+                WorkingCards.of(board().active(projectId), awaitingAnswer(projectId), excludedIds));
+    }
+
+    /**
+     * card://JAVA-2668: whether the project executes epic by epic. {@link PreferredRun} asks through this method and
+     * {@link #ties}, never a field: this bean is a CDI client proxy in production, whose own fields are null.
+     */
+    public boolean epicMode(UUID projectId) {
+        return sweeps != null && sweeps.epicMode(projectId);
+    }
+
+    /** The first {@code limit} eligible cards of {@link CardService#nextTies}, for {@link PreferredRun}. */
+    List<CardView> ties(UUID accountId, UUID projectId, Set<UUID> skip, boolean beyondSprint, Set<Status> statuses,
+            int limit) {
+        return cards.nextTies(accountId, projectId, skip, beyondSprint, statuses, limit);
+    }
+
+    Optional<CardView> answered(UUID accountId, UUID projectId, Set<UUID> working) {
+        // A closed card or a card assigned to a person since the answer is no longer an agent's to resume.
+        return requests.live(projectId).stream()
+                .filter(request -> request.status() != CardRequest.Status.OPEN && !working.contains(request.cardId()))
+                .map(request -> AiCardRows.resumable(rows, projectId, request.cardId()))
+                .flatMap(Optional::stream).findFirst()
+                .map(card -> cards.get(accountId, projectId, card.id().toString()));
+    }
+
+    Optional<CardView> ranked(UUID accountId, UUID projectId, boolean beyond, Set<UUID> skip, Set<Status> in) {
         // JAVA-1146: a sprint that is all blocked sends the agent on, only when it asks.
-        return inSprint.isPresent() || !beyondSprint ? inSprint : cards.next(accountId, projectId, skip, true);
+        return cards.next(accountId, projectId, skip, false, in)
+                .or(() -> beyond ? cards.next(accountId, projectId, skip, true, in) : Optional.empty());
     }
 
     /**
@@ -273,10 +318,13 @@ public class AgentWorkService {
      * session nor loses its time (JAVA-50). The board only refetches when a line was added; the model and
      * effort it names (JAVA-584) ride along with that refetch.
      *
-     * @return the keys of the cards it kept alive; empty when that machine is working none.
+     * @param cards JAVA-1811: only the sessions on these cards (key or id) are renewed; null renews all of them
+     * @return the cards it kept alive, with their ids (JAVA-2157: the spend cap's orders are looked up by id); empty
+     *         when that machine is working none.
      */
-    public List<String> beat(UUID accountId, String machine, String text, String model, String effort) {
-        List<AgentWorkBoard.Beaten> beaten = board().beat(accountId, machine, text, model, effort);
+    public List<AgentWorkBoard.Beaten> beat(UUID accountId, String machine, String text, String model,
+            String effort, String harness, List<String> cards) {
+        List<AgentWorkBoard.Beaten> beaten = board().beat(accountId, machine, text, model, effort, harness, cards);
         Instant now = Instant.now(clock);
         for (AgentWorkBoard.Beaten hit : beaten) {
             runs.seen(hit.cardId(), hit.actor());
@@ -284,45 +332,32 @@ public class AgentWorkService {
                 activity.publish("card.working", hit.projectId(), hit.cardId(), hit.cardKey(), null, hit.actor(), now);
             }
         }
-        return beaten.stream().map(AgentWorkBoard.Beaten::cardKey).toList();
+        return beaten;
     }
 
-    /** How many In progress cards {@link #resumable} looks at: a board, not a backlog. */
-    static final int RESUMABLE_SCAN = 200;
-
     /**
-     * JAVA-200: the cards a session on {@code machine} left in progress and nobody is working now --
-     * its latest run came from that machine and has no live session on the board. That is what a
-     * session that died mid-task leaves behind, and what the autoloop resumes before it picks a new
-     * card. A card run from another machine is that machine's, never listed here.
+     * JAVA-200: the cards a session left in progress and nobody is working now -- its latest run has
+     * no live session on the board. That is what a session that died mid-task leaves behind, and what
+     * the autoloop resumes before it picks a new card. card://JAVA-2764: the lock is the account, not
+     * the machine: any machine of the account that ran it gets it back, {@code machine}'s own first.
+     * Two machines never build it at once: next-run and claim pass a unit another machine leases.
+     * Another account never sees it; a person frees it by moving it back to To do.
      */
     public List<ResumableView> resumable(UUID accountId, UUID projectId, String machine) {
         if (machine == null || machine.isBlank()) {
             throw OfficiumException.badRequest("machine_required", "Say which machine to look for");
         }
         guard.requireAccess(projectId, accountId);
-        List<CardView> doing = cards.search(accountId, projectId, new CardService.SearchRequest(null, Status.DOING,
-                null, null, null, null, Executor.AI, null, null, null, CardSearchCriteria.Sort.ORDER, null,
-                RESUMABLE_SCAN)).items();
-        Set<UUID> live = new HashSet<>();
-        board().active(projectId).forEach(view -> live.add(view.cardId()));
-        Set<UUID> working = new HashSet<>(live);
+        Set<UUID> live = new HashSet<>(board().active(projectId).stream().map(AgentWorkView::cardId).toList());
+        Set<UUID> working = CapabilityRules.leavingOut(capabilityRules, projectId, live);
         // JAVA-1122: a card whose request still waits on a person is waiting, not unfinished work.
-        requests.live(projectId).stream().filter(request -> request.status() == CardRequest.Status.OPEN)
-                .forEach(request -> working.add(request.cardId()));
-        Map<UUID, CardView> candidates = new LinkedHashMap<>();
-        doing.stream().filter(card -> !working.contains(card.id())).forEach(card -> candidates.put(card.id(), card));
-        Map<UUID, AgentRun> latest = new HashMap<>();
-        runs.latestOf(candidates.keySet()).forEach(run -> latest.put(run.cardId(), run));
-        String wanted = machine.strip();
-        List<ResumableView> left = candidates.values().stream()
-                .filter(card -> latest.containsKey(card.id()))
-                .filter(card -> wanted.equalsIgnoreCase(latest.get(card.id()).agent().machine()))
-                .map(card -> new ResumableView(card, RunView.of(latest.get(card.id()))))
-                .toList();
-        return sweeps == null || !sweeps.epicMode(projectId)
-                ? left
-                : sweeps.asUnits(projectId, left, live, key -> cards.get(accountId, projectId, key));
+        working.addAll(awaitingAnswer(projectId));
+        // card://JAVA-1470: in card mode an epic is never a unit; its status follows its children.
+        boolean epicMode = sweeps != null && sweeps.epicMode(projectId);
+        List<ResumableView> left = ResumableCards.of(rows, projectId, working, epicMode, runs, accountId,
+                machine.strip(),
+                id -> cards.get(accountId, projectId, id.toString()));
+        return !epicMode ? left : sweeps.asUnits(projectId, left, live, key -> cards.get(accountId, projectId, key));
     }
 
     public record ResumableView(CardView card, RunView lastRun) {
@@ -390,10 +425,9 @@ public class AgentWorkService {
     public void follow(UUID projectId, CardView card, Actor actor, Signal signal) {
         // An epic is worked through its children (JAVA-292): moving one to In progress, which its
         // rules allow once it has children, says nothing about an agent working it.
-        if (signal == Signal.STARTS && Category.EPIC.wire().equals(card.category())) {
-            return;
+        if (signal != Signal.STARTS || !Category.EPIC.wire().equals(card.category())) {
+            follow(projectId, card.id(), card.key(), card.executor(), actor, signal);
         }
-        follow(projectId, card.id(), card.key(), card.executor(), actor, signal);
     }
 
     /** {@link Signal#CONTINUES} for a write that answers with the card's id only (a comment, a time
@@ -415,10 +449,7 @@ public class AgentWorkService {
 
     /** An epic is worked directly only as a unit, in a project that executes by epic (card://JAVA-1874). */
     private void requireWorkable(UUID projectId, CardView card) {
-        if (sweeps == null || !Category.EPIC.wire().equals(card.category()) || !sweeps.epicMode(projectId)) {
-            CardRules.requireWorkable(card.category() == null ? null : Category.fromWire(card.category()),
-                    RunState.RUNNING);
-        }
+        AiCardRows.requireWorkable(sweeps, projectId, card);
     }
 
     private void publish(UUID projectId, CardView card, Actor actor) {

@@ -1,5 +1,6 @@
 package com.javadaba.contexts.officium.application;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.javadaba.contexts.officium.application.github.DevLinkView;
 import com.javadaba.contexts.officium.domain.CardComment;
@@ -24,12 +25,21 @@ public record CardDetailView(
         Integer epicChildren,
         Integer epicChildrenOpen,
         CardFormView form,
-        List<CheckpointView> checkpoints) {
+        List<CheckpointView> checkpoints,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<HoldoutCheckView> holdoutChecks) {
 
     /** A card that is no epic, or a caller that predates checkpoints: none. */
     public CardDetailView(CardView card, List<CardComment> comments, List<TimeEntryView> timeEntries,
             List<AttachmentView> attachments, List<DevLinkView> development, Integer epicChildren,
             Integer epicChildrenOpen, CardFormView form) {
-        this(card, comments, timeEntries, attachments, development, epicChildren, epicChildrenOpen, form, null);
+        this(card, comments, timeEntries, attachments, development, epicChildren, epicChildrenOpen, form, null, null);
+    }
+
+    /** A caller that predates holdout checks (card://JAVA-2156): the field is absent. */
+    public CardDetailView(CardView card, List<CardComment> comments, List<TimeEntryView> timeEntries,
+            List<AttachmentView> attachments, List<DevLinkView> development, Integer epicChildren,
+            Integer epicChildrenOpen, CardFormView form, List<CheckpointView> checkpoints) {
+        this(card, comments, timeEntries, attachments, development, epicChildren, epicChildrenOpen, form, checkpoints,
+                null);
     }
 }

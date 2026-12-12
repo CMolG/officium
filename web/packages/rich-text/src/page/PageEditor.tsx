@@ -27,6 +27,8 @@ export interface PageEditorHandle {
   focus: () => void;
   /** Adds Markdown at the caret (a block after it in the visual editor), or at the end of the source (JAVA-798). */
   insertMarkdown: (markdown: string) => void;
+  /** Opens find and replace (JAVA-813), switching to the visual editor first. False on a page it cannot keep. */
+  openFind: () => boolean;
 }
 
 export interface PageEditorProps {
@@ -98,8 +100,14 @@ export function PageEditor({
   useEffect(() => {
     announce.current = onEditorReady;
   });
+  const pendingFind = useRef(false);
   useEffect(() => {
-    if (body) announce.current?.();
+    if (!body) return;
+    announce.current?.();
+    if (pendingFind.current) {
+      pendingFind.current = false;
+      body.editor.commands.openFind();
+    }
   }, [body]);
 
   const emit = (markdown: string) => {
@@ -117,6 +125,13 @@ export function PageEditor({
         if (body && mode === "visual") replaceKeepingCaret(body, markdown);
       },
       getMarkdown: () => latest.current,
+      openFind: () => {
+        if (lossy) return false;
+        if (body && mode === "visual") return body.editor.commands.openFind();
+        pendingFind.current = true;
+        setMode("visual");
+        return true;
+      },
       focus: () => body?.editor.commands.focus(),
       insertMarkdown: (markdown) => {
         if (body && mode === "visual") body.editor.chain().focus().insertContent(parseMarkdown(markdown).content ?? []).run();

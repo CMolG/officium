@@ -1,0 +1,37 @@
+const rules = (n: number) => `${n} ${n === 1 ? "rule" : "rules"}`;
+const cards = (n: number) => `${n} open ${n === 1 ? "card" : "cards"}`;
+
+/** Configuration · Precedence · starting from a template (JAVA-2003): the control, the two steps of the dialog and their states. */
+export const enPrecedenceTemplates = {
+  control: "Start from a template",
+  unsavedReason: "Save or discard your changes first: a template adds its rules to the saved list.",
+  title: "Start from a template",
+  description: "Pick a set of rules that fits how you work. They are added after the rules you have, and you can edit them afterwards.",
+  loading: "Looking for templates…",
+  loadFailed: "Couldn't load the templates.",
+  loadFailedHelp: "The rules are unchanged. Try again.",
+  retry: "Try again",
+  empty: "No templates are offered right now.",
+  listLabel: "Templates",
+  ruleCount: rules,
+  pick: (title: string) => `Use ${title}`,
+  back: "Back to templates",
+  cancel: "Cancel",
+  close: "Close",
+  add: "Add these rules",
+  adding: "Adding…",
+  limitReason: (saved: number, added: number) => `${rules(saved)} saved and ${rules(added)} in this template is more than the 20 a project holds. Delete a rule first.`,
+  fillReason: "Fill in every field to add these rules.",
+  refusedReason: "Fix the problem shown to add these rules.",
+  rulesLabel: "Rules this template adds",
+  previewLoading: "Counting open cards…",
+  preview: cards,
+  previewSample: (keys: string[]) => `Such as ${keys.join(", ")}.`,
+  previewNone: "No open card matches yet.",
+  readOnly: { lead: "Read only.", body: "Owners write the rules; you can see what each template adds." },
+  conflict: { lead: "Changed elsewhere.", body: "Another owner saved the rules first. The list is reloaded; nothing was added. Check your values and add again." },
+  gone: { lead: "That template is no longer offered.", body: "The list is reloaded. Pick another one." },
+  addFailed: "Couldn't add the rules.",
+  limit: { lead: "Too many rules." },
+  added: (n: number) => `Added ${rules(n)}. They are saved.`,
+};

@@ -12,6 +12,15 @@ export type CalendarLabels = {
   todayMark: string;
   month: string;
   agenda: string;
+  departures: string;
+  departuresWhen: string;
+  departuresWhat: string;
+  departuresRoom: string;
+  departuresState: string;
+  /** Departures' empty sentence. */
+  departuresEmpty: string;
+  /** The short form's link to the calendar: "3 more". */
+  moreDepartures: (count: number) => string;
   newEventOn: (day: string) => string;
   newEvent: string;
   editEvent: string;
@@ -94,6 +103,13 @@ export const DEFAULT_CALENDAR_LABELS: CalendarLabels = {
   todayMark: "today",
   month: "Month",
   agenda: "Agenda",
+  departures: "Departures",
+  departuresWhen: "When",
+  departuresWhat: "What",
+  departuresRoom: "Room",
+  departuresState: "State",
+  departuresEmpty: "Nothing is leaving. Dated things from your apps show up here.",
+  moreDepartures: (count) => `${count} more`,
   newEventOn: (day) => `New event on ${day}`,
   newEvent: "New event",
   editEvent: "Edit event",

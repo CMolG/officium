@@ -25,17 +25,36 @@ public final class ReviewReturns {
     /**
      * What a move sent as its send-back: reason wire ids, the findings text, the role the mover reviewed as, and the
      * engineering rules the work broke ({@code <dimension>:<rule>} ids, card://JAVA-1526; checked by
-     * {@link ReviewQuality}).
+     * {@link ReviewQuality}). {@code holdoutFailures} are the labels of the holdout checks that failed, and
+     * {@code visibleCriteriaMet} says whether the visible acceptance criteria held (card://JAVA-2156); both are null
+     * or empty on a send-back that names no holdout check.
      */
-    public record Request(List<String> reasons, String findings, String role, List<String> ruleViolations) {
+    public record Request(List<String> reasons, String findings, String role, List<String> ruleViolations,
+            List<String> holdoutFailures, Boolean visibleCriteriaMet, String severity) {
+
+        public Request(List<String> reasons, String findings, String role, List<String> ruleViolations,
+                List<String> holdoutFailures, Boolean visibleCriteriaMet) {
+            this(reasons, findings, role, ruleViolations, holdoutFailures, visibleCriteriaMet, null);
+        }
+
+        public Request(List<String> reasons, String findings, String role, List<String> ruleViolations) {
+            this(reasons, findings, role, ruleViolations, List.of(), null);
+        }
 
         public Request(List<String> reasons, String findings, String role) {
             this(reasons, findings, role, List.of());
         }
+
+        public boolean namesHoldoutFailures() {
+            return holdoutFailures != null && !holdoutFailures.isEmpty();
+        }
     }
 
-    /** What a checked send-back is: the reasons as enums, the findings stripped, the role (null for a person who gave none). */
-    public record Checked(List<ReviewReturnReason> reasons, String findings, String role) {
+    /**
+     * What a checked send-back is: the reasons as enums, the findings stripped, the role (null for a person who gave
+     * none), and the severity (null when none was named).
+     */
+    public record Checked(List<ReviewReturnReason> reasons, String findings, String role, ReviewSeverity severity) {
     }
 
     public static boolean isSendBack(Status from, Status to) {
@@ -65,9 +84,19 @@ public final class ReviewReturns {
                     + " needs a reason (" + ReviewReturnReason.wires() + ") and the findings: give `reviewReturn`");
         }
         List<ReviewReturnReason> reasons = reasons(request.reasons());
+        requireHoldoutVerdict(request, reasons);
         String findings = findings(request.findings());
         String role = role(request.role(), by, eligibleRoles);
-        return java.util.Optional.of(new Checked(reasons, findings, role));
+        return java.util.Optional.of(new Checked(reasons, findings, role, ReviewSeverity.fromWire(request.severity())));
+    }
+
+    private static void requireHoldoutVerdict(Request request, List<ReviewReturnReason> reasons) {
+        if (request.namesHoldoutFailures()
+                && (!reasons.contains(ReviewReturnReason.ACCEPTANCE_UNMET) || request.visibleCriteriaMet() == null)) {
+            throw OfficiumException.badRequest("holdout_verdict_incomplete",
+                    "A send-back for a failed holdout check gives the reason acceptance-unmet and says in "
+                            + "`visibleCriteriaMet` whether the visible acceptance criteria were met");
+        }
     }
 
     private static List<ReviewReturnReason> reasons(List<String> wires) {

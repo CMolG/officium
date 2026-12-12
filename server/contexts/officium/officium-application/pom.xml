@@ -39,12 +39,9 @@
             <artifactId>platform-mcp</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Test-only now: OfficiumMcpRegistryTest compiles each operation's own JSON Schema and
-             validates its own example against it directly, without going through the registry. -->
         <dependency>
             <groupId>com.networknt</groupId>
             <artifactId>json-schema-validator</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

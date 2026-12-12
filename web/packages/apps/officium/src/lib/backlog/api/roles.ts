@@ -1,4 +1,5 @@
 import type { ModSheet, ModSummary, RoleMatrix, RoleMatrixView, RoleSheet, RoleSummary, WriteResult } from "../types";
+import type { MatrixOption } from "../role-repository";
 import { ApiExecutionMode } from "./execution-mode";
 
 export class ApiRoles extends ApiExecutionMode {
@@ -28,6 +29,10 @@ export class ApiRoles extends ApiExecutionMode {
 
   async listRoles(projectId: string): Promise<RoleSummary[]> {
     return (await this.request<{ roles: RoleSummary[] }>(`/projects/${projectId}/roles`)).roles;
+  }
+
+  async listMatrixOptions(projectId: string): Promise<MatrixOption[]> {
+    return this.request<MatrixOption[]>(`/projects/${projectId}/role-matrix/options`);
   }
 
   async getRole(projectId: string, roleId: string): Promise<RoleSheet> {

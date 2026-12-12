@@ -10,7 +10,23 @@ import java.util.UUID;
  * when nobody said.
  */
 public record SessionOverhead(UUID id, UUID projectId, UUID accountId, String sessionRef, String subagent,
-        String model, String effort, Instant startedAt, Instant endedAt, TokenUsage tokens, Boolean attended) {
+        String model, String effort, Instant startedAt, Instant endedAt, TokenUsage tokens, Boolean attended,
+        String sessionKind, String provider) {
+
+    /** Overhead written before the report knew its provider (card://JAVA-2230): null reads as claude-code. */
+    public SessionOverhead(UUID id, UUID projectId, UUID accountId, String sessionRef, String subagent, String model,
+            String effort, Instant startedAt, Instant endedAt, TokenUsage tokens, Boolean attended,
+            String sessionKind) {
+        this(id, projectId, accountId, sessionRef, subagent, model, effort, startedAt, endedAt, tokens, attended,
+                sessionKind, null);
+    }
+
+    /** Overhead written before the report knew its session kind (card://JAVA-1845). */
+    public SessionOverhead(UUID id, UUID projectId, UUID accountId, String sessionRef, String subagent, String model,
+            String effort, Instant startedAt, Instant endedAt, TokenUsage tokens, Boolean attended) {
+        this(id, projectId, accountId, sessionRef, subagent, model, effort, startedAt, endedAt, tokens, attended, null,
+                null);
+    }
 
     public SessionOverhead {
         if (projectId == null || sessionRef == null || sessionRef.isBlank()) {

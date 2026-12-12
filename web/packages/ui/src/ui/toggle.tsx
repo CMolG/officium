@@ -44,7 +44,7 @@ const toggleVariants = cva(
       },
       size: {
         default: "h-10 min-w-10 px-3",
-        sm: "h-8 min-w-8 px-2.5 text-[13px]",
+        sm: "h-8 min-w-8 px-2.5 text-[13px] relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:content-['']",
         lg: "h-12 min-w-12 px-4 text-[15px]",
       },
     },

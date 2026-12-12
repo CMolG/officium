@@ -1,0 +1,48 @@
+databaseChangeLog:
+  # JAVA-1854: what each session started with (first call's input and cache split, client version, tool surface per
+  # MCP server) and the alarms the canary raised on it. Expand only: two new tables. Number 080: control holds 070-078,
+  # the epic base 070-072 and 078-079.
+  - changeSet:
+      id: 080-session-start-context
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_session_start (
+                project_id uuid not null,
+                session_ref text not null,
+                machine text not null,
+                kind text not null,
+                client_version text,
+                model text,
+                input_tokens bigint not null,
+                cache_read_tokens bigint not null,
+                cache_write_5m_tokens bigint not null,
+                cache_write_1h_tokens bigint not null,
+                tool_surface jsonb,
+                started_at timestamptz not null,
+                primary key (project_id, session_ref)
+              );
+              create index if not exists officium_session_start_key
+                on officium_session_start (project_id, machine, kind, started_at);
+              create table if not exists officium_start_context_alarm (
+                id uuid primary key,
+                project_id uuid not null,
+                machine text not null,
+                kind text not null,
+                raised_at timestamptz not null,
+                jump_start timestamptz not null,
+                baseline_tokens bigint not null,
+                window_tokens bigint not null,
+                from_versions text,
+                to_versions text,
+                card_id uuid
+              );
+              create index if not exists officium_start_context_alarm_key
+                on officium_start_context_alarm (project_id, machine, kind, raised_at);
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_start_context_alarm;
+              drop table if exists officium_session_start;

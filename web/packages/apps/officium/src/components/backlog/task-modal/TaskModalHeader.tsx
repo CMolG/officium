@@ -15,6 +15,8 @@ import { CardStatusLine } from "./CardStatusLine";
 
 export interface TaskModalHeaderProps {
   detail: CardDetail;
+  /** The epic the card belongs to, shown above the status line. */
+  epicLink?: ReactNode;
   /** `dialog` has the dialog's title and close, plus a way to the card's page; `page` is that page. */
   surface: "dialog" | "page";
   /** The card's own page, which the dialog links to. */
@@ -39,6 +41,7 @@ export interface TaskModalHeaderProps {
 /** The card's title bar: status line, epic notes, title (editable) and the edit and close controls. */
 export function TaskModalHeader({
   detail,
+  epicLink,
   surface,
   pagePath,
   isEditing,
@@ -66,6 +69,7 @@ export function TaskModalHeader({
   return (
     <header className="flex flex-row shrink-0 max-sm:flex-wrap items-start justify-between gap-4 border-b border-[color:var(--jd-line)] p-5">
       <div className="min-w-0 flex-1 max-sm:basis-full">
+        {epicLink}
         <CardStatusLine
           detail={detail}
           childlessEpic={childlessEpic}
@@ -83,8 +87,8 @@ export function TaskModalHeader({
         {followsChildren && (
           <p data-testid="epic-follows-children" className="mt-2 text-xs text-[color:var(--jd-muted)]">
             {openChildren > 0
-              ? `Its status follows its children: ${openChildren} of ${epicChildren} still open. It closes once every one is done.`
-              : "Every child is done: verify the goal end to end, then take it on to Deploy and Completed."}
+              ? `Its status follows its children: ${openChildren} of ${epicChildren} still open. It reaches Deploy once every one is in Deploy or Done, and Completed once all are.`
+              : "Every child is done: the epic is complete."}
           </p>
         )}
         {/* Radix requires a DialogTitle for every DialogContent; it stays mounted (visually
@@ -111,7 +115,7 @@ export function TaskModalHeader({
         )}
       </div>
       {/* On a phone the controls take their own row above the title, so the title keeps the width. */}
-      <div className="flex flex-row shrink-0 items-center gap-1 max-sm:order-first max-sm:w-full max-sm:justify-end">
+      <div className="flex flex-row flex-wrap shrink-0 items-center gap-1 max-sm:order-first max-sm:w-full max-sm:justify-end">
         {isEditing ? (
           <>
             <Button type="button" register="ui" size="sm" variant="ghost" onClick={cancelEditing}>

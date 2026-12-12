@@ -52,6 +52,13 @@ export function useRouter() {
 /** Android has no address bar: nothing to replace. */
 export function replaceAddress(_path: string): void {}
 
+/** Android has no address bar and its Back is the stack's: a screen that opens in place keeps its own state. */
+export function pushAddress(_path: string): void {}
+
+export function onAddressPop(_listener: (address: string) => void): () => void {
+  return () => {};
+}
+
 export const usePathname = useRouterPathname;
 
 /** Next hands out `URLSearchParams`; expo-router an object. The screen keeps reading `.get()`. */

@@ -12,7 +12,8 @@ export function withRoleRun(run: RunCell, role: string, own: RunConfig | undefin
   const roles = { ...run.roles };
   if (own) roles[role] = own;
   else delete roles[role];
-  return Object.keys(roles).length ? { ...run, roles } : { model: run.model, effort: run.effort };
+  const { roles: _own, ...plain } = run;
+  return Object.keys(roles).length ? { ...run, roles } : plain;
 }
 
 /**

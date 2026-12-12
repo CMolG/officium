@@ -1,0 +1,22 @@
+databaseChangeLog:
+  # JAVA-2863: the provider's service tier and the threshold a usage's long part was split at, so a price row can be
+  # chosen by them. Nullable and expand only: a row recorded before keeps null, which prices a Claude row as before
+  # and leaves any other model unpriced (never guessed). The previous release ignores the columns.
+  - changeSet:
+      id: 100-usage-service-tier
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry add column if not exists service_tier text;
+              alter table officium_card_time_entry add column if not exists long_prompt_above bigint;
+              alter table officium_session_overhead add column if not exists service_tier text;
+              alter table officium_session_overhead add column if not exists long_prompt_above bigint;
+      rollback:
+        - sql:
+            sql: |
+              alter table officium_card_time_entry drop column if exists service_tier;
+              alter table officium_card_time_entry drop column if exists long_prompt_above;
+              alter table officium_session_overhead drop column if exists service_tier;
+              alter table officium_session_overhead drop column if exists long_prompt_above;

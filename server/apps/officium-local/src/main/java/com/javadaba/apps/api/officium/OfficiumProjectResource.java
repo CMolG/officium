@@ -7,6 +7,7 @@ import com.javadaba.contexts.officium.application.CardService;
 import com.javadaba.contexts.officium.application.CardTimeService;
 import com.javadaba.contexts.officium.application.MetricsService;
 import com.javadaba.contexts.officium.application.ProjectMachineService;
+import com.javadaba.contexts.officium.application.OwnerScope;
 import com.javadaba.contexts.officium.application.ProjectService;
 import com.javadaba.contexts.officium.application.ProjectView;
 import com.javadaba.contexts.officium.application.RoleMatrixService;
@@ -52,11 +53,13 @@ public class OfficiumProjectResource {
     private final RoleMatrixService roleMatrices;
     private final WorkProfileService profiles;
     private final AccountSessionCodec codec;
+    private final OwnerScope scope;
 
     public OfficiumProjectResource(ProjectService projects, CardService cards, CardTimeService time,
             ActivityService activity, BacklogImportExportService backlog, ProjectMachineService machines,
             MetricsService metrics, RoleMatrixService roleMatrices, WorkProfileService profiles,
-            AccountSessionCodec codec) {
+            AccountSessionCodec codec, OwnerScope scope) {
+        this.scope = scope;
         this.profiles = profiles;
         this.projects = projects;
         this.cards = cards;
@@ -102,7 +105,8 @@ public class OfficiumProjectResource {
             @PathParam("projectId") UUID projectId, ActivateProfileRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         return profiles.activate(account.accountId(), projectId, request == null ? null : request.profileId(),
-                request == null ? null : request.shuffle(), OfficiumSession.actorOf(account));
+                request == null ? null : request.shuffle(), request == null ? null : request.shufflePhases(),
+                OfficiumSession.actorOf(account));
     }
 
     /** {@code roles.list}'s REST twin (JAVA-534): the roles of Fluxor's catalog, without their bodies. */
@@ -118,8 +122,8 @@ public class OfficiumProjectResource {
     @Path("/{projectId}/roles/{roleId}")
     public WorkProfileService.RoleView role(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("projectId") UUID projectId, @PathParam("roleId") String roleId,
-            @QueryParam("version") Integer version) {
-        return profiles.role(OfficiumSession.require(codec, session).accountId(), projectId, roleId, version);
+            @QueryParam("version") Integer version, @QueryParam("cardId") UUID cardId) {
+        return profiles.role(OfficiumSession.require(codec, session).accountId(), projectId, roleId, version, cardId);
     }
 
     /** {@code mods.list}'s REST twin (card://JAVA-1569): the mods of Fluxor's catalog, without their bodies. */
@@ -161,10 +165,12 @@ public class OfficiumProjectResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response create(@CookieParam(OfficiumSession.COOKIE) String session, CreateRequest request) {
+    public Response create(@CookieParam(OfficiumSession.COOKIE) String session,
+            @QueryParam("organizationId") UUID organizationId, CreateRequest request) {
         AccountSession account = OfficiumSession.require(codec, session);
         Actor actor = OfficiumSession.actorOf(account);
-        ProjectView created = projects.create(account.accountId(), request == null ? null : request.name(),
+        ProjectView created = projects.create(scope.resolve(account.accountId(), organizationId),
+                request == null ? null : request.name(),
                 request == null ? null : request.keyPrefix(), request == null ? null : request.folderId(),
                 request == null ? null : request.icon(), request == null ? null : request.iconColor(), actor);
         return Response.status(Response.Status.CREATED).entity(created).build();
@@ -213,9 +219,10 @@ public class OfficiumProjectResource {
     @Path("/{id}/metrics")
     public MetricsService.MetricsView metrics(@CookieParam(OfficiumSession.COOKIE) String session,
             @PathParam("id") UUID id, @QueryParam("from") String from, @QueryParam("to") String to,
-            @QueryParam("sprintId") UUID sprintId) {
+            @QueryParam("sprintId") UUID sprintId, @QueryParam("groupBy") String groupBy) {
         UUID accountId = OfficiumSession.require(codec, session).accountId();
-        return metrics.metrics(accountId, id, parseDate(from, "from"), parseDate(to, "to"), sprintId);
+        return metrics.metrics(accountId, id, parseDate(from, "from"), parseDate(to, "to"), sprintId,
+                groupBy == null || groupBy.isBlank() ? null : groupBy);
     }
 
     private static LocalDate parseDate(String raw, String field) {
@@ -332,6 +339,6 @@ public class OfficiumProjectResource {
     public record VersionRequest(int expectedVersion) {
     }
 
-    public record ActivateProfileRequest(String profileId, Boolean shuffle) {
+    public record ActivateProfileRequest(String profileId, Boolean shuffle, List<String> shufflePhases) {
     }
 }

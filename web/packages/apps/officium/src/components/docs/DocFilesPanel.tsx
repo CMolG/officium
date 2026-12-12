@@ -3,8 +3,7 @@
 import { X } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@javadaba/ui";
-import { Link } from "@javadaba/ui/navigation";
-import { configurationPath } from "../../lib/configuration/places";
+import { StorageFullNotice } from "../billing/StorageFullNotice";
 
 import type { FileNotice } from "./use-doc-files";
 
@@ -49,9 +48,7 @@ export function DocFilesPanel({ projectId, inputRef, notices, onFiles, onDismiss
                 {notice.full && (
                   <>
                     {" "}
-                    <Link href={configurationPath("documentation", projectId)} className="underline underline-offset-2">
-                      See what takes the space
-                    </Link>
+                    <StorageFullNotice projectId={projectId} placement="files" />
                   </>
                 )}
               </span>

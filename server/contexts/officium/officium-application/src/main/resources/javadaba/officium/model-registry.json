@@ -1,0 +1,65 @@
+{
+  "$comment": "The routing engine's model registry (card://JAVA-2607). Written by scripts/model-registry/ingest.mjs from benchmark and speed snapshots; never edit a measured figure by hand. Quality priors are in [0, 1] (qCode: code boards such as Arena WebDev and Arena text coding, or SWE-bench Verified once it lists the models; qTool: agentic tool-use boards such as the Arena agent board, or BFCL; qReason: Arena text Elo, LiveBench), min-max normalized across the snapshot. ttftMs and tps are measured speeds, pIn and pOut USD per million tokens (they must equal model-prices.json), kThink the hidden-reasoning multiplier. `provisional: true` marks a model whose quality and speed are tier priors nobody has ingested yet: a lockfile that routes to one never leaves `candidate`. The snapshots it was built from are kept in scripts/model-registry/snapshots/<date>/, so the build is reproducible.",
+  "generatedAt": "2026-11-23",
+  "sources": [
+    "arena-agent (2026-11-22)",
+    "arena-text (2026-11-22)",
+    "arena-text-coding (2026-11-22)",
+    "arena-webdev (2026-11-22)",
+    "artificial-analysis (2026-11-23)",
+    "livebench (2026-11-06)"
+  ],
+  "models": [
+    {
+      "id": "claude-haiku-5-5",
+      "provider": "claude-code",
+      "qCode": 0.7855,
+      "qTool": 0.4589,
+      "qReason": 0.7319,
+      "ttftMs": 18370,
+      "tps": 226.81,
+      "pIn": 0.1,
+      "pOut": 0.5,
+      "kThink": 0,
+      "strictJson": true,
+      "tools": true,
+      "maxContext": 200000,
+      "promptCaching": true,
+      "provisional": false
+    },
+    {
+      "id": "claude-opus-5-5",
+      "provider": "claude-code",
+      "qCode": 0.987,
+      "qTool": 0.7363,
+      "qReason": 0.9461,
+      "ttftMs": 22350,
+      "tps": 107.54,
+      "pIn": 4,
+      "pOut": 20,
+      "kThink": 0,
+      "strictJson": true,
+      "tools": true,
+      "maxContext": 200000,
+      "promptCaching": true,
+      "provisional": false
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "claude-code",
+      "qCode": 0.893,
+      "qTool": 0.6199,
+      "qReason": 0.8539,
+      "ttftMs": 10810,
+      "tps": 140.09,
+      "pIn": 2,
+      "pOut": 10,
+      "kThink": 0,
+      "strictJson": true,
+      "tools": true,
+      "maxContext": 200000,
+      "promptCaching": true,
+      "provisional": false
+    }
+  ]
+}

@@ -10,15 +10,15 @@ before the schema is final (JAVA-784).
 
 # Documentation page schema
 
-The contract every documentation page in Officium follows, written by a person or by an agent. It says which of four types a page is, which sections that type needs and in what order, and how to format, block and word its content.
+The contract every documentation page in Officium follows, written by a person or by an agent. It says which of five types a page is, which sections that type needs and in what order, and how to format, block and word its content.
 
 ## How to use this schema
 
-Each page answers one reader question and is one of four types; the type decides which sections are required. Pick the type first, then fill the template in its fixed order.
+Each page answers one reader question and is one of five types; the type decides which sections are required. Pick the type first, then fill the template in its fixed order.
 
 Four principles govern everything else:
 
-- **One page, one purpose.** If a page teaches and is also a lookup, split it in two and link them. Measured, a page holds one purpose when every H2 is a section of the matrix, it takes no more of them than its type allows (9 for tutorial and how-to, 7 for reference, 5 for explanation, 9 with no valid type), and it stays under 38,000 characters with no section over 33,000. To split: each section that belongs elsewhere moves to a page of its own under this page's path, and the page keeps its lead and a list of links to them. `docs.lint` names each breach (`section.unknown`, `section.count`, `page.length`, `section.length`).
+- **One page, one purpose.** If a page teaches and is also a lookup, split it in two and link them. Measured, a page holds one purpose when every H2 is a section of the matrix, it takes no more of them than its type allows (9 for tutorial and how-to, 7 for reference, 5 for explanation, 4 for decision, 9 with no valid type), and it stays under 38,000 characters with no section over 33,000. To split: each section that belongs elsewhere moves to a page of its own under this page's path, and the page keeps its lead and a list of links to them. `docs.lint` names each breach (`section.unknown`, `section.count`, `page.length`, `section.length`).
 - **What matters, in the first three lines.** The title and the lead are enough for the reader to know whether they are on the right page.
 - **Scannable before readable.** The reader jumps between headings, lists and tables; prose only joins the pieces.
 - **Everything literal is copyable.** What the user types or sees on screen always goes in code formatting, never in plain text.
@@ -31,6 +31,7 @@ Four principles govern everything else:
 | `how-to` | "I want to get X done now" | Verb + concrete goal | Set up sign-in with Google |
 | `reference` | "I need the exact fact" | Noun: "… reference" | Orders API reference |
 | `explanation` | "I want to understand why" | "How … works" or "Why …" | How the session cache works |
+| `decision` | "What did we decide, and why?" | The choice being recorded | Use one decision record |
 
 ### Sections by type
 
@@ -54,6 +55,10 @@ Sections always appear in this order; the ones that do not apply are left out, n
 | 14 | Next steps | Required | Required | Optional | Required |
 | 15 | Changelog | — | — | Optional | — |
 
+A `decision` uses four required H2 sections, in this order: **Context**, **Decision**, **Alternatives weighed**, and **Consequences**. It keeps the common frontmatter, H1 and lead. The ordinary section matrix and status-notice requirement do not apply to decisions.
+
+A page's status lives in one place, the frontmatter `status`, and the status notice says what it implies. A status line in the body (`> **Status:** PARTIAL` before the first H2, or in a quote) is a second state that nobody updates, and `docs.lint` names it (`status.inline`). Delete it, and keep the progress of the work on its card.
+
 ## Formal schema
 
 A page is a `DocPage` object: the order of its properties is the order they appear in the Markdown, and every array carries its cardinality. If a list goes over its maximum, the page has two purposes and must be split.
@@ -62,10 +67,13 @@ A page is a `DocPage` object: the order of its properties is the order they appe
 // Cardinality: [n] exactly n · [a..b] between a and b · ? optional
 // The order of the properties IS the order in the Markdown.
 
-type DocType = "tutorial" | "how-to" | "reference" | "explanation";
+type OrdinaryDocType = "tutorial" | "how-to" | "reference" | "explanation";
+type DocType = OrdinaryDocType | "decision";
 
-interface DocPage {
-  frontmatter: Frontmatter;        // [1]     see Frontmatter
+type DocPage = OrdinaryDocPage | DecisionPage;
+
+interface OrdinaryDocPage {
+  frontmatter: Frontmatter & {type: OrdinaryDocType}; // [1] see Frontmatter
   title: Heading<1>;               // [1]     identical to frontmatter.title
   lead: Paragraph;                 // [1]     1–3 sentences: what it is, for whom, what they get
   statusNotice?: Admonition;       // [0..1]  only if status ≠ "stable"
@@ -199,16 +207,44 @@ interface MermaidDiagram {
 }
 ```
 
+### Decision schema
+
+A decision uses this specialization of the common page structure. Its status vocabulary belongs only to decisions:
+
+```ts
+type DecisionStatus = "proposed" | "accepted" | "superseded" | "deprecated";
+interface DecisionPage {
+  frontmatter: {
+    title: string;
+    description: string;
+    type: "decision";
+    status: DecisionStatus;
+    audience: ("developer" | "admin" | "end-user")[];
+    last_updated: string; // YYYY-MM-DD
+    date: string;         // YYYY-MM-DD, the decision date
+    card: string;         // Card key, for example JAVA-2888
+    supersedes: string | null;   // Project-relative path, or explicit YAML null
+    supersededBy: string | null;
+  };
+  title: Heading<1>;
+  lead: Paragraph;
+  context: Paragraph;            // ## Context
+  decision: Paragraph;           // ## Decision
+  alternativesWeighed: Paragraph; // ## Alternatives weighed
+  consequences: Paragraph;       // ## Consequences
+}
+```
+
 ## Frontmatter
 
-The frontmatter is a YAML block at the top of the file, between two `---` lines, with eleven fields: six required and five optional. Arrays are always written as YAML lists, one element per line.
+The frontmatter is a YAML block at the top of the file, between two `---` lines, with six common required fields and five common optional fields. A decision also requires `date`, `card`, `supersedes`, and `supersededBy`. Arrays are always written as YAML lists, one element per line.
 
 | Field | Type | Required | Values or rule |
 | --- | --- | --- | --- |
 | `title` | `string` | Yes | Same as the H1, ≤ 60 characters, no final period |
 | `description` | `string` | Yes | 120–160 characters, a full sentence with the result the reader gets |
-| `type` | `enum` | Yes | `tutorial`, `how-to`, `reference`, `explanation` |
-| `status` | `enum` | Yes | `draft`, `beta`, `stable`, `deprecated` |
+| `type` | `enum` | Yes | `tutorial`, `how-to`, `reference`, `explanation`, `decision` |
+| `status` | `enum` | Yes | Ordinary pages: `draft`, `beta`, `stable`, `deprecated`; decisions: `proposed`, `accepted`, `superseded`, `deprecated` |
 | `audience` | `string[]` [1..3] | Yes | `developer`, `admin`, `end-user` |
 | `last_updated` | `date` | Yes | `YYYY-MM-DD`, changed with every content change |
 | `level` | `enum` | No | `beginner`, `intermediate`, `advanced` |
@@ -237,6 +273,68 @@ related:
   - ./auth-api-reference.md
 ---
 ```
+
+### Decision metadata and complete example
+
+A decision requires `status`, `date`, `card`, `supersedes`, and `supersededBy`, in addition to the other common fields. Use an ISO calendar date and a card key such as `JAVA-2888`. A relationship is a project-relative decision path such as `adr/0001-old-choice`, or explicit YAML `null`. Omitting the field, leaving its value blank, or writing the quoted string `"null"` does not express an empty relationship. New decisions start as proposed or accepted. Proposals remain editable. Acceptance fixes the page title and all Markdown except the lifecycle status.
+An accepted decision can become deprecated without changing its text, date or originating card.
+A superseded decision keeps the same protection. Removing its type or reverting to proposed is refused.
+
+To replace accepted A, write proposed B with `supersedes: <A path>`, then accept B.
+B must be published, live and not a template before it can retire A. Publish a private draft first.
+A stays current while B is proposed. Accepting B atomically sets A to `superseded` and writes `supersededBy: <B path>`.
+B retains its `supersedes` link when C later replaces B. Only the server writes the backlink and superseded status.
+These rules also apply to create, import, templates, revision restore and continued autosave.
+
+| Code | HTTP status | Meaning |
+| --- | --- | --- |
+| `decision_immutable` | 409 | Accepted content or a protected lifecycle field changed. Create a proposed replacement instead. |
+| `decision_predecessor_not_found` | 404 | The named predecessor is missing or invisible. Check its path and access. |
+| `decision_predecessor_ineligible` | 409 | The predecessor is not a current accepted decision, or the reference points to itself. |
+| `decision_successor_ineligible` | 409 | The replacement is unpublished, archived, trashed or a template. Publish a live decision page first. |
+| `decision_relationship_invalid` | 409 | A client tried to forge succession metadata. Accept a proposed replacement instead. |
+| `decision_invalid` | 400 | Decision frontmatter is invalid. Correct the fields using this schema. |
+| `decision_save_conflict` | 409 | A page moved, changed or became unavailable during the paired save. Read both pages before retrying. |
+
+A refusal leaves both pages, histories and indexes unchanged. Successful paired writes notify readers of both pages.
+
+This complete decision passes `docs.lint`:
+
+````text
+---
+title: Use one decision record
+description: Record the reasons for using one decision page, the alternatives considered, and the consequences so future authors can understand the choice.
+type: decision
+status: accepted
+audience:
+  - developer
+last_updated: 2026-12-09
+date: 2026-12-09
+card: JAVA-2888
+supersedes: null
+supersededBy: null
+---
+
+# Use one decision record
+
+Authors record a choice and its reasons so future changes can build on it.
+
+## Context
+
+Authors need a durable record of each choice.
+
+## Decision
+
+Keep one page for each choice.
+
+## Alternatives weighed
+
+A comment is easy to write but difficult to discover later.
+
+## Consequences
+
+Authors can find the choice and its reasons together.
+````
 
 ## Template
 
@@ -607,6 +705,7 @@ A page is ready when it passes every check; the last one is what really measures
 - [ ] The commands were run exactly as written and produce the output shown.
 - [ ] Every diagram has `accTitle`, `accDescr`, 12 nodes at most and a reading sentence.
 - [ ] No notice sits next to another, and the risk ones come before the step they affect.
+- [ ] No status line in the body: the status is the frontmatter's.
 - [ ] The links work and their text describes the target.
 - [ ] Every image has alt text that describes what it shows.
 - [ ] `last_updated` has the date of this change.

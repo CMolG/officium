@@ -12,6 +12,7 @@ import { ConfigSection } from "../ConfigSection";
 import { ConfigLoadError } from "../ConfigLoadError";
 import { ConfigLoading } from "../ConfigLoading";
 import { GateRuleRow } from "./GateRuleRow";
+import { CapabilityRulesView } from "./CapabilityRulesView";
 import { GateStatus } from "./GateStatus";
 import { useIntegrationGate } from "./use-integration-gate";
 
@@ -128,6 +129,7 @@ export function IntegrationGateView({ projectId }: { projectId: string }) {
           </ConfigSection>
         </>
       )}
+      <CapabilityRulesView key={projectId} projectId={projectId} />
     </ConfigPage>
   );
 }

@@ -30,6 +30,9 @@ export const TEMPLATES_PATH = "documentation/templates";
 /** Full-text search over the pages (JAVA-800): a section, reserved the same way. */
 export const SEARCH_PATH = "documentation/search";
 
+/** The capability executions agents reported on cards (JAVA-1839): a read-only section, reserved the same way. */
+export const CAPABILITY_EXECUTIONS_PATH = "documentation/capability-executions";
+
 /** What lives at each reserved path, for the `reserved_doc_path` message. */
 export const RESERVED_DOC_PATHS: Readonly<Record<string, string>> = {
   [SEARCH_PATH]: "the search",
@@ -37,6 +40,7 @@ export const RESERVED_DOC_PATHS: Readonly<Record<string, string>> = {
   [TEMPLATES_PATH]: "the templates",
   [CHANGELOG_PATH]: "the changelog",
   [TEST_HISTORY_PATH]: "the test history",
+  [CAPABILITY_EXECUTIONS_PATH]: "the capability executions",
   [UNPUBLISHED_PATH]: "the unpublished drafts",
   [ARCHIVE_PATH]: "the archive",
   [TRASH_PATH]: "the trash",

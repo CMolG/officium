@@ -5,6 +5,7 @@ import com.javadaba.contexts.officium.domain.ActorKind;
 import com.javadaba.contexts.officium.domain.CardRequest;
 import com.javadaba.contexts.officium.domain.CardRules;
 import com.javadaba.contexts.officium.domain.Category;
+import com.javadaba.contexts.officium.domain.CardVisibility;
 import com.javadaba.contexts.officium.domain.Executor;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 /**
  * JAVA-1122: an agent working a card asks its person for one quick action and waits on the answer,
@@ -48,6 +50,7 @@ public class CardRequestService {
 
     private final CardRequestRepository requests;
     private final CardService cards;
+    private final CardBatchReads batch;
     private final ProjectAccessGuard guard;
     private final HeartbeatService heartbeat;
     private final ActivityPublisher activity;
@@ -56,15 +59,16 @@ public class CardRequestService {
     private volatile boolean draining;
 
     @Inject
-    public CardRequestService(CardRequestRepository requests, CardService cards, ProjectAccessGuard guard,
-            HeartbeatService heartbeat, ActivityPublisher activity) {
-        this(requests, cards, guard, heartbeat, activity, Clock.systemUTC());
+    public CardRequestService(CardRequestRepository requests, CardService cards, CardBatchReads batch,
+            ProjectAccessGuard guard, HeartbeatService heartbeat, ActivityPublisher activity) {
+        this(requests, cards, batch, guard, heartbeat, activity, Clock.systemUTC());
     }
 
-    CardRequestService(CardRequestRepository requests, CardService cards, ProjectAccessGuard guard,
-            HeartbeatService heartbeat, ActivityPublisher activity, Clock clock) {
+    CardRequestService(CardRequestRepository requests, CardService cards, CardBatchReads batch,
+            ProjectAccessGuard guard, HeartbeatService heartbeat, ActivityPublisher activity, Clock clock) {
         this.requests = requests;
         this.cards = cards;
+        this.batch = batch;
         this.guard = guard;
         this.heartbeat = heartbeat;
         this.activity = activity;
@@ -98,16 +102,60 @@ public class CardRequestService {
     }
 
     /** The project's requests waiting on a person, or answered and waiting on their agent. */
+    /**
+     * The project's open requests, each with its card: the cards are read together (card://JAVA-2595), never one
+     * {@code get} per request, which took the list to seconds. A request whose card is gone or restricted from this
+     * account is left out (card://JAVA-871), as {@link #readable} does for one.
+     */
     public List<CardRequestView> live(UUID accountId, UUID projectId) {
         guard.requireAccess(projectId, accountId);
-        return requests.live(projectId).stream().map(request -> view(request,
-                cards.get(accountId, projectId, request.cardId().toString()))).toList();
+        List<CardRequest> open = requests.live(projectId);
+        Map<UUID, CardView> cardsById = batch.getAll(accountId, projectId,
+                open.stream().map(CardRequest::cardId).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(CardView::id, card -> card));
+        return open.stream()
+                .map(request -> Optional.ofNullable(cardsById.get(request.cardId()))
+                        .filter(card -> !CardVisibility.Level.REDACTED.wire().equals(card.visibility().level()))
+                        .map(card -> view(request, card)))
+                .flatMap(Optional::stream).toList();
+    }
+
+    /** Open requests for a page the caller may already read, without assembling any other card views. */
+    public Map<UUID, List<OpenRequestRef>> openOnPage(UUID projectId, List<CardView> page) {
+        Set<UUID> readable = page.stream().filter(card -> projectId.equals(card.projectId()))
+                .filter(card -> !CardVisibility.Level.REDACTED.wire().equals(card.visibility().level()))
+                .map(CardView::id).collect(Collectors.toSet());
+        return readable.isEmpty()
+                ? Map.of()
+                : requests.live(projectId).stream()
+                        .filter(request -> request.status() == CardRequest.Status.OPEN
+                                && projectId.equals(request.projectId()) && readable.contains(request.cardId()))
+                        .collect(Collectors.groupingBy(CardRequest::cardId,
+                                Collectors.mapping(request -> new OpenRequestRef(request.id(), request.kind().wire()),
+                                        Collectors.toList())));
+    }
+
+    public record OpenRequestRef(UUID id, String kind) {
+    }
+
+    /** A request on a card the account cannot read is left out of a list (card://JAVA-871), not an error for it. */
+    private Optional<CardRequestView> readable(UUID accountId, CardRequest request) {
+        try {
+            CardView card = cards.get(accountId, request.projectId(), request.cardId().toString());
+            boolean hidden = CardVisibility.Level.REDACTED.wire().equals(card.visibility().level());
+            return hidden ? Optional.empty() : Optional.of(view(request, card));
+        } catch (OfficiumException hidden) {
+            if ("card_not_found".equals(hidden.code())) {
+                return Optional.empty();
+            }
+            throw hidden;
+        }
     }
 
     public CardRequestView get(UUID accountId, UUID projectId, UUID requestId) {
         guard.requireAccess(projectId, accountId);
         CardRequest request = require(projectId, requestId);
-        return view(request, cards.get(accountId, projectId, request.cardId().toString()));
+        return readable(accountId, request).orElseThrow(CardRequestService::notFound);
     }
 
     /** A person's answer: {@code done} or {@code declined}. Only an open request takes one. */
@@ -120,6 +168,10 @@ public class CardRequestService {
         CardRequest.Status status = answerStatus(answer);
         String cleanNote = CardRequest.note(note);
         CardRequest request = require(projectId, requestId);
+        if (request.kind() == CardRequest.Kind.SPEND_CAP) {
+            throw OfficiumException.conflict("request_spend_cap",
+                    "A spend cap stop is answered with cards.answerSpendCap: raise, replan or reject");
+        }
         Instant now = Instant.now(clock);
         if (request.status() != CardRequest.Status.OPEN || !requests.answer(requestId, status, actor, cleanNote, now)) {
             throw OfficiumException.conflict("request_not_open", "This request was already answered or closed");
@@ -186,7 +238,7 @@ public class CardRequestService {
     private Optional<CardRequestView> answered(UUID accountId, CardRequest request) {
         return request.status() == CardRequest.Status.OPEN
                 ? Optional.empty()
-                : Optional.of(view(request, cards.get(accountId, request.projectId(), request.cardId().toString())));
+                : readable(accountId, request);
     }
 
     private void wake(UUID requestId) {
@@ -226,12 +278,23 @@ public class CardRequestService {
                 request.action(), request.detail(), request.why(), request.status().wire(),
                 ActorJson.of(request.createdBy()), request.createdAt(),
                 request.answeredBy() == null ? null : ActorJson.of(request.answeredBy()), request.answeredAt(),
-                request.note(), request.closedAt());
+                request.note(), request.closedAt(), request.kind().wire());
     }
 
-    /** {@code status} is {@code open}, {@code done}, {@code declined} or {@code closed}. */
+    /**
+     * {@code status} is {@code open}, {@code done}, {@code declined} or {@code closed}; {@code kind} is {@code agent},
+     * {@code spend-cap} or {@code protected-paths}, so a client can offer the answers that kind takes.
+     */
     public record CardRequestView(UUID id, UUID projectId, UUID cardId, String cardKey, String cardTitle,
             String action, String detail, String why, String status, ActorJson createdBy, Instant createdAt,
-            ActorJson answeredBy, Instant answeredAt, String note, Instant closedAt) {
+            ActorJson answeredBy, Instant answeredAt, String note, Instant closedAt, String kind) {
+
+        /** The view before a request had a kind: other code builds it this way, and the kind defaults to `agent`. */
+        public CardRequestView(UUID id, UUID projectId, UUID cardId, String cardKey, String cardTitle,
+                String action, String detail, String why, String status, ActorJson createdBy, Instant createdAt,
+                ActorJson answeredBy, Instant answeredAt, String note, Instant closedAt) {
+            this(id, projectId, cardId, cardKey, cardTitle, action, detail, why, status, createdBy, createdAt,
+                    answeredBy, answeredAt, note, closedAt, "agent");
+        }
     }
 }

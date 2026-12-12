@@ -4,15 +4,21 @@ import { Link } from "@javadaba/ui/navigation";
 import { Button, Text, typeClass } from "@javadaba/ui";
 
 import { CATEGORY_CONFIG, categoryColor, categoryGroup, isCategory } from "../../lib/backlog/category-config";
-import { PHASE_LABEL, PHASE_STATUS, SIGNAL_LABEL, SIGNAL_ORDER, roleLabel, roleSheetHref } from "../../lib/backlog/role-config";
+import { DEFAULT_ROLE_MATRIX, PHASE_LABEL, PHASE_STATUS, SIGNAL_LABEL, SIGNAL_ORDER, roleLabel, roleSheetHref } from "../../lib/backlog/role-config";
+import { specimenForCategory } from "../../lib/backlog/role-eligibility";
 import { PHASES } from "../../lib/backlog/role-matrix";
 import type { Category, Phase, RoleMatrix } from "../../lib/backlog/types";
+import { SPECIMENS } from "../../lib/study/specimens";
 import { StatusShape } from "../backlog/StatusShape";
 import { ExcludeList, Inline, TickList, parsedGuide } from "./CategoryGuideParts";
 import { PhaseRunConfig } from "./PhaseRunConfig";
-import { Crumbs, KICKER, SectionHead, SheetLoading } from "./SheetParts";
-import { useCategoryMatrix } from "./use-category-matrix";
+import { Crumbs, KICKER, SectionHead } from "./SheetParts";
+import { StudyExample } from "./StudyExample";
 import { useCopy } from "../../lib/i18n/use-copy";
+import precedence from "../../lib/backlog/category-precedence.json";
+
+/** The tie-break order the board classifies a card by (JAVA-1628): `CategoryGuide.classifierPrecedence()`, pinned by a test. */
+const TIE_BREAK_ORDER = precedence as Category[];
 
 /** Why a phase has no role by design, in words: an empty cell must not read as a gap. */
 const EMPTY_BY_DESIGN: Partial<Record<Category, Partial<Record<Phase, string>>>> = {
@@ -28,10 +34,10 @@ function rolesPerPhase(matrix: RoleMatrix, id: Category): { phase: Phase; roles:
 }
 
 /**
- * A category's sheet (JAVA-518, to JAVA-516's design): what kind of work it is, how to tell it
- * from its look-alikes, the contract a card of it follows, and who works it in each phase. The
- * guide ships with the app, so everything but "Who works it" renders at once; the roles are the
- * last-opened project's matrix, which can fail like the role sheet's.
+ * A category's sheet (JAVA-518, to JAVA-516's design, rewritten as study material by JAVA-1628): what kind of work
+ * it is, how to tell it from its look-alikes, the contract a card of it follows, who works it on Officium's default
+ * table, and a worked example from a real card. Nothing here waits on a request: the guide and the table ship
+ * with the app.
  */
 export function CategorySheetView({ categoryId }: { categoryId: string }) {
   if (!isCategory(categoryId)) {
@@ -41,7 +47,7 @@ export function CategorySheetView({ categoryId }: { categoryId: string }) {
           <Text className={KICKER}>Not found</Text>
           <Text className="font-semibold">{`There's no category called "${categoryId}".`}</Text>
           <Text className="text-sm text-[color:var(--jd-muted)]">A card is one of fifteen categories, in four groups.</Text>
-          <Button asChild register="ui" variant="outline" className="min-h-11">
+          <Button asChild register="ui" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal text-center">
             <Link href="/app/configuration/categories">
               <Text>All categories</Text>
             </Link>
@@ -56,11 +62,14 @@ export function CategorySheetView({ categoryId }: { categoryId: string }) {
 function CategorySheet({ id }: { id: Category }) {
   const { label, hint } = CATEGORY_CONFIG[id];
   const guide = parsedGuide(id);
-  const { matrix, project, retry, heading } = useCategoryMatrix();
+  const study = useCopy().study;
+  const matrix = DEFAULT_ROLE_MATRIX;
+  const specimen = specimenForCategory(SPECIMENS, id, null);
+  const place = TIE_BREAK_ORDER.indexOf(id);
 
   return (
     <Page label={label}>
-      <header className="flex flex-col gap-10 lg:flex-row lg:items-stretch">
+      <header className="flex flex-col gap-10 @4xl:flex-row @4xl:items-stretch">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <span aria-hidden="true" data-testid="category-rule" className="h-1.5 w-full rounded-full" style={{ background: categoryColor(id) }} />
           <Text className={KICKER}>{`Category · ${categoryGroup(id)}`}</Text>
@@ -70,25 +79,26 @@ function CategorySheet({ id }: { id: Category }) {
               .
             </span>
           </h1>
-          <Text as="p" className="max-w-[34ch] font-[family-name:var(--font-jd-serif)] text-2xl italic leading-tight sm:text-3xl">
+          <Text as="p" className="max-w-[34ch] break-words font-[family-name:var(--font-jd-serif)] text-2xl italic leading-tight sm:text-3xl">
             {hint}
           </Text>
           <Text as="p" className="max-w-[62ch] text-base text-[color:var(--jd-muted)]">
             {guide.definition}
           </Text>
         </div>
-        <div className="flex w-full min-w-0 flex-col justify-end lg:max-w-md">
-          {matrix.state === "ready" ? (
-            <RoleCounts id={id} matrix={matrix.value} />
-          ) : matrix.state === "loading" ? (
-            <SheetLoading label="Loading who works it" />
-          ) : null}
+        <div className="flex w-full min-w-0 flex-col justify-end @4xl:max-w-md">
+          <RoleCounts id={id} matrix={matrix} />
         </div>
       </header>
 
       <section aria-labelledby="category-is" className="flex flex-col gap-5">
         <SectionHead id="category-is">Is it this category?</SectionHead>
-        <div className="flex flex-col rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] md:flex-row">
+        <Text as="p" className="max-w-[62ch] text-sm text-[color:var(--jd-muted)]">
+          {place >= 0
+            ? study.categoryOrder.number(place + 1, TIE_BREAK_ORDER.length)
+            : study.categoryOrder.epicNumber}
+        </Text>
+        <div className="flex flex-col rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] @2xl:flex-row">
           <div className="flex min-w-0 flex-1 flex-col gap-3 p-6">
             <Text id="category-signals" className={KICKER}>
               It is, when you read
@@ -101,7 +111,7 @@ function CategorySheet({ id }: { id: Category }) {
               ))}
             </ul>
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-3 border-t border-[color:var(--jd-line)] p-6 md:border-t-0 md:border-l">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 border-t border-[color:var(--jd-line)] p-6 @2xl:border-t-0 @2xl:border-l">
             <Text id="category-excludes" className={KICKER}>
               It isn&apos;t, when
             </Text>
@@ -112,14 +122,14 @@ function CategorySheet({ id }: { id: Category }) {
 
       <section aria-labelledby="category-contract" className="flex flex-col gap-5">
         <SectionHead id="category-contract">The contract</SectionHead>
-        <div className="flex flex-col rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] md:flex-row">
+        <div className="flex flex-col rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] @2xl:flex-row">
           <div className="flex min-w-0 flex-1 flex-col gap-3 p-6">
             <Text id="category-entry" className={KICKER}>
               Before work starts
             </Text>
             <TickList items={guide.entry} labelledBy="category-entry" />
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-3 border-t border-[color:var(--jd-line)] p-6 md:border-t-0 md:border-l">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 border-t border-[color:var(--jd-line)] p-6 @2xl:border-t-0 @2xl:border-l">
             <Text id="category-exit" className={KICKER}>
               Done means
             </Text>
@@ -135,38 +145,22 @@ function CategorySheet({ id }: { id: Category }) {
       </section>
 
       <section aria-labelledby="category-roles" className="flex flex-col gap-5">
-        <SectionHead id="category-roles" headingRef={heading}>
-          Who works it
-        </SectionHead>
-        {matrix.state === "error" ? (
-          <div role="alert" className="flex flex-col items-start gap-3 rounded-[var(--radius-jd-lg)] border border-[color:var(--jd-line)] p-6">
-            <Text className="font-semibold">Couldn&apos;t load who works this category.</Text>
-            <Text className="text-sm text-[color:var(--jd-muted)]">{matrix.message}</Text>
-            <Button type="button" register="ui" variant="outline" className="min-h-11" onClick={retry}>
-              <Text>Try again</Text>
-            </Button>
-          </div>
-        ) : matrix.state === "loading" ? (
-          <SheetLoading label="Loading who works it" />
-        ) : (
-          <>
-            <Text as="p" className="max-w-[62ch] text-sm text-[color:var(--jd-muted)]">
-              {project
-                ? `As ${project.name}'s role matrix sets it. Left to right is a card's path across the board.`
-                : "As the default role matrix sets it. Left to right is a card's path across the board."}
-            </Text>
-            <PhaseTrack id={id} matrix={matrix.value} />
-            <SignalsAdd matrix={matrix.value} />
-          </>
-        )}
+        <SectionHead id="category-roles">Who works it</SectionHead>
+        <Text as="p" className="max-w-[62ch] text-sm text-[color:var(--jd-muted)]">
+          {`As Officium's default table sets it. Left to right is a card's path across the board. ${study.configure.generic}.`}
+        </Text>
+        <PhaseTrack id={id} matrix={matrix} />
+        <SignalsAdd matrix={matrix} />
       </section>
+
+      {specimen && <StudyExample id="category-example" specimen={specimen} marked={null} />}
 
       <footer className="flex flex-col items-start gap-4 border-t border-[color:var(--jd-line)] pt-5 sm:flex-row sm:items-center sm:justify-between">
         <Text as="p" className="max-w-[56ch] text-sm text-[color:var(--jd-muted)]">
           This contract is the one agents read in <code className="font-[family-name:var(--font-jd-kicker)]">meta.states</code>. It is
           fixed in the server and not edited here.
         </Text>
-        <Button asChild register="ui" variant="outline" className="min-h-11">
+        <Button asChild register="ui" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal text-center">
           <Link href="/app/configuration/categories">
             <Text>
               {"All categories "}
@@ -182,7 +176,7 @@ function CategorySheet({ id }: { id: Category }) {
 function Page({ label, children }: { label: string; children: React.ReactNode }) {
   const configuration = useCopy().configuration;
   return (
-    <main className="officium-rise mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 py-6 sm:gap-14 sm:px-6">
+    <main className="officium-rise @container mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 py-6 sm:gap-14 sm:px-6">
       <Crumbs trail={[{ label: configuration.title }, { label: "Categories", href: "/app/configuration/categories" }]} here={label} />
       {children}
     </main>
@@ -229,13 +223,13 @@ function RoleCounts({ id, matrix }: { id: Category; matrix: RoleMatrix }) {
 /** The workflow left to right, one polygon per phase, the roles that work the category in each. */
 function PhaseTrack({ id, matrix }: { id: Category; matrix: RoleMatrix }) {
   return (
-    <ol aria-label="Phases" className="flex flex-col overflow-hidden rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] lg:flex-row">
+    <ol aria-label="Phases" className="flex flex-col overflow-hidden rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] @4xl:flex-row">
       {rolesPerPhase(matrix, id).map(({ phase, roles }, i) => (
         <li
           key={phase}
           data-testid="category-phase"
           data-phase={phase}
-          className={`flex min-w-0 flex-1 flex-col gap-3 p-4 ${i > 0 ? "border-t border-[color:var(--jd-line)] lg:border-t-0 lg:border-l" : ""} ${roles.length === 0 ? "bg-muted" : ""}`}
+          className={`flex min-w-0 flex-1 flex-col gap-3 p-4 ${i > 0 ? "border-t border-[color:var(--jd-line)] @4xl:border-t-0 @4xl:border-l" : ""} ${roles.length === 0 ? "bg-muted" : ""}`}
         >
           <div className="flex flex-row items-center gap-2">
             <StatusShape status={PHASE_STATUS[phase]} className="size-5 shrink-0" />

@@ -14,8 +14,12 @@ import { ConfigPage } from "../ConfigPage";
 import { ConfigSection } from "../ConfigSection";
 import { ConfigLoadError } from "../ConfigLoadError";
 import { ConfigLoading } from "../ConfigLoading";
+import { PrecedenceActions } from "./PrecedenceActions";
+import { PrecedenceBackfillControl } from "./PrecedenceBackfillControl";
 import { PrecedenceRuleDialog } from "./PrecedenceRuleDialog";
 import { PrecedenceRuleSentence } from "./PrecedenceRuleSentence";
+import { PrecedenceTemplatesControl } from "./PrecedenceTemplatesControl";
+import { PrecedenceTemplatesDialog } from "./PrecedenceTemplatesDialog";
 import { usePrecedence } from "./use-precedence";
 
 /**
@@ -28,6 +32,7 @@ export function PrecedenceView({ projectId }: { projectId: string }) {
   const p = usePrecedence(projectId);
   const { configuration } = useCopy();
   const [editing, setEditing] = useState<string | null>(null);
+  const [templating, setTemplating] = useState(false);
   const editedAt = p.rules.findIndex((r) => r.key === editing);
   const edited = editedAt >= 0 ? p.rules[editedAt]! : null;
 
@@ -48,7 +53,7 @@ export function PrecedenceView({ projectId }: { projectId: string }) {
       {p.list && (
         <ConfigSection title="Rules" note={`${p.rules.length} of ${MAX_PRECEDENCE_RULES} rules`} hint="A card takes the first rule it matches. A rule never lowers a priority someone set higher, and never removes a card from a sprint.">
           {p.rules.length === 0 ? (
-            <EmptyState title="No rules yet" action={isOwner ? <Button type="button" register="ui" className="min-h-11" onClick={() => setEditing(p.add())}>Add the first rule</Button> : undefined}>
+            <EmptyState title="No rules yet" action={isOwner ? <div className="flex flex-row flex-wrap items-start justify-center gap-2"><Button type="button" register="ui" className="min-h-11" onClick={() => setEditing(p.add())}>Add the first rule</Button><PrecedenceTemplatesControl unsaved={p.changes > 0} onOpen={() => setTemplating(true)} /></div> : undefined}>
               Cards keep the priority their creator gave them.
             </EmptyState>
           ) : (
@@ -70,15 +75,19 @@ export function PrecedenceView({ projectId }: { projectId: string }) {
                       </Button>
                     </span>
                   )}
+                  {isOwner && <PrecedenceBackfillControl projectId={projectId} draft={draft} unsaved={p.changes > 0} />}
                 </li>
               ))}
             </ol>
           )}
 
           {!isOwner && (
-            <Note tone="neutral">
-              <strong>Read only.</strong> Owners write the rules; you can see them.
-            </Note>
+            <>
+              <Note tone="neutral">
+                <strong>Read only.</strong> Owners write the rules; you can see them.
+              </Note>
+              <PrecedenceTemplatesControl unsaved={false} onOpen={() => setTemplating(true)} />
+            </>
           )}
           {p.conflict && (
             <Note tone="warning">
@@ -97,24 +106,11 @@ export function PrecedenceView({ projectId }: { projectId: string }) {
           )}
           {isOwner && p.firstProblem && p.changes > 0 && <Note tone="neutral">{p.firstProblem}</Note>}
 
-          {isOwner && p.rules.length > 0 && (
-            <div className="flex flex-row flex-wrap items-center gap-2">
-              <Button type="button" register="ui" variant="outline" className="min-h-11" disabled={p.full} onClick={() => setEditing(p.add())}>
-                Add rule
-              </Button>
-              {p.full && <Text className="text-sm text-[color:var(--jd-muted)]">20 of 20. Delete or merge a rule to add another.</Text>}
-              <span className="ml-auto flex flex-row items-center gap-2">
-                {p.changes > 0 && <Text className="text-sm text-[color:var(--jd-muted)]">{`${p.changes} ${p.changes === 1 ? "change" : "changes"}`}</Text>}
-                <Button type="button" register="ui" variant="ghost" className="min-h-11" disabled={p.changes === 0 || p.saving} onClick={p.discard}>
-                  Discard
-                </Button>
-                <Button type="button" register="ui" className="min-h-11" disabled={p.changes === 0 || p.saving || p.firstProblem !== null} onClick={() => void p.save()}>
-                  {p.saving ? "Saving…" : "Save rules"}
-                </Button>
-              </span>
-            </div>
-          )}
+          {isOwner && p.rules.length > 0 && <PrecedenceActions p={p} onAdd={() => setEditing(p.add())} onTemplates={() => setTemplating(true)} />}
         </ConfigSection>
+      )}
+      {templating && p.list && (
+        <PrecedenceTemplatesDialog projectId={projectId} version={p.list.version} savedCount={p.list.rules.length} isOwner={isOwner} onAdded={p.adopt} onClose={() => setTemplating(false)} />
       )}
       {edited && (
         <PrecedenceRuleDialog

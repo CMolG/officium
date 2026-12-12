@@ -8,11 +8,14 @@ import { categoryOptions } from "../../lib/backlog/category-config";
 import { STATUS_CONFIG, STATUS_ORDER } from "../../lib/backlog/status-config";
 import type { Assignee, Category, Executor, Priority, Status } from "../../lib/backlog/types";
 import { PriorityFilter } from "./PriorityFilter";
+import { FilterFacetsSkeleton } from "./skeletons/FilterFacetsSkeleton";
 import { StatusShape } from "./StatusShape";
 import { SORT_OPTIONS, type SortKey, type ViewMode } from "./TopBar";
 
 // Two pickers per line on a phone, their natural width from `lg` up.
 const PICKER = "min-w-0 grow basis-[40%] lg:grow-0 lg:basis-auto";
+// The epic, tag and assignee pickers share one fixed width from `lg` with their skeleton bones, so the row never reflows when they land.
+const FACET_PICKER = `${PICKER} lg:w-44`;
 const ANY = "";
 
 export interface BoardFilterRowProps {
@@ -23,6 +26,8 @@ export interface BoardFilterRowProps {
   onToggleStatuses: (values: Status[]) => void;
   activePriorities: Priority[];
   onTogglePriorities: (values: Priority[]) => void;
+  /** False until the epics, tags and assignees are known: their pickers are bones meanwhile. */
+  facetsLoaded?: boolean;
   epics: string[];
   epicFilter: string;
   onEpicFilter: (value: string) => void;
@@ -72,9 +77,13 @@ export function BoardFilterRow(props: BoardFilterRowProps) {
           options={[{ value: ANY, label: "All categories" }, ...categoryOptions()]}
           menuWidth={220}
         />
+        {props.facetsLoaded === false ? (
+          <FilterFacetsSkeleton pickerClassName={FACET_PICKER} />
+        ) : (
+          <>
         <Select
           aria-label="Filter by epic"
-          className={PICKER}
+          className={FACET_PICKER}
           value={props.epicFilter || null}
           onChange={props.onEpicFilter}
           placeholder="All epics"
@@ -82,7 +91,7 @@ export function BoardFilterRow(props: BoardFilterRowProps) {
         />
         <Select
           aria-label="Filter by tag"
-          className={PICKER}
+          className={FACET_PICKER}
           value={props.tagFilter || null}
           onChange={props.onTagFilter}
           placeholder="All tags"
@@ -90,12 +99,14 @@ export function BoardFilterRow(props: BoardFilterRowProps) {
         />
         <Select
           aria-label="Filter by assignee"
-          className={PICKER}
+          className={FACET_PICKER}
           value={props.assigneeFilter || null}
           onChange={props.onAssigneeFilter}
           placeholder="All assignees"
           options={props.assignees.map((a) => ({ value: a.name, label: a.name }))}
         />
+          </>
+        )}
         <PriorityFilter value={props.activePriorities} onChange={props.onTogglePriorities} />
         <Select
           aria-label="Filter by who does it"

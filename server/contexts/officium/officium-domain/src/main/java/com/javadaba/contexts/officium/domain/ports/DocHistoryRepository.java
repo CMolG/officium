@@ -26,6 +26,14 @@ public interface DocHistoryRepository {
             Instant now);
 
     /**
+     * Atomically saves a successor (expected version 0 creates it) and its predecessor.
+     * Both live paths, versions and lifecycle eligibility are rechecked under stable ordered locks.
+     * A false result changes no page, revision, redirect or derived index.
+     */
+    SaveResult saveDecisionPair(DocPage successor, int expectedVersion, DocPage predecessor,
+            long historyRoom, int historyDays, Instant now);
+
+    /**
      * Deletes a revision for good; {@code false} when it was not there. In the same transaction the
      * policy runs again over what is left, so deleting the heaviest flags the next heaviest at once.
      */

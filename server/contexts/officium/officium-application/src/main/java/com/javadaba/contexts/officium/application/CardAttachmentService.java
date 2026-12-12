@@ -16,45 +16,140 @@ import jakarta.inject.Inject;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Attachments whose bytes live on the project's machine (JDB-242). This service never sees a
- * byte: it decides whether a transfer may start, where the file goes, and records the attachment
- * once the machine confirms it stored it. The bytes themselves travel browser <-> machine, peer to
- * peer or relayed through the API socket without being kept ({@code OfficiumFileSwitchboard}).
- * Still ≤10MB per file with allowlisted content types (contract §3).
+ * A card's files. Since JAVA-3090 (owner decision, 2026-12-09) their bytes live on our server, in
+ * {@code officium_card_attachment.data}: {@link #upload} sniffs the content, reduces an image to the lightest
+ * file an AI can still read ({@link AttachmentPreparation.Reduction#AI_READABLE}) and counts what it keeps toward
+ * the owner's storage. ≤10 MB per file over REST, 5 MB over the MCP, allowlisted content types.
+ *
+ * <p>The machine tunnel of JDB-242 ({@link #beginUpload}, {@link #completeUpload}, {@link #beginDownload}) still
+ * serves the rows it wrote, which keep a {@code path} and no bytes, until its retirement card removes it.
  */
 @ApplicationScoped
 public class CardAttachmentService {
 
     public static final long MAX_SIZE_BYTES = 10L * 1024 * 1024;
+    public static final long MCP_MAX_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_NAME_LENGTH = 200;
 
     private final CardAttachmentRepository attachments;
     private final CardRepository cards;
     private final ProjectAccessGuard guard;
-    private final CardService cardService;
+    private final CardIds cardIds;
     private final ActivityPublisher activity;
     private final ProjectMachineService machines;
     private final StorageQuotaService quota;
+    private final AttachmentPreparation preparation;
     private final Clock clock;
 
     @Inject
     public CardAttachmentService(CardAttachmentRepository attachments, CardRepository cards, ProjectAccessGuard guard,
             CardService cardService, ActivityPublisher activity, ProjectMachineService machines,
-            StorageQuotaService quota) {
+            StorageQuotaService quota, AttachmentPreparation preparation) {
+        this(attachments, cards, guard, new CardIds() {
+            @Override
+            public UUID resolve(UUID accountId, UUID projectId, String keyOrId) {
+                return cardService.resolveCardId(accountId, projectId, keyOrId);
+            }
+
+            @Override
+            public void reindex(Card card) {
+                cardService.reindex(card);
+            }
+        }, activity, machines, quota, preparation);
+    }
+
+    /** What this service needs of {@link CardService}: a card's id as the caller may see it, and its reindex. */
+    interface CardIds {
+        UUID resolve(UUID accountId, UUID projectId, String keyOrId);
+
+        void reindex(Card card);
+    }
+
+    CardAttachmentService(CardAttachmentRepository attachments, CardRepository cards, ProjectAccessGuard guard,
+            CardIds cardIds, ActivityPublisher activity, ProjectMachineService machines, StorageQuotaService quota,
+            AttachmentPreparation preparation) {
         this.attachments = attachments;
         this.cards = cards;
         this.guard = guard;
-        this.cardService = cardService;
+        this.cardIds = cardIds;
         this.activity = activity;
         this.machines = machines;
         this.quota = quota;
+        this.preparation = preparation;
         this.clock = Clock.systemUTC();
     }
 
+    /** A kept file and its bytes. */
+    public record Content(CardAttachment attachment, byte[] data) {
+    }
+
+    /** Keeps a file on the server; an image is reduced for AI reading first. */
+    public CardAttachment upload(UUID accountId, UUID projectId, String keyOrId, String fileName, String declaredType,
+            byte[] bytes, long maxBytes, Actor actor) {
+        var access = guard.requireAtLeast(projectId, accountId, Role.EDITOR);
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
+        if (bytes == null || bytes.length == 0) {
+            throw OfficiumException.badRequest("attachment_empty", "The file is empty");
+        }
+        if (bytes.length > maxBytes) {
+            throw new OfficiumException("attachment_too_large", String.format(Locale.ROOT,
+                    "The file is %.1f MB; a card takes files up to %d MB", bytes.length / 1048576.0,
+                    maxBytes / 1048576), 413);
+        }
+        String name = name(fileName);
+        AttachmentPreparation.Prepared prepared = preparation.prepare(bytes, declaredType,
+                AttachmentPreparation.Reduction.AI_READABLE);
+        quota.requireRoom(access.project(), prepared.data().length + StorageUsage.bytesOf(name));
+        Instant now = Instant.now(clock);
+        CardAttachment saved = attachments.insertStored(CardAttachment.stored(UUID.randomUUID(), cardId, name,
+                bytes.length, prepared.contentType(), now, prepared.data().length, prepared.width(), prepared.height()),
+                prepared.data(), AttachmentPreparation.sha256(prepared.data()), actor);
+        recordAdded(projectId, cardId, saved, actor, now);
+        return saved;
+    }
+
+    /** Every reader of the card can read its files. A machine-era row has no bytes here. */
+    public Content read(UUID accountId, UUID projectId, String keyOrId, UUID attachmentId) {
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
+        CardAttachment attachment = attachments.findById(cardId, attachmentId)
+                .orElseThrow(CardAttachmentService::notFound);
+        if (!attachment.stored()) {
+            throw new OfficiumException("attachment_on_machine", "\"" + attachment.name() + "\" was kept on the "
+                    + "project's machine before attachments moved to Officium: attach it again", 410);
+        }
+        byte[] data = attachments.readData(cardId, attachmentId).orElseThrow(CardAttachmentService::notFound);
+        return new Content(attachment, data);
+    }
+
+    private static String name(String fileName) {
+        String name = fileName == null ? "" : fileName.strip();
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        name = name.substring(slash + 1).replaceAll("\\p{Cntrl}", "");
+        if (name.isBlank()) {
+            return "file";
+        }
+        return name.length() > MAX_NAME_LENGTH ? name.substring(name.length() - MAX_NAME_LENGTH) : name;
+    }
+
+    private static OfficiumException notFound() {
+        return OfficiumException.notFound("attachment_not_found", "No such attachment");
+    }
+
+    private void recordAdded(UUID projectId, UUID cardId, CardAttachment saved, Actor actor, Instant now) {
+        // A file a person attaches is often the very thing a "needs a person" card asked for.
+        Card card = touchCard(projectId, cardId, actor, true);
+        String cardKey = card == null ? null : card.key();
+        activity.record(projectId, cardId, cardKey, actor, "card.attachment",
+                "Attachment \"" + saved.name() + "\" added", now);
+        activity.publish("card.attachment", projectId, cardId, cardKey, null, actor, now);
+    }
+
     public List<CardAttachment> list(UUID accountId, UUID projectId, String keyOrId) {
-        UUID cardId = cardService.resolveCardId(accountId, projectId, keyOrId);
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
         return attachments.listByCard(cardId);
     }
 
@@ -62,7 +157,7 @@ public class CardAttachmentService {
     public UploadTicket beginUpload(UUID accountId, UUID projectId, String keyOrId, String fileName,
             String contentType, long size, Actor actor) {
         var access = guard.requireAtLeast(projectId, accountId, Role.EDITOR);
-        UUID cardId = cardService.resolveCardId(accountId, projectId, keyOrId);
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
         if (size <= 0) {
             throw OfficiumException.badRequest("empty_attachment", "The file is empty");
         }
@@ -91,29 +186,24 @@ public class CardAttachmentService {
         Instant now = Instant.now(clock);
         CardAttachment saved = attachments.insert(new CardAttachment(ticket.attachmentId(), ticket.cardId(),
                 ticket.name(), ticket.size(), ticket.contentType(), ticket.path(), now));
-        // A file a person attaches is often the very thing a "needs a person" card asked for.
-        Card card = touchCard(ticket.projectId(), ticket.cardId(), ticket.actor(), true);
-        String cardKey = card == null ? null : card.key();
-        activity.record(ticket.projectId(), ticket.cardId(), cardKey, ticket.actor(), "card.attachment",
-                "Attachment \"" + saved.name() + "\" added", now);
-        activity.publish("card.attachment", ticket.projectId(), ticket.cardId(), cardKey, null, ticket.actor(), now);
+        recordAdded(ticket.projectId(), ticket.cardId(), saved, ticket.actor(), now);
         return saved;
     }
 
     /** Readers can open an attachment; the machine must be online to serve it. */
     public DownloadTicket beginDownload(UUID accountId, UUID projectId, String keyOrId, UUID attachmentId) {
-        UUID cardId = cardService.resolveCardId(accountId, projectId, keyOrId);
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
         CardAttachment attachment = attachments.findById(cardId, attachmentId)
-                .orElseThrow(() -> OfficiumException.notFound("attachment_not_found", "No such attachment"));
+                .orElseThrow(CardAttachmentService::notFound);
         return new DownloadTicket(attachment, machines.requireConnection(projectId));
     }
 
     /** @return the removed attachment, so the caller can ask the machine to delete its file. */
     public CardAttachment delete(UUID accountId, UUID projectId, String keyOrId, UUID attachmentId, Actor actor) {
         guard.requireAtLeast(projectId, accountId, Role.EDITOR);
-        UUID cardId = cardService.resolveCardId(accountId, projectId, keyOrId);
+        UUID cardId = cardIds.resolve(accountId, projectId, keyOrId);
         CardAttachment attachment = attachments.findById(cardId, attachmentId)
-                .orElseThrow(() -> OfficiumException.notFound("attachment_not_found", "No such attachment"));
+                .orElseThrow(CardAttachmentService::notFound);
         attachments.delete(cardId, attachmentId);
         touchCard(projectId, cardId, actor, false);
         return attachment;
@@ -133,7 +223,7 @@ public class CardAttachmentService {
         Instant now = Instant.now(clock);
         Card touched = addsContent ? current.editedBy(actor, now) : current.touched(actor, now);
         cards.updateIfVersion(touched, current.version());
-        cardService.reindex(touched);
+        cardIds.reindex(touched);
         return touched;
     }
 

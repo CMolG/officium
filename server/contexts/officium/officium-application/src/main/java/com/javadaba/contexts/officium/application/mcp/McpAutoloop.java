@@ -27,7 +27,10 @@ final class McpAutoloop {
                                 + "`idle` (it waits in standby for an order), with its `machine`, `slots` and control "
                                 + "branch (`target`). Answers `command`: `start`, `stop` or null, the order the board "
                                 + "queued for it; when the project's integration gate is open it answers `stop` with a "
-                                + "`reason` and the `gate` (and holds back a pending `start`). Without a beat for 90 s a loop shows offline. The supervisor's own "
+                                + "`reason` and the `gate` (and holds back a pending `start`). Over REST, a loop that sends "
+                                + "`accepts: [systema.sweep]` and its control branch (`target`) is handed a queued Systema "
+                                + "sweep of that branch as `sweep` (`requestId`, `branch`), and reports it on a later beat as "
+                                + "`sweep: {requestId, state: running|failed, reason}`. Without a beat for 90 s a loop shows offline. The supervisor's own "
                                 + "beat goes over REST with the machine's heartbeat token (the backlog skill's "
                                 + "officium-autoloop.mjs); this is the same beat for an agent.",
                         McpOperation.WRITE, "officium:write",
@@ -42,7 +45,7 @@ final class McpAutoloop {
                 new McpOperation<>("autoloop.status",
                         "Your autoloops on a project: `state` is `offline`, `idle` (waiting in standby) or "
                                 + "`running`, the most active of them, `pending` the order queued for them, and "
-                                + "`loops` each with its machine, state, slots and last beat.",
+                                + "`loops` each with its machine, state, slots, last beat and, while a heavy test run holds the machine, its `pause` (`slot`, `card`, `since`).",
                         McpOperation.READ, "officium:read",
                         McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")), PROJECT,
                         (caller, params) -> autoloops.status(caller.accountId(), McpParams.uuid(params, "projectId"))),

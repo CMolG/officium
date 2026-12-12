@@ -76,7 +76,7 @@ A role can use its own model in a cell: the owner gives it one in the role's dia
 
 ### Work profiles
 
-A **work profile** is a named distribution of roles, models, efforts and mods over the whole matrix. Every account has two built in, and may create its own:
+A **work profile** is a named distribution of roles, models, efforts and mods over the whole matrix. Every account has four built in, two on Claude Code and two on Codex, and may create its own:
 
 | Phase | Claude Standard | Claude Eco |
 | --- | --- | --- |
@@ -86,7 +86,19 @@ A **work profile** is a named distribution of roles, models, efforts and mods ov
 | Ready and Review | Opus 5.5, high | Sonnet 5.5, high |
 | Deploy | Sonnet 5.5, medium | Sonnet 5.5, low |
 
-Claude Standard is Officium's defaults as they are. Claude Eco plans on Opus at high effort and runs every other phase on Sonnet, saving by effort, so an agent that works a whole epic in one session does not give up halfway and the plan it follows is a strong one. The project's owner picks one of their profiles under **Work profile**, on the project's **Roles** page, and selects **Use this profile**. The project's cards are then read against Officium's defaults, then the profile, then the project's own cells: a cell the owner changed on the project still wins. **Officium's defaults** goes back to no profile.
+Claude Standard is Officium's defaults as they are. Claude Eco plans on Opus at high effort and runs every other phase on Sonnet, saving by effort, so an agent that works a whole epic in one session does not give up halfway and the plan it follows is a strong one.
+
+**Codex Standard** and **Codex Eco** are the same two distributions on the Codex provider. GPT-6.2 Astra, the most capable Codex model, stands where Opus does, and GPT-6.2 Sol, its fast everyday model, where Sonnet does:
+
+| Phase | Codex Standard | Codex Eco |
+| --- | --- | --- |
+| Refine | Astra, high | Astra, high |
+| To do & In progress | Sol, medium | Sol, medium |
+| To do & In progress, spike and security | Astra, high | Sol, high |
+| Ready and Review | Astra, high | Sol, high |
+| Deploy | Sol, medium | Sol, low |
+
+Codex takes no effort above high, so Refine, which Claude Standard runs at xhigh, runs at high on Codex. Both Codex profiles also put a card's own workflow session on Astra, so a project on one needs no Claude session. A machine runs a Codex cell only when its autoloop lists `codex` in `launchableProviders`; until then the loop names the cards it refuses and starts no session. The project's owner picks one of their profiles on the project's **Work Profile** page, and selects **Use this profile**. The project's cards are then read against Officium's defaults, then the profile, then the project's own cells: a cell the owner changed on the project still wins. **Officium's defaults** goes back to no profile.
 
 **Customize profile** opens a profile's cells, edited like the matrix's; **New profile** starts one from the defaults. Editing a built-in keeps your own copy of it, which agents reach through `profiles.upsert` with `reset: true` to go back to the shipped one. Agents list, read, change and activate profiles with `profiles.list`, `profiles.get`, `profiles.upsert` and `profiles.activate`, list the roles with `roles.list` (the ones tagged `board` work cards), read a role's sheet with `roles.get` and a mod's with `mods.get`.
 
@@ -102,7 +114,7 @@ The draw depends only on the card and the phase, so a card shows the same model 
 
 ### Mods
 
-A **mod** is a rule that holds for the whole card, on top of the role: `rule-enforcer` makes a review walk the project's written rules with evidence, `dark-mode` asks for both themes. Select **Roles** in the sidebar, then **Mods**, to read them: each sheet says what the mod asks, which mods it cannot be combined with, and which roles require it.
+A **mod** is a rule that holds for the whole card, on top of the role: `rule-enforcer` makes a review walk the project's written rules with evidence, `dark-mode` asks for both themes. Open **Configuration**, then **Roles**, and read them under **Mods**: each sheet says what the mod asks, which mods it cannot be combined with, which roles require it, and shows it on a real card.
 
 A role can require mods in its own sheet. Every review role requires `rule-enforcer`, so a review always carries it. A cell of the matrix, or of a work profile, can add more: select the cell's mods, select **Add a mod**, pick one, and the dialog warns when it excludes a mod the cell already has or one a role requires. A signal's cell adds its mods to every card that carries the signal. Claude Standard mounts `rule-enforcer` on every Review cell.
 
@@ -116,13 +128,13 @@ Refine is planning: the agent decides how the card will be done and writes it on
 
 Open a card and read **Roles for this status**. Each role links to its sheet, which says what the role is for and what it must never do. A spike with the **User interface** signal reads the row **Spike touching the UI**.
 
-To see a whole project's matrix, select **Roles** in the sidebar and pick the project. Its owner also reaches it through **Edit project** > **Project configuration**, then **Work Profile**. A cell marked **Custom** differs from Officium's default, and the version line says whether the project was ever changed.
+Officium's default table is on the **Roles** page of Configuration. Every role and category sheet there shows the path a real card takes through it, with the roles and the model and effort of each phase. A project's own matrix is on its **Work Profile** page, reached through **Edit project** > **Project configuration**, then **Work Profile**. A cell marked **Custom** differs from Officium's default, and the version line says whether the project was ever changed.
 
 ### Changing them
 
 Only the project's owner changes the matrix; everyone else sees it read-only, with the reason shown. Changing it is part of the Personal plan: without that plan the owner sees the matrix locked, with the reason and a link to the plan, and the defaults stay in force. The same goes for customizing a work profile.
 
-1. Select a role in a cell to replace it, or the **+** to add one. The dialog lists the roles the phase usually gets first, or takes the id of a role it does not list, kebab-case. Its **Remove from this cell** button takes the role out. In a category cell, select the model to change the cell's model and effort, and give a role its own in its dialog if it needs one.
+1. On the project's **Work Profile** page, select a role in a cell to replace it, or the **+** to add one. The dialog lists the roles the phase usually gets first, or takes the id of a role it does not list, kebab-case. Its **Remove from this cell** button takes the role out. In a category cell, select the model to change the cell's model and effort, and give a role its own in its dialog if it needs one.
 2. Select the cell's mods to change them.
 3. Select **Reset to** the cell's base on a cell marked Custom to put it back, or **Reset all to Officium's defaults** for every cell.
 4. Select **Save roles**, or **Discard changes** to drop the draft. A dialog's button (**Replace role**, **Change model**, **Save mods**) only changes the draft.
@@ -140,6 +152,10 @@ Officium checks a workflow against the card as it is when it is written: each ro
 An epic's workflow is written once, on the epic, and it covers both execution modes. Its phases work the epic's own session when the project works **Epic by epic**. Its `cards` part, one entry per category of the epic's cards (`spike/ux-ui` for a ux-ui spike), works each card of that category when the project works **Card by card**, and gives a sweep's checkpoints their mods. Switching the execution mode reads the same workflow, so nothing is planned again.
 
 A card inside an epic takes no workflow of its own: saving one is refused and names the epic to write it on. The card shows its category's part, with the epic it comes from, and leaves Refine on it. When the epic's workflow has no part for the card's category, the card says so and waits for the part to be added on the epic. Each part is checked against its category with no signals, so it fits every card of that category; leave a phase out to let the matrix, and each card's signals, answer it. A card in no epic keeps its own workflow, and so does a card whose epic has no workflow yet, until the epic's is written.
+
+### Workflows written by the server
+
+A project can let the server write the workflow instead of a workflow session (**Configuration** > **Work rules**, `workflowAuthor` `server`; the default is `session`). When a card reaches the run queue with no workflow, the server drafts one from the matrix, the first eligible role per phase for its category and signals, and writes it with no session. A card in an epic gets its part on the epic, drafted if the epic has none. A card with no category cannot be drafted: plan it, set the category, and the server writes it. Where the author is `session`, nothing changes.
 
 ### One implementer when a project works epic by epic
 

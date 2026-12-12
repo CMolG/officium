@@ -13,7 +13,7 @@ export {
 // App shortcuts that stay out of the way while a person types (JAVA-799).
 export { useShortcuts, type Shortcut } from "./use-shortcuts";
 // What the consent bar reserves at the page's bottom, for a floating piece docked above it.
-export { useBottomReserve } from "./use-bottom-reserve";
+export { useBottomReserve, useDockReserve } from "./use-bottom-reserve";
 // One autosave for every editor in the tree (JAVA-796): debounced, one save in flight, nothing dropped.
 export { useAutosave, type Autosave, type UseAutosaveOptions } from "./use-autosave";
 export {
@@ -24,3 +24,4 @@ export {
   type AutosaveState,
   type AutosaveStatus,
 } from "./autosave";
+export { createPipChannel } from "./pip-widget";

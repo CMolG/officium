@@ -26,7 +26,9 @@ final class McpTestHistory {
         list.add(new McpOperation<>("tests.runs",
                 "The project's latest full test runs, newest first: commit, branch, machine, the budget it "
                         + "ran with (`slots`, `jobs`, `workers`; null when the runner did not say), and per suite "
-                        + "whether it passed and its seconds. Recorded by the project's test runner "
+                        + "whether it passed and its seconds (and, when the runner says, its `tier`, budget, cpu "
+                        + "time, and whether it was `carried` from an earlier proof). Recorded by the project's "
+                        + "test runner "
                         + "(scripts/local-tests.mjs), never by hand.",
                 READ, SCOPE_READ,
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "limit", McpSchemas.integer()),
@@ -38,16 +40,19 @@ final class McpTestHistory {
         list.add(new McpOperation<>("tests.suites",
                 "Each suite's trend over its last `points` runs (default 30): its latest run, the median of "
                         + "the passing runs before it made the same way (`basis`: same machine, `slots`, `jobs` "
-                        + "and `workers`; `compared` says how many), and `growing` when the latest passing run is "
-                        + "over 125% of that median and at least 10 s above it, with 5 or more runs to compare. "
-                        + "Fewer comparable runs give no verdict: raise `points` to look further back. Growing "
-                        + "suites come first; pass `suite` for one. A growing suite is treated like a red: find "
+                        + "and `workers`; `compared` says how many). `rule` says what judges it: "
+                        + "\"budget\" when the latest measured run declares a budget (growing = over it, no history "
+                        + "needed), else \"median\" (growing = over 125% of the median and at least 10 s above it, "
+                        + "with 5 or more runs to compare; fewer give no verdict, raise `points`). `first` is "
+                        + "the oldest passing run ever recorded. Growing suites come first; pass `suite` for one "
+                        + "or `tier` (fast, integration) for one tier. A growing suite is treated like a red: find "
                         + "what made it slower, or open a card that says why the time is justified.",
                 READ, SCOPE_READ,
                 McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "suite", McpSchemas.string(),
-                        "points", McpSchemas.integer()), List.of("projectId")),
+                        "tier", McpSchemas.string(), "points", McpSchemas.integer()), List.of("projectId")),
                 Map.of("projectId", EX_PROJECT, "suite", "landing-e2e"),
                 (caller, params) -> testHistory.suites(caller.accountId(), McpParams.uuid(params, "projectId"),
-                        McpParams.string(params, "suite", null), McpParams.integer(params, "points", null))));
+                        McpParams.string(params, "suite", null),
+                        McpParams.string(params, "tier", null), McpParams.integer(params, "points", null))));
     }
 }

@@ -6,6 +6,7 @@ import com.javadaba.contexts.officium.domain.ExecutionMode;
 import com.javadaba.contexts.officium.domain.ImplementerMatrix;
 import com.javadaba.contexts.officium.domain.ModMatrix;
 import com.javadaba.contexts.officium.domain.OfficiumException;
+import com.javadaba.contexts.officium.domain.ProviderCatalog;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.RoleMatrix;
 import com.javadaba.contexts.officium.domain.RunMatrix;
@@ -47,12 +48,27 @@ public class RoleMatrixService {
     private final AccountEntitlements entitlements;
     private final ExecutionModeSettings executionModes;
     private final Clock clock;
+    private final ProviderCatalog providers;
 
     @Inject
     public RoleMatrixService(RoleMatrixRepository matrices, WorkProfileRepository profiles, ProjectRepository projects,
             ProjectAccessGuard guard, ActivityPublisher activity, RoleCatalog catalog,
+            AccountEntitlements entitlements, ExecutionModeSettings executionModes, ProviderCatalog providers) {
+        this(matrices, profiles, projects, guard, activity, catalog, entitlements, executionModes, Clock.systemUTC(),
+                providers);
+    }
+
+    /** The providers a run config may name, each with its own efforts (card://JAVA-2227). */
+    public java.util.List<com.javadaba.contexts.officium.domain.Provider> providers() {
+        return providers.all();
+    }
+
+    /** A service over the seeded providers, for the callers that never write a run cell. */
+    public RoleMatrixService(RoleMatrixRepository matrices, WorkProfileRepository profiles, ProjectRepository projects,
+            ProjectAccessGuard guard, ActivityPublisher activity, RoleCatalog catalog,
             AccountEntitlements entitlements, ExecutionModeSettings executionModes) {
-        this(matrices, profiles, projects, guard, activity, catalog, entitlements, executionModes, Clock.systemUTC());
+        this(matrices, profiles, projects, guard, activity, catalog, entitlements, executionModes,
+                ProviderCatalog.seeded());
     }
 
     /** A service with no execution mode to read: every project executes card by card. */
@@ -71,6 +87,15 @@ public class RoleMatrixService {
     RoleMatrixService(RoleMatrixRepository matrices, WorkProfileRepository profiles, ProjectRepository projects,
             ProjectAccessGuard guard, ActivityPublisher activity, RoleCatalog catalog,
             AccountEntitlements entitlements, ExecutionModeSettings executionModes, Clock clock) {
+        this(matrices, profiles, projects, guard, activity, catalog, entitlements, executionModes, clock,
+                ProviderCatalog.seeded());
+    }
+
+    RoleMatrixService(RoleMatrixRepository matrices, WorkProfileRepository profiles, ProjectRepository projects,
+            ProjectAccessGuard guard, ActivityPublisher activity, RoleCatalog catalog,
+            AccountEntitlements entitlements, ExecutionModeSettings executionModes, Clock clock,
+            ProviderCatalog providers) {
+        this.providers = providers;
         this.matrices = matrices;
         this.profiles = profiles;
         this.projects = projects;
@@ -114,7 +139,24 @@ public class RoleMatrixService {
      */
     public RunShuffle shuffle(UUID projectId, RoleMatrix matrix) {
         return profiles.active(projectId).filter(WorkProfileRepository.Active::shuffle)
-                .map(active -> RunShuffle.over(matrix)).orElse(RunShuffle.OFF);
+                .map(active -> RunShuffle.over(matrix, active.shufflePhases())).orElse(RunShuffle.OFF);
+    }
+
+    /** The project's routing, which a card is served through after its shuffle draw (card://JAVA-2634). */
+    private RoutingService routing;
+
+    @Inject
+    void useRouting(RoutingService routing) {
+        this.routing = routing;
+    }
+
+    /** The project's served runs: its active routing lockfile, read once here (card://JAVA-2634). */
+    public RunRouting routing(UUID projectId) {
+        var lock = routing == null ? null : routing.active(projectId).orElse(null);
+        String profileId = lock == null
+                ? null
+                : profiles.active(projectId).map(WorkProfileRepository.Active::profileId).orElse(null);
+        return new RunRouting(routing, lock, providers, profileId);
     }
 
     /** The matrix under the project's own cells: its active profile's, or Officium's defaults. */
@@ -185,6 +227,7 @@ public class RoleMatrixService {
     public RoleMatrixView set(UUID accountId, UUID projectId, RoleMatrix overrides, boolean runsNamed,
             boolean modsNamed, int expectedVersion, Actor actor) {
         guard.requireAtLeast(projectId, accountId, Role.OWNER);
+        overrides.runs().validate(providers);
         RoleMatrixView current = view(projectId);
         if (current.version() != expectedVersion) {
             throw new RoleMatrixVersionConflictException(current);

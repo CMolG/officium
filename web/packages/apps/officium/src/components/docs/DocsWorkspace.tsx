@@ -8,6 +8,7 @@ import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { docPathOf } from "../../lib/backlog/search-links";
 import { PageCommandsProvider } from "../../lib/docs/page-commands";
 import { DocStarsProvider } from "../../lib/docs/use-doc-stars";
+import { DocSubscriptionsProvider } from "../../lib/docs/use-doc-subscriptions";
 import { WORKSPACE_SIDEBAR_KEY } from "../shell/sidebar-keys";
 import { DocsView } from "./DocsView";
 import { DOCS_SIDEBAR_KEY } from "./docs-sidebar-keys";
@@ -27,9 +28,11 @@ export function DocsWorkspace({ projectId }: { projectId: string }) {
   useYieldSidebar(WORKSPACE_SIDEBAR_KEY, DOCS_SIDEBAR_KEY);
   return (
     <DocStarsProvider projectId={projectId} repository={repository}>
+      <DocSubscriptionsProvider projectId={projectId} repository={repository}>
       <PageCommandsProvider>
         <DocsView projectId={projectId} path={path} />
       </PageCommandsProvider>
+      </DocSubscriptionsProvider>
     </DocStarsProvider>
   );
 }

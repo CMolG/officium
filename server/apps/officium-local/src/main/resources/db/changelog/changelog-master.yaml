@@ -129,3 +129,118 @@ databaseChangeLog:
       file: db/changelog/officium/064-project-protected-column.yaml
   - include:
       file: db/changelog/officium/065-project-protected-guard.yaml
+  # JAVA-405: the role version a card is worked under; creating a card reads it.
+  - include:
+      file: db/changelog/officium/064-card-role-pin.yaml
+  # JAVA-1767: who chose a documentation node's icon.
+  - include:
+      file: db/changelog/officium/067-doc-node-icon-source.yaml
+  # JAVA-2013: the doc import's code sign-in family, the heartbeat's pending state and the project wake reasons.
+  - include:
+      file: db/changelog/officium/068-doc-import-code-sign-in-family.yaml
+  - include:
+      file: db/changelog/officium/069-heartbeat-pending.yaml
+  - include:
+      file: db/changelog/officium/070-project-wake-reasons.yaml
+  # JAVA-2143 epic: migrations of the cards already in Deploy.
+  - include:
+      file: db/changelog/officium/071-project-changelog-clearing.yaml
+  - include:
+      file: db/changelog/officium/073-holdout-checks.yaml
+  - include:
+      file: db/changelog/officium/074-spend-stops.yaml
+  - include:
+      file: db/changelog/officium/075-github-issue-intake.yaml
+  - include:
+      file: db/changelog/officium/076-protected-paths.yaml
+  - include:
+      file: db/changelog/officium/077-github-installation-permission.yaml
+  # JAVA-2160: the project trace export setting.
+  - include:
+      file: db/changelog/officium/078-telemetry-settings.yaml
+  # JAVA-2550: the changesets added to the main master only (070-085), in its order.
+  - include:
+      file: db/changelog/officium/079-organization-accounts.yaml
+  - include:
+      file: db/changelog/officium/070-doc-public-links.yaml
+  - include:
+      file: db/changelog/officium/071-project-terms.yaml
+  - include:
+      file: db/changelog/officium/072-usage-long-prompt.yaml
+  - include:
+      file: db/changelog/officium/078-session-kind-quota-readings.yaml
+  - include:
+      file: db/changelog/officium/079-time-entry-phase-role.yaml
+  - include:
+      file: db/changelog/officium/080-session-start-context.yaml
+  - include:
+      file: db/changelog/officium/081-execution-mode-workflow-author.yaml
+  - include:
+      file: db/changelog/officium/082-unit-lease.yaml
+  - include:
+      file: db/changelog/officium/071-doc-page-view-counts.yaml
+  - include:
+      file: db/changelog/officium/072-doc-subscriptions.yaml
+  - include:
+      file: db/changelog/officium/073-doc-answers.yaml
+  - include:
+      file: db/changelog/officium/074-card-restriction-lift.yaml
+  - include:
+      file: db/changelog/officium/078-presence-tabs.yaml
+  - include:
+      file: db/changelog/officium/079-providers.yaml
+  - include:
+      file: db/changelog/officium/080-doc-frontmatter.yaml
+  - include:
+      file: db/changelog/officium/081-doc-chunks.yaml
+  - include:
+      file: db/changelog/officium/082-doc-frontmatter-policy.yaml
+  - include:
+      file: db/changelog/officium/083-phase-run-execution-point.yaml
+  - include:
+      file: db/changelog/officium/084-test-suite-tier-budget.yaml
+  - include:
+      file: db/changelog/officium/085-test-suite-audited.yaml
+  - include:
+      file: db/changelog/officium/086-doc-answer-usage.yaml
+  - include:
+      file: db/changelog/officium/086-work-profile-shuffle-phases.yaml
+  - include:
+      file: db/changelog/officium/087-systema-control-branches.yaml
+  - include:
+      file: db/changelog/officium/088-systema-sweeps.yaml
+  - include:
+      file: db/changelog/officium/089-value-report-provider.yaml
+  - include:
+      file: db/changelog/officium/090-systema-gate.yaml
+  - include:
+      file: db/changelog/officium/091-session-usage-report.yaml
+  - include:
+      file: db/changelog/officium/092-routing-lockfile.yaml
+  - include:
+      file: db/changelog/officium/093-review-return-severity.yaml
+  - include:
+      file: db/changelog/officium/094-heartbeat-capability-readiness.yaml
+  - include:
+      file: db/changelog/officium/094-away.yaml
+  - include:
+      file: db/changelog/officium/095-capability-executions.yaml
+  # JAVA-1925: the market items a project imported as options for a phase of its matrix. Expand only.
+  - include:
+      file: db/changelog/officium/096-project-matrix-option.yaml
+  # JAVA-1929: whether a project shows who works its cards to its viewers. Expand only.
+  - include:
+      file: db/changelog/officium/097-project-sharing.yaml
+  # JAVA-1615: the Run sweep requests of a control branch. Expand only.
+  - include:
+      file: db/changelog/officium/098-systema-sweep-requests.yaml
+  - include:
+      file: db/changelog/officium/098-capability-rules.yaml
+  - include:
+      file: db/changelog/officium/099-project-capabilities.yaml
+  - include:
+      file: db/changelog/officium/100-usage-service-tier.yaml
+  - include:
+      file: db/changelog/officium/101-card-detail-touches-card.yaml
+  - include:
+      file: db/changelog/officium/102-card-attachments-on-the-server.yaml

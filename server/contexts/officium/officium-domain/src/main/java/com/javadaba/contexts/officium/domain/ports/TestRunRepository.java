@@ -23,4 +23,7 @@ public interface TestRunRepository {
     /** Per suite name, its last {@code points} runs, newest first; only suites in the project's last
      *  {@code points} runs, so a suite that was removed stops being listed. */
     Map<String, List<SuiteTrend.Point>> series(UUID projectId, int points);
+
+    /** Per suite name, its oldest passing, not carried result ever recorded (JAVA-2351). */
+    Map<String, SuiteTrend.Point> firstPoints(UUID projectId, java.util.Collection<String> names);
 }

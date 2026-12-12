@@ -1,0 +1,16 @@
+databaseChangeLog:
+  # JAVA-1840: additive storage, safe while the previous API release still runs.
+  - changeSet:
+      id: 099-project-capabilities
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table officium_project_capability (
+                project_id uuid not null references officium_project(id) on delete cascade,
+                id text not null,
+                manifest jsonb not null,
+                revision integer not null check (revision > 0),
+                primary key (project_id, id)
+              );

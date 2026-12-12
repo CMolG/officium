@@ -60,7 +60,7 @@ To finish, select **Complete**. Cards in **Deploy** or **Completed** stay with t
 
 A card joins an epic through its `epic` field, which holds the epic's key, like `OFF-12`, or the epic's label. A label names an epic only when exactly one epic carries it. The board shows each child with its epic's badge; set the field through the MCP server or the API.
 
-An epic is never planned into a sprint and never set running. With no children, it can only be in **Refine**. In `card` mode it is never handed to an agent either.
+An epic is planned into a sprint like a card, and its cards follow it unless a card carries its own sprint. An epic is never set running. With no children, it can only be in **Refine**. In `card` mode it is never handed to an agent either.
 
 Open an epic to see its **Checkpoints**: its cards in build order, each pending, in progress or completed, and how many are completed. Its card on the board shows the same count, such as 3/5. A checkpoint is completed once its card is built. Review and release follow.
 
@@ -90,7 +90,7 @@ The **Testing** category describes one convention for epics: a test card, tagged
 
 ### Why is an epic missing from the board during a sprint?
 
-The board shows only the active sprint's cards, and an epic is never in a sprint. Its children still carry its badge.
+The board shows only the active sprint's cards, and a card with no sprint of its own counts in its epic's sprint. An epic missing from the board is in no sprint; its children still carry its badge.
 
 ### Why work an epic in one session?
 

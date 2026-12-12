@@ -44,6 +44,14 @@ public record RunMatrix(Map<String, Map<Phase, RunCell>> cells) {
         return Optional.of(role == null ? cell.config() : cell.forRole(role));
     }
 
+    /** {@code 400 invalid_role_matrix} when a cell or a role override names a provider off the list or an effort outside its own. */
+    public void validate(ProviderCatalog catalog) {
+        cells.values().forEach(byPhase -> byPhase.values().forEach(cell -> {
+            catalog.validate(cell.config());
+            cell.roles().values().forEach(catalog::validate);
+        }));
+    }
+
     public RunMatrix overlay(RunMatrix override) {
         Map<String, Map<Phase, RunCell>> rows = new LinkedHashMap<>();
         cells.forEach((row, byPhase) -> rows.put(row, new EnumMap<>(byPhase)));

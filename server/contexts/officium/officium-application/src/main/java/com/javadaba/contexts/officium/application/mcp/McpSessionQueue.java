@@ -44,7 +44,7 @@ final class McpSessionQueue {
                         + "one queue at most, so queueing it again moves it to the end of that window's queue. An "
                         + "agent's card only: never a human card, an epic or a Completed one.",
                 WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(),
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(),
                         "sessionId", McpSchemas.string()), List.of("projectId", "cardId", "sessionId")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD, "sessionId", "5f0c6a52-0d0e-4f4e-9a0b-3c1d2e3f4a5b"),
                 (caller, params) -> sessionQueue.queue(caller.accountId(), McpParams.uuid(params, "projectId"),
@@ -55,7 +55,7 @@ final class McpSessionQueue {
                 "Takes a card out of the agent-window queue you put it in. A card nobody queued, or someone else "
                         + "queued, answers `not_queued`.",
                 WRITE, SCOPE_WRITE,
-                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string()),
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema()),
                         List.of("projectId", "cardId")),
                 Map.of("projectId", EX_PROJECT, "cardId", EX_CARD),
                 (caller, params) -> {

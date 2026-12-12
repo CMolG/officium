@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
  * <p>{@code position} is {@code null} until the node is placed; {@code version} 0 means "no row yet".
  */
 public record DocNode(UUID projectId, String path, String icon, String iconColor, DocSortMode sortMode,
-        Integer position, int version, Instant updatedAt, boolean fullWidth, UUID id) {
+        Integer position, int version, Instant updatedAt, boolean fullWidth, UUID id, String iconRole,
+        IconSource iconSource) {
 
     public static final int MAX_ICON_LENGTH = 40;
     public static final String COLLECTION_ICON = "folder";
@@ -29,10 +30,43 @@ public record DocNode(UUID projectId, String path, String icon, String iconColor
         this(projectId, path, icon, iconColor, sortMode, position, version, updatedAt, fullWidth, null);
     }
 
+    /** A row with no icon source: a legacy row, whose source {@link #automatic()} infers. */
+    public DocNode(UUID projectId, String path, String icon, String iconColor, DocSortMode sortMode,
+            Integer position, int version, Instant updatedAt, boolean fullWidth, UUID id) {
+        this(projectId, path, icon, iconColor, sortMode, position, version, updatedAt, fullWidth, id, null, null);
+    }
+
     /** A fresh collection: the default a seed gives every first segment. */
     public static DocNode collection(UUID projectId, String path, Integer position, Instant now) {
         return new DocNode(projectId, path, COLLECTION_ICON, COLLECTION_COLOR, DocSortMode.MANUAL, position, 1, now,
                 false, UUID.randomUUID());
+    }
+
+    /**
+     * True when no person chose this node's icon and colour (JAVA-1767), so the rules may write them: the rules
+     * wrote them, there are none, or it is the seed default ({@code folder}/{@code slate}) with no recorded source.
+     */
+    public boolean automatic() {
+        if (iconSource != null) {
+            return iconSource == IconSource.RULES;
+        }
+        return icon == null && iconColor == null
+                || COLLECTION_ICON.equals(icon) && COLLECTION_COLOR.equals(iconColor);
+    }
+
+    /** The node with the icon the rules chose; never an emoji, whoever asks. */
+    public DocNode resolved(String newIcon, String newColor, String role, Instant now) {
+        if (SingleEmoji.is(newIcon)) {
+            throw new IllegalStateException("An automatic icon is never an emoji: " + newIcon);
+        }
+        return new DocNode(projectId, path, newIcon, newColor, sortMode, position, version + 1, now, fullWidth, id,
+                role, IconSource.RULES);
+    }
+
+    /** The node with the icon, colour and source of {@code from}: a move keeps who chose them. */
+    public DocNode styledLike(DocNode from) {
+        return new DocNode(projectId, path, from.icon, from.iconColor, sortMode, position, version, updatedAt,
+                fullWidth, id, from.iconRole, from.iconSource);
     }
 
     public static int depth(String path) {
@@ -55,21 +89,27 @@ public record DocNode(UUID projectId, String path, String icon, String iconColor
         String color = newIconColor == null
                 ? this.iconColor
                 : (newIconColor.isEmpty() ? null : requireColor(newIconColor));
+        boolean styled = newIcon != null || newIconColor != null;
+        boolean cleared = styled && icon == null && color == null;
         return new DocNode(projectId, path, icon, color, newSortMode == null ? sortMode : newSortMode,
                 newPosition == null ? position : newPosition, version + 1, now,
-                newFullWidth == null ? fullWidth : newFullWidth, id);
+                newFullWidth == null ? fullWidth : newFullWidth, id, styled ? null : iconRole,
+                cleared ? null : styled ? IconSource.PERSON : iconSource);
     }
 
     public DocNode withVersion(int newVersion) {
-        return new DocNode(projectId, path, icon, iconColor, sortMode, position, newVersion, updatedAt, fullWidth, id);
+        return new DocNode(projectId, path, icon, iconColor, sortMode, position, newVersion, updatedAt, fullWidth, id,
+                iconRole, iconSource);
     }
 
     public DocNode withId(UUID newId) {
-        return new DocNode(projectId, path, icon, iconColor, sortMode, position, version, updatedAt, fullWidth, newId);
+        return new DocNode(projectId, path, icon, iconColor, sortMode, position, version, updatedAt, fullWidth, newId,
+                iconRole, iconSource);
     }
 
     public DocNode withPosition(int newPosition, Instant now) {
-        return new DocNode(projectId, path, icon, iconColor, sortMode, newPosition, version + 1, now, fullWidth, id);
+        return new DocNode(projectId, path, icon, iconColor, sortMode, newPosition, version + 1, now, fullWidth, id,
+                iconRole, iconSource);
     }
 
     /** A lucide id (the app's own list decides which it draws) or exactly one emoji. */

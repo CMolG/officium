@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # JAVA-3090 (owner decision, 2026-12-09, after JDB-242): a card's attachment bytes live here, on our server,
+  # like a documentation page's (040). An image is reduced before it is kept to the lightest file an AI can still
+  # read. Expand only: the previous release reads id, card_id, name, size, content_type, path and created_at, and
+  # never sees the new columns. A row from the machine era keeps its `path` and has no `data`.
+  - changeSet:
+      id: 102-card-attachments-on-the-server
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_card_attachment add column if not exists data bytea;
+              alter table officium_card_attachment add column if not exists stored_bytes bigint not null default 0;
+              alter table officium_card_attachment add column if not exists width integer not null default 0;
+              alter table officium_card_attachment add column if not exists height integer not null default 0;
+              alter table officium_card_attachment add column if not exists sha256 text;
+              alter table officium_card_attachment add column if not exists created_by jsonb;
+              alter table officium_card_attachment alter column path drop not null;

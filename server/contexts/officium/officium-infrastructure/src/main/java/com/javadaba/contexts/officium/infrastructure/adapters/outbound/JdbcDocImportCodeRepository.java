@@ -26,7 +26,7 @@ public class JdbcDocImportCodeRepository implements DocImportCodeRepository {
     @Override
     public void save(DocImportCode code) {
         String sql = "insert into officium_doc_import_code (id, project_id, account_id, code_hash, expires_at, "
-                + "closed_at, created_at) values (?, ?, ?, ?, ?, ?, ?)";
+                + "closed_at, created_at, oauth_family_id) values (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, code.id());
@@ -36,6 +36,7 @@ public class JdbcDocImportCodeRepository implements DocImportCodeRepository {
             statement.setTimestamp(5, Timestamp.from(code.expiresAt()));
             statement.setTimestamp(6, code.closedAt() == null ? null : Timestamp.from(code.closedAt()));
             statement.setTimestamp(7, Timestamp.from(code.createdAt()));
+            statement.setObject(8, code.signInFamily());
             statement.executeUpdate();
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to save a documentation import code", ex);
@@ -46,7 +47,7 @@ public class JdbcDocImportCodeRepository implements DocImportCodeRepository {
     public Optional<DocImportCode> findByCodeHash(String codeHash) {
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "select id, project_id, account_id, expires_at, closed_at, created_at "
+                        "select id, project_id, account_id, expires_at, closed_at, created_at, oauth_family_id "
                                 + "from officium_doc_import_code where code_hash = ?")) {
             statement.setString(1, codeHash);
             try (ResultSet rs = statement.executeQuery()) {
@@ -57,7 +58,7 @@ public class JdbcDocImportCodeRepository implements DocImportCodeRepository {
                 return Optional.of(new DocImportCode(rs.getObject("id", UUID.class),
                         rs.getObject("project_id", UUID.class), rs.getObject("account_id", UUID.class), codeHash,
                         rs.getTimestamp("expires_at").toInstant(), closed == null ? null : closed.toInstant(),
-                        rs.getTimestamp("created_at").toInstant()));
+                        rs.getTimestamp("created_at").toInstant(), rs.getObject("oauth_family_id", UUID.class)));
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to read a documentation import code", ex);

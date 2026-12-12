@@ -26,11 +26,12 @@ final class McpCardPlanning {
         return new McpOperation<>("cards.setSprint",
                 "Plans a card into a sprint (`sprintId`) or back into the backlog (`sprintId` \"backlog\" or left "
                         + "out), at `position` there (0-based; omitted = the end). Not a closed sprint "
-                        + "(`sprint_closed`), and never an epic: plan its children (`epic_not_plannable`). "
+                        + "(`sprint_closed`). An epic is planned like a card: its cards follow it into the sprint "
+                        + "unless they carry a sprint of their own. "
                         + "`expectedVersion` works as on cards.update.",
                 McpOperation.WRITE, "officium:write",
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "expectedVersion",
                                 McpSchemas.integer(), "sprintId", McpSchemas.string(), "position",
                                 McpSchemas.integer()),
                         List.of("projectId", "cardId", "expectedVersion")),

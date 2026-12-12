@@ -42,7 +42,7 @@ export function openChannel(url: string, projectId: string, onEmpty: () => void)
   const types: ChangeEventType[] = [
     "card.created", "card.updated", "card.moved", "card.deleted", "card.executor", "card.link",
     "card.comment", "card.time", "card.attachment", "card.development", "card.working", "card.queue", "card.request", "summons", "project.updated", "project.archived",
-    "project.unarchived", "project.machine", "project.roleMatrix", "member.changed", "sprint.changed",
+    "project.unarchived", "project.machine", "project.roleMatrix", "project.wakeReasons", "member.changed", "sprint.changed",
     "doc.changed", "doc.comment", "doc.presence", "changelog.changed", "tests.changed", "autoloop.changed",
   ];
 

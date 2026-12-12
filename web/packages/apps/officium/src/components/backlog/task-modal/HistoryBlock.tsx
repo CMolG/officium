@@ -5,11 +5,13 @@
 
 import type { CardDetail } from "../../../lib/backlog/types";
 import { formatDate } from "../../../lib/backlog/format";
+import { useHideWho } from "../../../lib/backlog/hide-who-context";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import { ActorName } from "../CommentThreads";
 import { usePrecedenceHistory } from "./use-precedence-history";
 
 export function HistoryBlock({ detail, repository }: { detail: CardDetail; repository: BacklogRepository }) {
+  const hideWho = useHideWho();
   const ruleLines = usePrecedenceHistory(repository, detail.projectId, detail.id);
   return (
     <div>
@@ -18,13 +20,15 @@ export function HistoryBlock({ detail, repository }: { detail: CardDetail; repos
         <li>
           <span className="block font-semibold">Created</span>
           <span className="flex flex-row items-center gap-1 font-medium text-[color:var(--jd-muted)]">
-            {formatDate(detail.createdAt.slice(0, 10))} · <ActorName actor={detail.createdBy} />
+            {formatDate(detail.createdAt.slice(0, 10))}
+            {!hideWho && detail.createdBy?.name && <> · <ActorName actor={detail.createdBy} /></>}
           </span>
         </li>
         <li>
           <span className="block font-semibold">Last updated</span>
           <span className="flex flex-row items-center gap-1 font-medium text-[color:var(--jd-muted)]">
-            {formatDate(detail.updatedAt.slice(0, 10))} · <ActorName actor={detail.updatedBy} />
+            {formatDate(detail.updatedAt.slice(0, 10))}
+            {!hideWho && detail.updatedBy?.name && <> · <ActorName actor={detail.updatedBy} /></>}
           </span>
         </li>
         {ruleLines.map((entry) => (
@@ -39,7 +43,8 @@ export function HistoryBlock({ detail, repository }: { detail: CardDetail; repos
           <li data-testid="human-edit">
             <span className="block font-semibold">Changed by a person</span>
             <span className="flex flex-row flex-wrap items-center gap-1 font-medium text-[color:var(--jd-muted)]">
-              {formatDate(detail.humanEditedAt.slice(0, 10))} · {detail.humanEditedBy.name}
+              {formatDate(detail.humanEditedAt.slice(0, 10))}
+              {!hideWho && detail.humanEditedBy.name && <> · {detail.humanEditedBy.name}</>}
             </span>
             <span className="mt-0.5 block text-[color:var(--jd-muted)]">
               {detail.humanEditPending

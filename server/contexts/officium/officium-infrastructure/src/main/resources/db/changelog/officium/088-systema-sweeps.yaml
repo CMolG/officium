@@ -1,0 +1,16 @@
+databaseChangeLog:
+  # JAVA-1602: Systema sweeps. Expand only: nullable columns the previous release never names. A branch remembers its
+  # last sweep, the baseline it compared against and, once merged, what it landed as; a domain result keeps findings.
+  - changeSet:
+      id: 088-systema-sweeps
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_systema_branch add column if not exists last_sweep_id uuid;
+              alter table officium_systema_branch add column if not exists sweep_base_ref text;
+              alter table officium_systema_branch add column if not exists sweep_base_snapshot_id uuid;
+              alter table officium_systema_branch add column if not exists merge_commit text;
+              alter table officium_systema_branch add column if not exists merge_tree text;
+              alter table officium_systema_domain_result add column if not exists findings jsonb not null default '[]';

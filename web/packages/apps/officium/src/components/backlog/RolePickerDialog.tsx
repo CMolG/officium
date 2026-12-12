@@ -10,6 +10,7 @@ import { MAX_ROLES_PER_CELL, roleError, roleSuggestions, rolePhases } from "../.
 import type { Phase, RunCell, RunConfig } from "../../lib/backlog/role-matrix-types";
 import { addRole, removeRole, replaceRole, rolePickerGroups } from "../../lib/backlog/cell-role-edit";
 import { useReturnFocus } from "../../lib/backlog/use-return-focus";
+import { useRoleOptions } from "../../lib/backlog/use-matrix-options";
 import { useRoleCatalog } from "../../lib/backlog/use-roles";
 import { RoleCatalogNotice } from "./RoleCatalogNotice";
 import { RoleGroups } from "./RoleGroups";
@@ -39,9 +40,12 @@ export function RolePickerDialog({
   current,
   roles,
   run,
+  projectId,
   onSave,
   onClose,
 }: {
+  /** The project whose imported options join the picker. */
+  projectId?: string;
   /** The cell's name, for the title: "Bug · Review". */
   title: string;
   phase: Phase;
@@ -66,10 +70,11 @@ export function RolePickerDialog({
   const typedError = typed.trim() ? roleError(typed.trim(), others) : null;
   // The catalog's roles when they load, else the roles the default matrix names; the current one is always offered.
   const known = catalog.state === "ready" ? catalog.roles.map((r) => r.roleId) : [];
-  const options = [...new Set([...known, ...SUGGESTIONS, ...(current ? [current] : [])])].sort();
+  const imported = useRoleOptions(projectId, phase);
+  const options = [...new Set([...known, ...SUGGESTIONS, ...imported, ...(current ? [current] : [])])].sort();
   const query = filter.trim();
   const shown = options.filter((role) => !query || role.includes(query));
-  const groups = rolePickerGroups(shown, others, (role) => rolePhases(DEFAULT_ROLE_MATRIX, role).includes(phase));
+  const groups = rolePickerGroups(shown, others, (role) => imported.includes(role) || rolePhases(DEFAULT_ROLE_MATRIX, role).includes(phase));
   const ownChanged = JSON.stringify(own ?? null) !== JSON.stringify(initialOwn ?? null);
   const full = mode === "add" && roles.length >= MAX_ROLES_PER_CELL;
 

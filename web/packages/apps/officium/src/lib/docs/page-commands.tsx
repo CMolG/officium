@@ -66,6 +66,7 @@ export function pageCommandDefs({
   titleField,
   onArchive,
   onDelete,
+  onPresent,
 }: {
   page: DocPage;
   canWrite: boolean;
@@ -74,6 +75,8 @@ export function pageCommandDefs({
   titleField: () => HTMLElement | null;
   onArchive: () => void;
   onDelete: () => void;
+  /** Presents the page (JAVA-808): read-only, so a viewer and an Officium page can too. */
+  onPresent: () => void;
 }): PageCommandDef[] {
   const blocked = page.builtin
     ? "Officium's own pages can't be changed."
@@ -88,6 +91,7 @@ export function pageCommandDefs({
   const whileArchived = blocked ?? (archived ? "Unarchive this page first." : template);
   const archive = blocked ?? template ?? (archived ? "This page is already archived." : page.publishedAt === null ? "Publish this draft first, or delete it." : undefined);
   return [
+    { id: "present", label: "Present this page", disabledReason: page.body.trim() ? undefined : "This page has no text to present.", run: onPresent },
     { id: "rename", label: "Rename this page", disabledReason: whileArchived, run: () => {}, focusOnClose: titleField },
     { id: "archive", label: "Archive this page", disabledReason: archive, run: onArchive },
     { id: "delete", label: "Move this page to the trash", disabledReason: blocked, run: onDelete },

@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname, useSearchParams } from "@javadaba/ui/navigation";
-import { SidebarCollapseToggle, SidebarRail, useSidebarCollapsed } from "@javadaba/ui";
+import { LoadingRegion, SidebarCollapseToggle, SidebarRail, useSidebarCollapsed } from "@javadaba/ui";
+import { SidebarProjectsSkeleton } from "./skeletons/SidebarProjectsSkeleton";
 import { Bolt, LayoutGrid } from "lucide-react";
 
 import { useProjectList } from "../../lib/backlog/project-list";
@@ -12,6 +13,7 @@ import { ProjectMenuScope } from "../projects/ProjectMenuScope";
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { useFoldMotion } from "./use-fold-motion";
 import { WORKSPACE_SIDEBAR_KEY } from "./sidebar-keys";
+import { projectIdOf } from "../../lib/summons/summons";
 import { SidebarHelp } from "./SidebarHelp";
 import { SidebarLink } from "./SidebarLink";
 import type { Place } from "./sidebar-place";
@@ -38,7 +40,7 @@ import { SidebarBranch } from "./SidebarBranch";
 export function WorkspaceSidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; onCloseMobile: () => void }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const projectId = /^\/app\/p\/([^/]+)/.exec(pathname)?.[1];
+  const projectId = projectIdOf(pathname) ?? undefined;
   // The project in view: its live channel keeps the list current while an agent edits it (JAVA-125).
   const projects = useProjectList(projectId);
   const folders = useFolderList();
@@ -90,7 +92,7 @@ export function WorkspaceSidebar({ mobileOpen, onCloseMobile }: { mobileOpen: bo
               onNavigate={onCloseMobile}
             />
             {projects === null || folders === null ? (
-              <p className={rail ? "sr-only" : "px-3 py-2 text-xs text-[color:var(--jd-muted)]"}>Loading…</p>
+              <LoadingRegion loading label="Loading the projects…" fallback={rail ? undefined : <SidebarProjectsSkeleton />} />
             ) : (
               <ProjectMenuScope projects={projects} repository={getBacklogRepository()} label="Projects" onExport={onCloseMobile}>
                 <SidebarBranch parentId={null} tree={buildTree(folders, projects)} place={place} />

@@ -1,0 +1,14 @@
+# glob, regex, path, covered: the one table ProtectedPathsTest (the server's glob compiler) and the hook bench (scripts/test/officium-protected-paths-hook.test.mjs) share.
+.github/**, ^\.github/.*$, .github/workflows/ci.yml, true
+.github/**, ^\.github/.*$, .github, false
+**/Dockerfile, ^(.*/)?Dockerfile$, Dockerfile, true
+**/Dockerfile, ^(.*/)?Dockerfile$, ops/docker/Dockerfile, true
+**/Dockerfile, ^(.*/)?Dockerfile$, ops/docker/Dockerfile.dev, false
+ops/prod/*.sh, ^ops/prod/[^/]*\.sh$, ops/prod/deploy.sh, true
+ops/prod/*.sh, ^ops/prod/[^/]*\.sh$, ops/prod/sub/deploy.sh, false
+pom.xml, ^pom\.xml$, pom.xml, true
+pom.xml, ^pom\.xml$, apipom.xml, false
+pom.xml, ^pom\.xml$, pomXxml, false
+a?c, ^a[^/]c$, abc, true
+a?c, ^a[^/]c$, a/c, false
+**.lock, ^.*\.lock$, deep/dir/yarn.lock, true

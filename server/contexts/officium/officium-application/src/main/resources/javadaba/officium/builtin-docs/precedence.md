@@ -5,7 +5,7 @@ type: explanation
 status: stable
 audience:
   - end-user
-last_updated: 2026-10-21
+last_updated: 2026-12-03
 tags:
   - precedence
   - priority
@@ -32,13 +32,16 @@ Every project decides its own order of work. Precedence rules let a project say 
 
 ## Overview
 
-The order of `cards.next` is fixed in this sequence:
+Within a group of eligible candidates, `cards.next` ranks cards in this order.
 
-1. Hotfix cards, then security cards, as always.
-2. Cards that match a precedence rule, by the rule's position in the list.
-3. Everything else, by priority, then phase, then card order.
+1. Hotfix cards.
+2. Position of the first matching precedence rule, when the project has rules.
+3. Column. Deploy with a merged commit and no open links, Review, Ready, orphaned Doing, To do, then Refine.
+4. Priority.
+5. Security cards ahead of the other non-hotfix cards tied on the preceding criteria.
+6. Board order.
 
-A card in two rules is ranked by the higher one. Within a rank, the usual order decides. A project with no rules gets exactly the order it always had.
+If a card matches several rules, the earliest rule applies. Within the same hotfix group, a card with no match follows cards with a match.
 
 Precedence changes one thing only: which card an agent is handed first. It does not change which cards exist, who may edit them, or what a person sees in a column.
 

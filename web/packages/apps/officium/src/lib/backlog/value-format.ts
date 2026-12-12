@@ -1,5 +1,12 @@
 // Money, ratios and months of the value report (card://JAVA-1047), shown in American English.
 
+import type { ValueFigures } from "./value-types";
+
+/** A session can have usage even when it recorded no duration. Deliveries alone do not measure agent work. */
+export function hasAgentUsage(figures: ValueFigures): boolean {
+  return figures.agentHours > 0 || figures.tokens > 0 || figures.apiValue > 0;
+}
+
 export const formatMoney = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",

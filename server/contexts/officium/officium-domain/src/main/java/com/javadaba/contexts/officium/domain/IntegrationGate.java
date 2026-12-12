@@ -16,7 +16,11 @@ public final class IntegrationGate {
     private IntegrationGate() {
     }
 
-    /** A card waiting on a card in Deploy is held; the gate opens when a held card is at least {@code minPriority}. */
+    /**
+     * A card a merge would free is held: a blocker in Deploy waiting on a merge, and no other blocker but Done ones,
+     * Deploy cards waiting on a merge and the gate's own wall (card://JAVA-2136). The gate opens when a held card is at
+     * least {@code minPriority}.
+     */
     public record HeldByDeploy(boolean enabled, Priority minPriority) {
     }
 
@@ -24,7 +28,10 @@ public final class IntegrationGate {
     public record DeployQueue(boolean enabled, int max) {
     }
 
-    /** The gate opens when no card can be handed out and some still wait in Deploy. */
+    /**
+     * The gate opens when cards wait in Deploy and the loop has nothing else: no unit its pick hands out, and no session
+     * working a card (card://JAVA-2136).
+     */
     public record NothingElse(boolean enabled) {
     }
 

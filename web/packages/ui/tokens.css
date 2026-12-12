@@ -71,11 +71,11 @@
      instance of each, shared across the whole ecosystem); only the ROLES live here,
      which is what a component asks for. See doc://contracts/design-system
      § Voice. Three families only (JAVA-1861), five roles: Doto speaks for the house, Montserrat does
-     the work. The KICKER is Montserrat 700 in capitals (it is no longer the italic cut), and the
+     the work. The KICKER is Montserrat Italic 700 in capitals, and the
      ITALIC role is Montserrat's italic: the line that breaks the rhythm. `serif` is the body face. */
   --font-jd-display: var(--font-jd-display-src, ui-sans-serif, system-ui, sans-serif);
   --font-jd-body: var(--font-jd-body-src, ui-sans-serif, system-ui, sans-serif);
-  --font-jd-kicker: var(--font-jd-body);
+  --font-jd-kicker: var(--font-jd-kicker-src, var(--font-jd-body));
   --font-jd-italic: var(--font-jd-body);
   --font-jd-serif: var(--font-jd-body);
   --font-jd-hand: var(--font-jd-hand-src, "Bradley Hand", cursive);
@@ -315,6 +315,15 @@
   --jd-shadow-3: 0 24px 70px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --jd-shadow-overlay: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 70px rgba(0, 0, 0, 0.75);
 
+  /* Status tones on ink (JAVA-2548, owner 2026-11-20): lighter inks and translucent tints, each 3:1 or
+     better on the surface (tokens.test.ts). The light values above stay for paper. */
+  --jd-ok: #4cc38a;
+  --jd-ok-bg: rgba(76, 195, 138, 0.16);
+  --jd-warn: #ff9a4d;
+  --jd-warn-bg: rgba(255, 154, 77, 0.16);
+  --jd-info: #6ea8ff;
+  --jd-info-bg: rgba(110, 168, 255, 0.16);
+
   color-scheme: dark;
 }
 
@@ -377,6 +386,15 @@
   --jd-shadow-2: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --jd-shadow-3: 0 24px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --jd-shadow-overlay: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 70px rgba(0, 0, 0, 0.55);
+
+  /* Status tones on ink (JAVA-2548, owner 2026-11-20): lighter inks and translucent tints, each 3:1 or
+     better on the surface (tokens.test.ts). The light values above stay for paper. */
+  --jd-ok: #4cc38a;
+  --jd-ok-bg: rgba(76, 195, 138, 0.16);
+  --jd-warn: #ff9a4d;
+  --jd-warn-bg: rgba(255, 154, 77, 0.16);
+  --jd-info: #6ea8ff;
+  --jd-info-bg: rgba(110, 168, 255, 0.16);
 
   color-scheme: dark;
 }
@@ -526,6 +544,21 @@ html:has(body[data-jd-surface="desktop"]) {
   transition:
     opacity var(--jd-dur-slow) var(--ease-jd),
     transform var(--jd-dur-slow) var(--ease-jd);
+}
+
+/* Vignette (Web-Product 3.06, JAVA-2404): the steps of a card's picture appear one after the other, once.
+   `<Vignette>` arms itself only when it starts below the fold and plays once; without JavaScript, on the
+   first screen and under reduced motion (shift 0 = a fade) nothing waits or moves. */
+[data-jd-vignette="armed"] [data-jd-step] {
+  opacity: 0;
+  transform: translateY(var(--jd-motion-shift));
+}
+
+[data-jd-vignette="playing"] [data-jd-step] {
+  transition:
+    opacity var(--jd-dur-slow) var(--ease-jd),
+    transform var(--jd-dur-slow) var(--ease-jd);
+  transition-delay: calc(var(--jd-step, 0) * 140ms);
 }
 
 /* Low mode (Lib-Foundations 07, Lib-Calendar "Visual performance"): grain, blur and drift switch off,

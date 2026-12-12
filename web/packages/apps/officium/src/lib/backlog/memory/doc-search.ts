@@ -1,4 +1,5 @@
 import type { DocSearchFilters, DocSearchResult } from "../types";
+import type { DocAnswer, DocAnswerAccess } from "../doc-answer-repository";
 import { isVisibleDoc, summaryOf } from "../../docs/doc-lifecycle";
 import { matchDoc, snippetParts, updatedAfterOf } from "../../docs/doc-search-query";
 import { ApiError } from "../api-error";
@@ -8,8 +9,52 @@ import { MemoryDocFiles } from "./doc-files";
 
 const SNIPPETS = 25;
 
+/** How the demo's answers behave (JAVA-812): `off` is the flag off, the others the refusals the API gives. */
+export type DocAnswerMode = "on" | "off" | "free" | "quota" | "down";
+const REFUSALS: Record<"free" | "quota" | "down", ApiError> = {
+  free: new ApiError("plan_required", "AI answers are part of the Personal plan", 403),
+  quota: new ApiError("quota_reached", "You used this month's 200 answers; the count resets on 2026-12-01", 429),
+  down: new ApiError("ai_unavailable", "The answer service is not reachable right now. Try again", 503),
+};
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
+
 /** The API's ranked search (JAVA-800) over the in-memory pages: `lib/docs/doc-search-query.ts` holds the rules. */
 export class MemoryDocSearch extends MemoryDocFiles {
+  private docAnswerMode: DocAnswerMode = "on";
+  private answerSeq = 0;
+  readonly docAnswerVotes = new Map<string, boolean>();
+
+  setDocAnswerMode(mode: DocAnswerMode): void {
+    this.docAnswerMode = mode;
+  }
+
+  async docAnswersEnabled(): Promise<DocAnswerAccess> {
+    return this.docAnswerMode === "off" ? "off" : this.docAnswerMode === "free" ? "plan" : "on";
+  }
+
+  /** Published pages only (never a draft, an archived page or a template), cited from the pages sent. */
+  async askDocAnswer(projectId: string, question: string): Promise<DocAnswer> {
+    if (this.docAnswerMode === "off") throw new ApiError("not_found", "Not found", 404);
+    if (this.docAnswerMode !== "on") throw REFUSALS[this.docAnswerMode];
+    const words = wordsOf(question);
+    const sources = [...this.requireRecord(projectId).docs.values()]
+      .filter((doc) => doc.publishedAt && !doc.archivedAt && !doc.template && isVisibleDoc(doc, YOU.accountId))
+      .filter((doc) => wordsOf(`${doc.title} ${doc.body}`).some((word) => words.includes(word)))
+      .slice(0, 6);
+    if (!sources.length) return { id: `answer-${++this.answerSeq}`, answer: "", citations: [], noAnswer: true };
+    const lead = sources[0].body.split("\n").find((line) => line.trim() && !line.startsWith("#")) ?? sources[0].title;
+    return {
+      id: `answer-${++this.answerSeq}`,
+      answer: lead.trim(),
+      citations: sources.map((doc) => ({ path: doc.path, title: doc.title })),
+      noAnswer: false,
+    };
+  }
+
+  async voteDocAnswer(_projectId: string, answerId: string, helpful: boolean): Promise<void> {
+    this.docAnswerVotes.set(answerId, helpful);
+  }
+
   async searchDocs(
     projectId: string,
     filters: DocSearchFilters,

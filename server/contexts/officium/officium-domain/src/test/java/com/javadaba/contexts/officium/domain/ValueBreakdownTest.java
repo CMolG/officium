@@ -61,6 +61,19 @@ class ValueBreakdownTest {
                 .containsExactly(ValueBreakdown.NO_CATEGORY);
     }
 
+    /** card://JAVA-2230 */
+    @Test
+    void theProviderSplitReadsAnUnnamedProviderAsClaudeCodeAndKeepsTheOthers() {
+        SessionOverhead local = new SessionOverhead(UUID.randomUUID(), UUID.randomUUID(), null, "ref", null,
+                "qwen-local", "high", at(9), at(10), ONE_MILLION_EACH_WAY, false, null, "local");
+
+        ValueBreakdown.Breakdown breakdown = ValueBreakdown.of(List.of(), List.of(session(CARD, 10, 12)),
+                List.of(local), PRICES);
+
+        assertThat(breakdown.byProvider()).extracting(ValueBreakdown.Line::key)
+                .containsExactlyInAnyOrder("claude-code", "local");
+    }
+
     @Test
     void aCardNotDeliveredInThePeriodIsNamedSo() {
         ValueBreakdown.Breakdown breakdown = ValueBreakdown.of(List.of(), List.of(session(NOT_DELIVERED_CARD, 10, 11)),

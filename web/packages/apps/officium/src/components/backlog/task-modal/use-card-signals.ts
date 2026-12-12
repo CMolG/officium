@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 
+import { useWritePermission } from "../../../lib/backlog/read-only-context";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import { isConflict, type CardDetail, type Signal } from "../../../lib/backlog/types";
 import { SIGNAL_ORDER } from "../../../lib/backlog/role-config";
@@ -20,6 +21,7 @@ export interface CardSignalsInput {
 
 /** Adding, removing and undoing the removal of a signal. */
 export function useCardSignals({ projectId, repository, detail, onChanged, reportConflict }: CardSignalsInput) {
+  const canWrite = useWritePermission();
   const [addSignalOpen, setAddSignalOpen] = useState(false);
   // The signal the person just removed, so they can put it back (JAVA-521: reversible -> undo).
   // Keyed by card: this modal can switch to a linked card without remounting.
@@ -28,6 +30,7 @@ export function useCardSignals({ projectId, repository, detail, onChanged, repor
 
   /** True once the card carries `next`; false when a conflict took over. */
   async function changeSignals(next: Signal[]): Promise<boolean> {
+    if (!canWrite.current) return false;
     const result = await repository.updateCard(projectId, detail.id, { expectedVersion: detail.version, signals: next });
     if (isConflict(result)) {
       reportConflict(result, async () => {

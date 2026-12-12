@@ -13,6 +13,12 @@ public final class Entitlements {
     /** The model and effort per category. */
     public static final String RUN_CONFIG_EDIT = "run-config-edit";
 
+    /** AI answers in the documentation search (JAVA-812). */
+    public static final String DOCS_AI_ANSWERS = "docs-ai-answers";
+
+    /** More than four people on one owner, one seat each: Officium Business. */
+    public static final String BUSINESS_SEATS = "business-seats";
+
     private Entitlements() {
     }
 
@@ -20,5 +26,10 @@ public final class Entitlements {
     public static OfficiumException planRequired() {
         return OfficiumException.forbidden("plan_required",
                 "Changing roles, models and efforts per category is part of the Personal plan");
+    }
+
+    public static OfficiumException docsAiPlanRequired() {
+        return OfficiumException.forbidden("plan_required",
+                "AI answers in the documentation are part of the Personal plan");
     }
 }

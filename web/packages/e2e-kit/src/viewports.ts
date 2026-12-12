@@ -21,6 +21,10 @@ export const VIEWPORTS = {
   default: { width: 1280, height: 720 },
   /** Wide desktop. */
   wide: { width: 1440, height: 900 },
+  /** The design canvas's desktop comparison size (design-parity, JAVA-2214). */
+  canvasDesktop: { width: 1512, height: 860 },
+  /** The design canvas's phone comparison size (design-parity, JAVA-2214). */
+  canvasPhone: { width: 390, height: 844 },
 } as const satisfies Record<string, Viewport>;
 
 export type ViewportName = keyof typeof VIEWPORTS;

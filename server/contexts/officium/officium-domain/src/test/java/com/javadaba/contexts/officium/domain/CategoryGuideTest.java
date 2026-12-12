@@ -210,7 +210,8 @@ class CategoryGuideTest {
                 .contains("the vector is no longer exploitable")
                 .contains("restricted until it is deployed")
                 .contains("exploit details stay out of public text")
-                .contains("Within its priority, it goes ahead of every other category except hotfix");
+                .contains("`cards.next` favors security over other non-hotfix cards when column, precedence rank,")
+                .contains("and priority are tied.");
     }
 
     /** JAVA-339: the spike's text is its full contract, subtypes included, in the epic's section order. */

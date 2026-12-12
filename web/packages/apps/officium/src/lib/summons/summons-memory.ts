@@ -13,6 +13,8 @@ export interface SimulatedRef {
 /** What an e2e spec drives, and reads back of what the page did. */
 export interface SummonsHooks {
   send(projectId: string, refs: SimulatedRef[]): void;
+  /** The autoloop stopped: the server closes the round without a push, so only the next read tells (JAVA-1534). */
+  stop(projectId: string): void;
   shown: { summonsId: string; seen: boolean }[];
   snoozed: string[];
 }
@@ -47,6 +49,9 @@ export function createMemorySummonsClient(): SummonsClient {
         snoozedUntil: null,
       });
       for (const notify of [...listeners]) notify();
+    },
+    stop(projectId) {
+      rounds.delete(projectId);
     },
   };
   publishHooks(hooks);

@@ -2,8 +2,11 @@
 
 import { Button, FieldError, FieldHelp, Input, Label, Note, Text } from "@javadaba/ui";
 
+import { DocAgentFrontmatterChoice } from "./DocAgentFrontmatterChoice";
+import { DocStorageSection } from "./DocStorageSection";
+import { DocTagVocabularyEditor } from "./DocTagVocabularyEditor";
 import { useDocSettings } from "./use-doc-settings";
-import { formatBytes } from "../../lib/docs/format-bytes";
+
 import { useCopy } from "../../lib/i18n/use-copy";
 import { ConfigPage } from "../configuration/ConfigPage";
 import { ConfigSection } from "../configuration/ConfigSection";
@@ -18,7 +21,7 @@ const HISTORY_ID = "doc-history-days";
  * and everyone else reads it with the reason. A shorter window applies to what is kept at once.
  */
 export function DocSettingsView({ projectId }: { projectId: string }) {
-  const { settings, loadError, roleError, shortens, days, saving, saved, saveError, valid, unchanged, isOwner, retry, save, markEdited } =
+  const { settings, loadError, roleError, shortens, days, saving, saved, saveError, valid, unchanged, isOwner, retry, save, markEdited, saveCulture, savePolicy } =
     useDocSettings(projectId);
   const { configuration } = useCopy();
   const count = Number(days);
@@ -81,30 +84,48 @@ export function DocSettingsView({ projectId }: { projectId: string }) {
             )}
           </ConfigSection>
 
-          <ConfigSection title="What the documentation takes" hint="Old versions take the most; a shorter history window frees them.">
-            <dl className="flex flex-col" data-testid="doc-storage">
-              {(
-                [
-                  ["Pages", settings.storage.pagesBytes],
-                  ["History", settings.storage.historyBytes],
-                  ["Attachments", settings.storage.attachmentsBytes],
-                  ["Comments", settings.storage.commentsBytes],
-                  ["Trash", settings.storage.trashBytes],
-                ] as const
-              ).map(([label, bytes]) => (
-                <div key={label} className="flex flex-row justify-between gap-3 border-b border-[color:var(--jd-line)] py-2.5 text-sm">
-                  <dt>{label}</dt>
-                  <dd className="font-mono tabular-nums">{formatBytes(bytes)}</dd>
-                </div>
+          <ConfigSection
+            title="Icon colors"
+            label="Colors of the automatic icons"
+            hint="Pages get an icon and a color from their subject. The culture decides what the colors mean: in the Chinese profile danger is orange and success is red. Icons you chose yourself never change."
+          >
+            <div className="flex flex-row flex-wrap gap-2" role="group" aria-label="Icon color culture">
+              {(["western", "chinese"] as const).map((culture) => (
+                <Button
+                  key={culture}
+                  type="button"
+                  register="ui"
+                  variant={settings.iconCulture === culture ? "solid" : "outline"}
+                  className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+                  aria-pressed={settings.iconCulture === culture}
+                  disabled={!isOwner || saving}
+                  onClick={() => void saveCulture(culture)}
+                >
+                  {culture === "western" ? "Western (danger red, success green)" : "Chinese (danger orange, success red)"}
+                </Button>
               ))}
-              <div className="flex flex-row justify-between gap-3 py-2.5 text-sm font-semibold">
-                <dt>
-                  <Text>In all</Text>
-                </dt>
-                <dd className="font-mono tabular-nums">{formatBytes(Object.values(settings.storage).reduce((sum, bytes) => sum + bytes, 0))}</dd>
-              </div>
-            </dl>
+            </div>
           </ConfigSection>
+
+          <ConfigSection
+            title="Agent frontmatter"
+            label="When an agent's page breaks the frontmatter"
+            hint="Applies to agents only: a person's page is always saved, with warnings. Refusing turns away an agent's page with no frontmatter, a missing required field or a tag outside the declared tags, and nothing is written."
+          >
+            <DocAgentFrontmatterChoice
+              value={settings.agentFrontmatter}
+              disabled={!isOwner || saving}
+              onChange={(agentFrontmatter) => void savePolicy({ agentFrontmatter })}
+            />
+            <DocTagVocabularyEditor
+              tags={settings.tagVocabulary}
+              isOwner={isOwner}
+              saving={saving}
+              onChange={(tagVocabulary) => void savePolicy({ tagVocabulary })}
+            />
+          </ConfigSection>
+
+          <DocStorageSection storage={settings.storage} />
         </>
       )}
     </ConfigPage>

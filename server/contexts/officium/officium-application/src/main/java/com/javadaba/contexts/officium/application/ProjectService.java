@@ -52,9 +52,7 @@ public class ProjectService {
         // The caller's real role, not "editor" for everything not owned: a viewer -- invited, or
         // through a team (JAVA-57) -- must not be offered writes the API will refuse.
         return projects.listForAccount(accountId, folderId, filterByFolder, archived).stream()
-                .map(p -> ProjectView.of(p, p.ownerAccountId().equals(accountId)
-                        ? Role.OWNER
-                        : guard.requireAccess(p.id(), accountId).role()))
+                .map(p -> ProjectView.of(p, guard.roleOf(p, accountId).orElseThrow()))
                 .toList();
     }
 

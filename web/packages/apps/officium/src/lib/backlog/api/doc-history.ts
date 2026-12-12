@@ -1,4 +1,4 @@
-import type { DocHistory, DocPage, DocSettings, WriteResult } from "../types";
+import type { DocHistory, DocPage, DocSettings, DocSettingsInput, WriteResult } from "../types";
 import { ApiDocs } from "./docs";
 
 export class ApiDocHistory extends ApiDocs {
@@ -30,7 +30,7 @@ export class ApiDocHistory extends ApiDocs {
     return this.request<DocSettings>(`/projects/${projectId}/docs:settings`);
   }
 
-  async updateDocSettings(projectId: string, input: { historyDays: number; expectedVersion?: number }): Promise<DocSettings> {
+  async updateDocSettings(projectId: string, input: DocSettingsInput): Promise<DocSettings> {
     return this.request<DocSettings>(`/projects/${projectId}/docs:settings`, { method: "PATCH", body: JSON.stringify(input) });
   }
 }

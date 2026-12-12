@@ -4,6 +4,9 @@ import type { CollaboratorQuota } from "./types";
  *  never depends on colour. `full` is true at the cap and over it: a new person is refused then. */
 export function describeQuota(quota: CollaboratorQuota): { line: string; full: boolean } {
   const { used, cap } = quota;
+  if (cap === null) {
+    return { line: `${used} ${used === 1 ? "person" : "people"}, each one a seat on your Business plan`, full: false };
+  }
   if (used > cap) {
     return {
       line: `${used} collaborators; your account includes ${cap}. Nobody loses access, but adding people needs the Business plan.`,

@@ -1,7 +1,6 @@
 import type {
   AgentWork,
   Assignee,
-  Attachment,
   MachineStatus,
   AgentWindow,
   QueuedCardEntry,
@@ -24,7 +23,7 @@ import type {
   DocPresenceState,
   DocNodeInput,
   DocPageSummary,
-  DocSettings,
+  DocSettings, DocSettingsInput,
   DocTree,
   DocTreeNode,
   DocUpsertInput,
@@ -44,30 +43,41 @@ import type {
   ProjectWork,
   Role,
   RunState,
-  Sprint,
+  Sprint, SprintReads,
   Team,
   TeamRole,
   Timesheet,
   VersionConflict,
   WriteResult,
 } from "./types";
-import type { SuiteTrend, TestRun } from "./test-history-types";
+import type { CapabilityExecutionRepository } from "./capability-execution-repository";
+import type { TestRunRepository } from "./test-run-repository";
 import type { CardRequest, RequestAnswer } from "./card-requests";
 import type { StorageUsage } from "./storage-usage";
 import type { DocNavigationRepository } from "./doc-navigation";
 import type { FormLanguageRepository } from "./form-language-repository";
 import type { ExecutionModeRepository } from "./execution-mode-repository";
+import type { CardRestrictionRepository } from "./card-restriction-repository";
 import type { PrecedenceRepository } from "./precedence-repository";
 import type { RoleRepository } from "./role-repository";
 import type { DocMoveRepository } from "./doc-move-repository";
+import type { DocPublicLinkRepository } from "./doc-public-link-repository";
+import type { DocInsightsRepository } from "./doc-insights-repository";
+import type { DocSubscriptionRepository } from "./doc-subscription-repository";
 import type { CardLinkRepository } from "./card-link-repository";
 import type { DocSearchRepository } from "./doc-search-repository";
+import type { DocAnswerRepository } from "./doc-answer-repository";
 import type { DocCommentsRepository } from "./doc-comments-repository";
 import type { DocFilesRepository } from "./doc-files-repository";
+import type { CardAttachmentsRepository } from "./card-attachments-repository";
 import type { DocTemplateRepository } from "./doc-templates-repository";
 import type { MoveInput } from "./review-return-types";
 import type { OrganizationProfileRepository } from "./organization-profile-repository";
 import type { ValueRepository } from "./value-repository";
+import type { HoldoutChecksRepository } from "./holdout-checks";
+import type { SpendCapRepository } from "./spend-cap-repository";
+import type { GithubIssueRepository } from "./github-issue-repository";
+import type { WakeReasonRepository } from "./wake-reason-repository";
 
 /**
  * The port the board, the projects home and the "Needs you" lane are written against. Every
@@ -81,9 +91,10 @@ import type { ValueRepository } from "./value-repository";
  * `backlog.import` has no UI yet and stays out, per invariant 14.
  */
 export interface BacklogRepository
-  extends CardLinkRepository, DocNavigationRepository, DocMoveRepository, DocSearchRepository, DocFilesRepository, DocTemplateRepository,
-    DocCommentsRepository, RoleRepository, FormLanguageRepository, ExecutionModeRepository, PrecedenceRepository, ValueRepository,
-    OrganizationProfileRepository {
+  extends SprintReads, CardLinkRepository, DocNavigationRepository, DocMoveRepository, DocPublicLinkRepository, DocInsightsRepository, DocSubscriptionRepository, DocSearchRepository, DocAnswerRepository, DocFilesRepository, CardAttachmentsRepository, DocTemplateRepository,
+    DocCommentsRepository, RoleRepository, FormLanguageRepository, ExecutionModeRepository, CardRestrictionRepository, PrecedenceRepository, ValueRepository,
+    OrganizationProfileRepository, HoldoutChecksRepository, SpendCapRepository, GithubIssueRepository, WakeReasonRepository,
+    CapabilityExecutionRepository, TestRunRepository {
   /** Whether what it holds outlives the page. Only then may a board keep a local copy of it
    *  (`board-copy.ts`): the in-memory demo starts over on every load, and a copy of its last run
    *  would bring back cards the fresh one never had. */
@@ -174,7 +185,7 @@ export interface BacklogRepository
       tags?: string[];
       assignees?: Assignee[];
       sprintId?: string | null;
-    },
+    } & { clientKey?: string },
   ): Promise<Card>;
 
   /** A field left out is left alone; sending what the card already says is not a write (the API
@@ -253,25 +264,6 @@ export interface BacklogRepository
 
   getTimesheet(projectId: string, from: string, to: string): Promise<Timesheet>;
 
-  /**
-   * JDB-242/244: attachments live on the project's machine. Uploading sends the file there (peer
-   * to peer, or relayed through the API without being stored) and resolves once the machine
-   * stored it; opening fetches it back from that machine. Both need a connected machine
-   * (`getMachine`) and fail with `machine_offline` otherwise. `onProgress` is 0..100.
-   */
-  uploadAttachment(
-    projectId: string,
-    cardId: string,
-    file: File,
-    onProgress?: (percent: number) => void,
-  ): Promise<CardDetail>;
-  openAttachment(
-    projectId: string,
-    cardId: string,
-    attachment: Attachment,
-    onProgress?: (percent: number) => void,
-  ): Promise<Blob>;
-  deleteAttachment(projectId: string, cardId: string, attachmentId: string): Promise<CardDetail>;
   getMachine(projectId: string): Promise<MachineStatus>;
 
   /** JDB-241: the signed-in account's use of the free allowance of card data. */
@@ -279,8 +271,6 @@ export interface BacklogRepository
 
   // ---- sprints (officium-api.md §8.2, JAVA-53/54) -------------------------------------------
 
-  /** Active first, then planned by `order`, then closed newest first. */
-  listSprints(projectId: string, state?: Sprint["state"]): Promise<Sprint[]>;
   /** `name` defaults to `"<KEY> Sprint <n>"`. */
   createSprint(
     projectId: string,
@@ -391,7 +381,7 @@ export interface BacklogRepository
   deleteDocRevision(projectId: string, path: string, revisionId: string, confirm: string): Promise<void>;
   getDocSettings(projectId: string): Promise<DocSettings>;
   /** Owner only (`403 owner_only`); `400 invalid_history_days` outside 0 to 3650. Applies to kept versions at once. */
-  updateDocSettings(projectId: string, input: { historyDays: number; expectedVersion?: number }): Promise<DocSettings>;
+  updateDocSettings(projectId: string, input: DocSettingsInput): Promise<DocSettings>;
   /** The lifecycle lists (JAVA-793): your unpublished drafts, the archive, and the trash (`403 read_only` for a viewer). */
   listDocsIn(projectId: string, state: DocListState): Promise<DocPageSummary[]>;
   /** Makes your unpublished draft visible to the project. */
@@ -435,13 +425,6 @@ export interface BacklogRepository
   /** Owner only (`403 owner_only`). Replaces the previous token, which stops working at once. */
   issueChangelogToken(projectId: string): Promise<IssuedChangelogToken>;
   revokeChangelogToken(projectId: string): Promise<void>;
-
-  // ---- test-run history (officium-api.md §8.12, JAVA-766) ------------------------------------
-
-  /** The project's latest full runs, newest first. The runner records them; the web never does. */
-  listTestRuns(projectId: string, query?: { limit?: number }): Promise<TestRun[]>;
-  /** Each suite's trend over its last `points` runs, growing ones first. */
-  listTestSuites(projectId: string, query?: { suite?: string; points?: number }): Promise<SuiteTrend[]>;
 
   // ---- agent windows (officium-api.md §4.3, JAVA-561) ------------------------------------------
 

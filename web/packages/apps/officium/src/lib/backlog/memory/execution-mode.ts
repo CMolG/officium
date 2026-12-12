@@ -6,7 +6,7 @@ import type { WriteResult } from "../types";
 import { now } from "./rules";
 import { MemoryFormLanguages } from "./form-languages";
 
-const DEFAULT: ExecutionModeSetting = { mode: "card", implementerRole: "core-implementer", version: 0, updatedAt: null };
+const DEFAULT: ExecutionModeSetting = { mode: "card", implementerRole: "core-implementer", workflowAuthor: "session", version: 0, updatedAt: null };
 
 /** The execution mode on the demo (card://JAVA-1878): kept per project for the page's life, as the server keeps a row. */
 export class MemoryExecutionMode extends MemoryFormLanguages {
@@ -19,7 +19,7 @@ export class MemoryExecutionMode extends MemoryFormLanguages {
 
   async setExecutionMode(
     projectId: string,
-    input: { expectedVersion: number; mode: "card" | "epic"; dryRun?: boolean },
+    input: { expectedVersion: number; mode: "card" | "epic"; workflowAuthor?: "session" | "server"; dryRun?: boolean },
   ): Promise<WriteResult<ExecutionModeSet>> {
     const record = this.requireRecord(projectId);
     if (record.project.role !== "owner") {
@@ -32,7 +32,7 @@ export class MemoryExecutionMode extends MemoryFormLanguages {
         current: { setting: { ...current }, preview, applied: false } };
     }
     if (input.dryRun) return { setting: { ...current }, preview, applied: false };
-    const next: ExecutionModeSetting = { ...current, mode: input.mode, version: current.version + 1, updatedAt: now() };
+    const next: ExecutionModeSetting = { ...current, mode: input.mode, workflowAuthor: input.workflowAuthor ?? current.workflowAuthor, version: current.version + 1, updatedAt: now() };
     this.executionModes.set(projectId, next);
     return { setting: { ...next }, preview, applied: true };
   }

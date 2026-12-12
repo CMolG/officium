@@ -3,7 +3,7 @@
 // card://JAVA-1385 [temporary]: moved from Board, which React Compiler skips
 "use no memo";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useRouter, useSearchParams } from "@javadaba/ui/navigation";
 
 import { useTheaterScene } from "@javadaba/ui";
@@ -18,7 +18,8 @@ import { ReadOnlyProvider } from "../../lib/backlog/read-only-context";
 import { NeedsYouLane, type NeedsYouItem } from "./NeedsYouLane";
 import type { ConflictInfo } from "./ConflictDialog";
 import type { ViewMode } from "./TopBar";
-import { BoardGate } from "./board/BoardGate";
+import { DemoHostContext } from "./board/board-host";
+import { BoardAttention } from "./board/BoardAttention";
 import { BoardBanners } from "./board/BoardBanners";
 import { BoardCardsArea } from "./board/BoardCardsArea";
 import { BoardDialogs } from "./board/BoardDialogs";
@@ -42,11 +43,12 @@ export interface BoardProps {
 }
 
 export function Board({ projectId, repository }: BoardProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   // The product page's Theater plays this same board; there it must not navigate the page
   // hosting it (MINIAPP_CONTRACT.md §3).
-  const inTheater = useTheaterScene() !== null;
+  // The public demo (`/demo`) holds back the same app-only behavior (`board-host.ts`).
+  const inDemo = useContext(DemoHostContext);
+  const inTheater = useTheaterScene() !== null || inDemo;
   const filters = useBoardFilters();
   // The product page's Theater always opens on the board and remembers nothing (contract §3); the
   // app opens where the person left this project, or in its width's default (JAVA-128).
@@ -58,8 +60,8 @@ export function Board({ projectId, repository }: BoardProps) {
   const sync = useLiveSync({ projectId, repository, liftKey: filters.liftKey, loadAround: meta.loadAround, copy });
   useIdlePrefetch(sync.cards !== null);
   const agent = useAgentWork({ working: sync.working, cards: sync.cards, refreshWorking: sync.refreshWorking });
-  const live = useLiveEvents({ projectId, repository, schedule: sync.schedule, refreshWorking: sync.refreshWorking });
-  const open = useOpenCard({ projectId, repository, cards: sync.cards, searchParams, router, inTheater });
+  const live = useLiveEvents({ projectId, repository, schedule: sync.schedule, refreshWorking: sync.refreshWorking, invalidateAccess: sync.invalidateAccess, recheckAccess: sync.recheckAccess });
+  const open = useOpenCard({ projectId, repository, cards: sync.cards, accessRole: sync.accessRole, sharingVersion: sync.sharingVersion, searchParams, router: useRouter(), inTheater });
   const [conflict, setConflict] = useState<ConflictInfo | null>(null);
   const dialogs = useBoardDialogs();
   const drag = useBoardDrag({ projectId, repository, cards: sync.cards, refresh: sync.refresh, setConflict, setError: open.setError, onSendBack: dialogs.setSendBack });
@@ -71,10 +73,6 @@ export function Board({ projectId, repository }: BoardProps) {
   // pads only what scrolls -- each column's card list, and the list/stack views' own scroll box --
   // so the column boxes keep their full height.
   const [toastInset, setToastInset] = useState(0);
-  // `transitionProperty: none` because the property's initial value is `all`: every padding change
-  // would otherwise animate -- and under reduced motion `tokens.css` still turns it into a 0.01ms
-  // transition that counts as "running" (caught by `reduced-motion.spec.ts` on `/demo`).
-  const insetStyle = toastInset ? { paddingBottom: toastInset, transitionProperty: "none" } : undefined;
   // Only a view the person SWITCHED to rises in; the first paint of the board does not, so
   // nothing moves under a drag picked up the moment the board appears.
   const [viewSwitched, setViewSwitched] = useState(false);
@@ -98,13 +96,14 @@ export function Board({ projectId, repository }: BoardProps) {
     <AutoloopProvider projectId={projectId} enabled={!inTheater}>
     <EpicResolverProvider cards={cards ?? []}>
     <CardRequestsProvider projectId={projectId} repository={repository}>
-    <ReadOnlyProvider value={sync.project?.role === "viewer"}>
-    <HideWhoProvider projectId={projectId} viewer={sync.project?.role === "viewer"}>
+    <ReadOnlyProvider value={sync.readOnly}>
+    <HideWhoProvider value={sync.hideWho}>
     {/* From lg the board fills the shell's height and each column scrolls on its own. It does not clip what overflows
         it (JAVA-1547): when the header, the filters and the Needs you lane leave less than the cards area's floor, the
         board as a whole scrolls in the shell, so the columns never shrink to a sliver on a laptop-height screen. */}
     <div
       ref={rootRef}
+      style={{ "--officium-agent-tray-inset": `${toastInset}px` } as React.CSSProperties}
       className={`relative flex flex-col ${inTheater ? "h-full min-h-0 overflow-hidden" : "min-h-full lg:h-full"}`}
     >
       <BoardHeader
@@ -117,19 +116,23 @@ export function Board({ projectId, repository }: BoardProps) {
       />
 
       {/* card://JAVA-1820: right under the header, above the toolbar, so on a phone it is on the first screen. */}
-      <BoardGate projectId={projectId} />
-
-      <NeedsYouLane
-        items={meta.needsYou.map((card): NeedsYouItem => ({ card, projectId }))}
-        search={filters.searchTerm}
-        onOpen={(item) => void open.openCard(item.card.id)}
-        onOpenRequest={(request) => void open.openCard(request.cardId)}
-      />
+      <BoardAttention inTheater={inTheater} projectId={projectId} repository={repository} cards={sync.cards} onDecide={dialogs.setSendBack}>
+        <NeedsYouLane
+          items={meta.needsYou.map((card): NeedsYouItem => ({ card, projectId }))}
+          // A request whose card the board has not loaded cannot be judged, so it stays plain (never dimmed by a guess).
+          filter={filters.filtering ? { liftKey: filters.liftKey, matchesCard: filters.matches, matchesRequest: (r) => { const card = sync.cards?.find((c) => c.id === r.cardId); return card ? filters.matches(card) : true; } } : undefined}
+          reserve
+          loading={!meta.loaded}
+          onOpen={(item) => void open.openCard(item.card.id)}
+          onOpenRequest={(request) => void open.openCard(request.cardId)}
+        />
+      </BoardAttention>
 
       <BoardToolbar
         inTheater={inTheater}
         projectId={projectId}
         filters={filters}
+        facetsLoaded={meta.loaded}
         epics={meta.epics}
         tags={meta.tags}
         assignees={meta.assignees}
@@ -141,7 +144,7 @@ export function Board({ projectId, repository }: BoardProps) {
         setTheaterView={setTheaterView}
         setReportOpen={dialogs.setReportOpen}
         setNewCardOpen={dialogs.setNewCardOpen}
-        canCreate={sync.project?.role !== "viewer"}
+        canCreate={!inTheater && !sync.accessRole ? null : !sync.readOnly}
       />
 
       <BoardBanners
@@ -168,7 +171,6 @@ export function Board({ projectId, repository }: BoardProps) {
         inTheater={inTheater}
         toastInset={toastInset}
         setToastInset={setToastInset}
-        insetStyle={insetStyle}
         viewSwitched={viewSwitched}
         setNewCardOpen={dialogs.setNewCardOpen}
         sprintPending={meta.activeSprint === undefined}

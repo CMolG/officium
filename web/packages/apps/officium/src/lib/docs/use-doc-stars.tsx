@@ -6,6 +6,9 @@ import type { BacklogRepository } from "../backlog/repository";
 import type { DocStar } from "../backlog/types";
 import { moveStar } from "./doc-stars";
 
+/** Two records of one page closer than this are one open. */
+const VIEW_DEBOUNCE_MS = 3000;
+
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
 
 export interface DocStarsValue {
@@ -122,8 +125,13 @@ export function DocStarsProvider({ projectId, repository, children }: { projectI
 
   const retry = useCallback(() => setTick((n) => n + 1), []);
 
+  const lastView = useRef({ path: "", at: 0 });
   const recordView = useCallback(
     (path: string) => {
+      // One open is one view: the header re-mounting on the same page within a moment (JAVA-810) is not a second open.
+      const now = Date.now();
+      if (lastView.current.path === path && now - lastView.current.at < VIEW_DEBOUNCE_MS) return;
+      lastView.current = { path, at: now };
       // Recent is a convenience: a view that fails to record must never get in the way of reading.
       repository.recordDocView(projectId, path).catch(() => undefined);
     },

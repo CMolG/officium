@@ -10,11 +10,17 @@ import type {
 import type { StorageUsage } from "../storage-usage";
 import { newId } from "../format";
 import { MANUAL_ENTRY, YOU } from "../memory-seed";
+import { ApiError } from "../api-error";
 import { now } from "./rules";
 import type { CardPrecedence } from "../precedence";
 import { MemoryCardThread } from "./card-thread";
 
+const TEN_MB = 10 * 1024 * 1024;
+
 export class MemoryCardTime extends MemoryCardThread {
+  private readonly keptFiles = new Map<string, File>();
+  private readonly fileUrls = new Map<string, string>();
+
   async logTime(
     projectId: string,
     cardId: string,
@@ -28,7 +34,7 @@ export class MemoryCardTime extends MemoryCardThread {
       return {
         error: "version_conflict",
         message: "The card changed since you loaded it.",
-        current: { ...card, ...detail },
+        current: await this.projectCardDetail(projectId, record, card),
       };
     }
     const entry: TimeEntry = {
@@ -46,7 +52,7 @@ export class MemoryCardTime extends MemoryCardThread {
     detail.timeEntries = [...detail.timeEntries, entry];
     this.touchCard(card, YOU, detail.timeEntries);
     this.emit(projectId, { type: "card.time", cardId: card.id, cardKey: card.key, version: card.version, actor: YOU });
-    return { ...card, ...detail };
+    return this.projectCardDetail(projectId, record, card);
   }
 
   async deleteTimeEntry(
@@ -63,16 +69,17 @@ export class MemoryCardTime extends MemoryCardThread {
       return {
         error: "version_conflict",
         message: "The card changed since you loaded it.",
-        current: { ...card, ...detail },
+        current: await this.projectCardDetail(projectId, record, card),
       };
     }
     detail.timeEntries = detail.timeEntries.filter((e) => e.id !== entryId);
     this.touchCard(card, YOU, detail.timeEntries);
     this.emit(projectId, { type: "card.time", cardId: card.id, cardKey: card.key, version: card.version, actor: YOU });
-    return { ...card, ...detail };
+    return this.projectCardDetail(projectId, record, card);
   }
 
   async getTimesheet(projectId: string, from: string, to: string): Promise<Timesheet> {
+    await this.holds.get("getTimesheet")?.promise;
     this.count("getTimesheet");
     const record = this.requireRecord(projectId);
     const entries: TimeEntry[] = [];
@@ -102,7 +109,7 @@ export class MemoryCardTime extends MemoryCardThread {
     };
   }
 
-  // ---- attachments (JDB-244: on the project's machine, simulated) ------------------------------
+  // ---- attachments (JAVA-3090: kept by Officium; the demo keeps the File itself) ----------------
 
   async uploadAttachment(
     projectId: string,
@@ -114,35 +121,42 @@ export class MemoryCardTime extends MemoryCardThread {
     const card = record.cards.get(cardId);
     const detail = record.details.get(cardId);
     if (!card || !detail) throw new Error("card_not_found");
-    this.requireMachine(projectId);
-    // Nothing actually travels over a wire in the mock -- one synchronous "done" instead of a
-    // fake progress ramp, which would be a lie about what is happening.
+    const type = (file.type || "application/octet-stream").toLowerCase();
+    if (file.size === 0) throw new ApiError("attachment_empty", "The file is empty", 400);
+    if (file.size > TEN_MB) throw new ApiError("attachment_too_large", "A card takes files up to 10 MB", 413);
+    if (type === "image/svg+xml") {
+      throw new ApiError("unsupported_attachment_type", "Files of type image/svg+xml are not accepted", 415);
+    }
+    // Nothing travels over a wire in the demo: one "done" instead of a fake progress ramp.
     onProgress?.(100);
     const id = newId(`${cardId}-attachment`);
-    this.machineFiles.set(id, file);
+    this.keptFiles.set(id, file);
     detail.attachments = [
       ...detail.attachments,
-      {
-        id,
-        cardId,
-        name: file.name,
-        size: file.size,
-        contentType: file.type || "application/octet-stream",
-        // The API's shape (`AttachmentPaths.forUpload`): card key, 8 hex, a safe name.
-        path: `${card.key}/${id.replace(/[^0-9a-f]/g, "").slice(-8).padStart(8, "0")}-${file.name.replace(/[^\p{L}\p{N}._-]/gu, "_")}`,
-        createdAt: now(),
-      },
+      { id, cardId, name: file.name, size: file.size, contentType: type, path: null, createdAt: now(), stored: true,
+        storedBytes: file.size, width: 0, height: 0 },
     ];
     this.editCard(card, YOU);
     this.emit(projectId, { type: "card.attachment", cardId: card.id, cardKey: card.key, version: card.version, actor: YOU });
-    return { ...card, ...detail };
+    return this.projectCardDetail(projectId, record, card);
   }
 
-  async openAttachment(projectId: string, _cardId: string, attachment: Attachment): Promise<Blob> {
-    this.requireMachine(projectId);
-    const file = this.machineFiles.get(attachment.id);
-    if (!file) throw new Error("This machine has no file at " + attachment.path);
+  async openAttachment(_projectId: string, _cardId: string, attachment: Attachment): Promise<Blob> {
+    const file = this.keptFiles.get(attachment.id);
+    if (!file) throw new ApiError("attachment_on_machine", `"${attachment.name}" was kept on the project's machine`, 410);
     return file;
+  }
+
+  attachmentUrl(_projectId: string, _cardId: string, attachment: Attachment): string | null {
+    const file = this.keptFiles.get(attachment.id);
+    if (!file) return null;
+    let url = this.fileUrls.get(attachment.id);
+    try {
+      if (!url) this.fileUrls.set(attachment.id, (url = URL.createObjectURL(file)));
+    } catch {
+      return null; // A test DOM without object URLs: the row shows its icon instead.
+    }
+    return url;
   }
 
   async deleteAttachment(projectId: string, cardId: string, attachmentId: string): Promise<CardDetail> {
@@ -151,10 +165,10 @@ export class MemoryCardTime extends MemoryCardThread {
     const detail = record.details.get(cardId);
     if (!card || !detail) throw new Error("card_not_found");
     detail.attachments = detail.attachments.filter((a) => a.id !== attachmentId);
-    this.machineFiles.delete(attachmentId);
+    this.keptFiles.delete(attachmentId);
     this.touchCard(card, YOU);
     this.emit(projectId, { type: "card.attachment", cardId: card.id, cardKey: card.key, version: card.version, actor: YOU });
-    return { ...card, ...detail };
+    return this.projectCardDetail(projectId, record, card);
   }
 
   async getMachine(projectId: string): Promise<MachineStatus> {
@@ -185,12 +199,6 @@ export class MemoryCardTime extends MemoryCardThread {
     this.emit(projectId, { type: "card.updated", cardId: card.id, cardKey: card.key, version: card.version, actor: YOU });
   }
 
-  protected requireMachine(projectId: string) {
-    if (this.machineOnline.get(projectId) === false) {
-      throw new Error("No machine is hosting this project's files right now. Ask the project's agent to call files.connect.");
-    }
-  }
-
   /** Same measure as the API's `StorageUsage` (UTF-8 bytes of the card text), over every project. */
   async getUsage(): Promise<StorageUsage> {
     const encoder = new TextEncoder();
@@ -203,11 +211,11 @@ export class MemoryCardTime extends MemoryCardThread {
           + card.tags.reduce((sum, tag) => sum + bytes(tag), 0);
         for (const comment of detail?.comments ?? []) usedBytes += bytes(comment.text);
         for (const entry of detail?.timeEntries ?? []) usedBytes += bytes(entry.who) + bytes(entry.note);
-        for (const file of detail?.attachments ?? []) usedBytes += bytes(file.name) + bytes(file.path);
+        for (const file of detail?.attachments ?? []) usedBytes += bytes(file.name) + bytes(file.path) + (file.storedBytes ?? 0);
       }
     }
     // The mock has no shared pool: what the API answers for an account that has bought nothing.
     const freeBytes = 15_000_000;
-    return { usedBytes, limitBytes: freeBytes, freeBytes, sharedBytes: 0, sharedAvailableBytes: 0, otherApps: [] };
+    return { usedBytes, limitBytes: freeBytes, freeBytes, sharedBytes: 0, sharedAvailableBytes: 0, planBytes: 0, otherApps: [] };
   }
 }

@@ -1,3 +1,4 @@
+import { productProgressIn } from "./product-progress";
 import { profilesIn } from "./profile-metrics";
 import type {
   Actor,
@@ -8,15 +9,21 @@ import type {
   LongestOpenCard,
   Metrics,
   RejectedMetrics,
+  TimeEntry,
   TokenCounts,
 } from "../types";
-import type { Subscription, ValueFigures, ValueView } from "../value-types";
+import type { QuotaShareMetrics } from "../metrics-types";
+import type { Subscription, ValueView } from "../value-types";
+import { todayISO } from "../format";
+import { shiftMonth } from "../value-format";
 import { isFinished } from "../link-lists";
 import { isClosed } from "../status-config";
-import { isDelivered, now } from "./rules";
+import { isDelivered, needsPerson, now } from "./rules";
+import type { AwaySummary } from "../away";
 import { MemoryCardTime } from "./card-time";
 import { reviewReturnsIn } from "./review-return-metrics";
 import { tokenCoverageIn } from "./token-coverage";
+import { SEEDED_USAGE, breakdownIn, valueFiguresIn } from "./value-figures";
 
 /**
  * How the cards flowed, read from their transitions (the API's `DeliveryFlow`): the FIRST time each
@@ -40,7 +47,8 @@ function flowOf(transitions: readonly { cardId: string; status: Card["status"]; 
     if (isDelivered(t.status) && !firstDelivered.has(t.cardId)) firstDelivered.set(t.cardId, { at: t.at, actor: t.actor });
     if (t.status === "doing" && !firstDoing.has(t.cardId)) firstDoing.set(t.cardId, t.at);
     if (isDelivered(t.status) && !firstReviewOrLater.has(t.cardId)) firstReviewOrLater.set(t.cardId, t.at);
-    if (t.status === card.status) lastEnteredCurrentStatus.set(t.cardId, t.at);
+    if (t.status !== card.status) lastEnteredCurrentStatus.delete(t.cardId);
+    else if (!lastEnteredCurrentStatus.has(t.cardId)) lastEnteredCurrentStatus.set(t.cardId, t.at);
   }
   return { firstDelivered, firstDoing, firstReviewOrLater, lastEnteredCurrentStatus };
 }
@@ -59,45 +67,105 @@ function rejectedIn(rejected: Card[]): RejectedMetrics {
   };
 }
 
-/** The memory backend keeps no usage to price, so its value report is the empty one; the price a person sets is
- *  kept for the tab, as the API keeps it per account. */
-const EMPTY_VALUE: ValueFigures = {
-  delivered: 0,
-  imputed: 0,
-  agentHours: 0,
-  classifiedHours: 0,
-  unattendedHours: 0,
-  tokens: 0,
-  apiValue: 0,
-  unpricedRows: 0,
-  unpricedModels: [],
-  costPerDeliveredCard: null,
-  valuePerDollar: null,
+
+/** The one sample project whose earlier months carry seeded usage (card://JAVA-2230); every other month is empty. */
+const SEEDED_PROJECT = "proj-storefront";
+const SEEDED_QUOTA_DATE = "2026-07-08";
+const SEEDED_QUOTA_POINTS = { fiveHour: 4.25, sevenDay: 0.04 };
+const ZERO_QUOTA_POINTS = { fiveHour: 0, sevenDay: 0 };
+
+function sampleQuota(
+  projectId: string, timeEntries: TimeEntry[], deliveredIds: string[], cards: Map<string, Card>,
+): QuotaShareMetrics {
+  // The reading covers OFF-106's seeded session only, including when a sprint filters that card out.
+  const hasReading = projectId === SEEDED_PROJECT && timeEntries.some((entry) =>
+    entry.source === "agentSession" && entry.date === SEEDED_QUOTA_DATE && cards.get(entry.cardId)?.key === "OFF-106");
+  const shares = deliveredIds.flatMap((id) => {
+    const card = cards.get(id);
+    return card ? [{ key: card.key, points: hasReading && card.key === "OFF-106" ? SEEDED_QUOTA_POINTS : null }] : [];
+  });
+  const cardsRead = shares.filter((card) => card.points !== null).length;
+  return {
+    cards: shares, cardsRead, meanPerCard: cardsRead ? SEEDED_QUOTA_POINTS : null,
+    total: hasReading ? SEEDED_QUOTA_POINTS : ZERO_QUOTA_POINTS,
+    overhead: ZERO_QUOTA_POINTS, notRead: ZERO_QUOTA_POINTS,
+  };
+}
+
+/** Whole months between `month` and the current one, so the seeded months follow the calendar. */
+const monthsBack = (month: string): number => {
+  const [y, m] = month.split("-").map(Number);
+  const [cy, cm] = todayISO().slice(0, 7).split("-").map(Number);
+  return (cy - y) * 12 + (cm - m);
 };
 
+function contributionsIn(deliveredEntries: [string, { actor: Actor }][], entries: TimeEntry[]): ContributionMetric[] {
+  const contributionsByWho = new Map<string, ContributionMetric>();
+  const bump = (who: string, kind: "person" | "agent", delta: { delivered?: number; hours?: number }) => {
+    const entry = contributionsByWho.get(who) ?? { who, kind, delivered: 0, hours: 0 };
+    entry.delivered += delta.delivered ?? 0;
+    entry.hours += delta.hours ?? 0;
+    contributionsByWho.set(who, entry);
+  };
+  for (const [, v] of deliveredEntries) bump(v.actor.name, v.actor.kind, { delivered: 1 });
+  for (const entry of entries) bump(entry.who, entry.source === "manual" ? "person" : "agent", { hours: entry.hours });
+  return [...contributionsByWho.values()].sort((a, b) => b.delivered - a.delivered || b.hours - a.hours);
+}
+
 export class MemoryMetrics extends MemoryCardTime {
-  private monthlyUsd: number | null = null;
+  private prices: Record<string, number> = {};
+
+  summarizeAway(since: string, until: string): AwaySummary {
+    const during = (at?: string) => at !== undefined && at >= since && at < until;
+    const summary = { delivered: 0, deliveredByAgents: 0, waitingOnYou: 0, waitingForReview: 0 };
+    for (const { project, cards, transitions } of this.records.values()) {
+      if (project.archivedAt) continue;
+      const { firstDelivered, lastEnteredCurrentStatus } = flowOf(transitions, cards);
+      for (const delivery of firstDelivered.values()) {
+        if (!during(delivery.at)) continue;
+        summary.delivered++;
+        if (delivery.actor.kind === "agent") summary.deliveredByAgents++;
+      }
+      const waiting = new Set<string>();
+      for (const card of cards.values()) {
+        if (card.status === "review" && during(lastEnteredCurrentStatus.get(card.id))) summary.waitingForReview++;
+        if (card.executor === "human" && needsPerson(card.status) && during(card.createdAt)) waiting.add(card.id);
+      }
+      for (const request of this.requests.list(project.id)) {
+        if (request.status === "open" && during(request.createdAt)) waiting.add(request.cardId);
+      }
+      summary.waitingOnYou += waiting.size;
+    }
+    return summary;
+  }
 
   async getValue(projectId: string, month: string): Promise<ValueView> {
     this.requireRecord(projectId);
+    const rowsOf = (m: string) => (projectId === SEEDED_PROJECT ? SEEDED_USAGE[monthsBack(m)] ?? [] : []);
     return {
       month,
-      current: { ...EMPTY_VALUE },
-      previous: { ...EMPTY_VALUE },
-      breakdown: { byCategory: [], byPhase: [], byModel: [] },
+      current: valueFiguresIn(rowsOf(month), this.prices),
+      previous: valueFiguresIn(rowsOf(shiftMonth(month, -1)), this.prices),
+      breakdown: breakdownIn(rowsOf(month)),
     };
   }
 
   async getSubscription(): Promise<Subscription> {
-    return { monthlyUsd: this.monthlyUsd };
+    return this.subscription();
   }
 
-  async setSubscription(monthlyUsd: number): Promise<Subscription> {
-    this.monthlyUsd = monthlyUsd;
-    return { monthlyUsd };
+  async setSubscription(monthlyUsd: number, provider = "claude-code"): Promise<Subscription> {
+    this.prices = { ...this.prices, [provider]: monthlyUsd };
+    return this.subscription();
+  }
+
+  private subscription(): Subscription {
+    return { monthlyUsd: this.prices["claude-code"] ?? null, prices: { ...this.prices } };
   }
 
   async getMetrics(projectId: string, query: { from: string; to: string } | { sprintId: string }): Promise<Metrics> {
+    await this.holds.get("getMetrics")?.promise;
+    this.count("getMetrics");
     const record = this.requireRecord(projectId);
     let from: string;
     let to: string;
@@ -122,7 +190,6 @@ export class MemoryMetrics extends MemoryCardTime {
     const { firstDelivered, firstDoing, firstReviewOrLater, lastEnteredCurrentStatus } = flowOf(record.transitions, byId);
 
     const deliveredEntries = [...firstDelivered.entries()].filter(([, v]) => inRange(v.at));
-    const delivered = deliveredEntries.length;
 
     const relevantTimeEntries = [...record.details.entries()]
       .filter(([cardId]) => cardIds.has(cardId))
@@ -146,22 +213,12 @@ export class MemoryMetrics extends MemoryCardTime {
       .map(([model, counts]) => ({ model, ...counts }))
       .sort((a, b) => b.tokensOut - a.tokensOut);
     const sumOf = (field: keyof TokenCounts) => models.reduce((sum, m) => sum + m[field], 0);
+    const deliveredIds = deliveredEntries.map(([cardId]) => cardId);
     const coverage = tokenCoverageIn(
-      deliveredEntries.map(([cardId]) => cardId),
+      deliveredIds,
       (cardId) => record.details.get(cardId)?.timeEntries ?? [],
       relevantTimeEntries,
     );
-
-    const contributionsByWho = new Map<string, ContributionMetric>();
-    const bump = (who: string, kind: "person" | "agent", delta: { delivered?: number; hours?: number }) => {
-      const entry = contributionsByWho.get(who) ?? { who, kind, delivered: 0, hours: 0 };
-      entry.delivered += delta.delivered ?? 0;
-      entry.hours += delta.hours ?? 0;
-      contributionsByWho.set(who, entry);
-    };
-    for (const [, v] of deliveredEntries) bump(v.actor.name, v.actor.kind, { delivered: 1 });
-    for (const entry of relevantTimeEntries) bump(entry.who, entry.source === "manual" ? "person" : "agent", { hours: entry.hours });
-    const contributions = [...contributionsByWho.values()].sort((a, b) => b.delivered - a.delivered || b.hours - a.hours);
 
     const categories = new Map<Category | null, Card[]>();
     for (const card of cards) categories.set(card.category, [...(categories.get(card.category) ?? []), card]);
@@ -200,7 +257,11 @@ export class MemoryMetrics extends MemoryCardTime {
 
     return {
       period: { from, to, sprintId },
-      delivered,
+      delivered: deliveredEntries.length,
+      productProgress: productProgressIn(
+        cards.filter((card) => card.status === "done" && inRange(lastEnteredCurrentStatus.get(card.id) ?? "")),
+        (id) => record.details.get(id)?.timeEntries ?? [],
+      ),
       hours: { total, imputed: total - manual, manual, refine, test, work: total - refine - test },
       tokens: {
         tokensIn: sumOf("tokensIn"),
@@ -211,7 +272,8 @@ export class MemoryMetrics extends MemoryCardTime {
         perDelivery: coverage.perDelivery,
       },
       tokenCoverage: coverage.view,
-      contributions,
+      quotaShare: sampleQuota(projectId, relevantTimeEntries, deliveredIds, byId),
+      contributions: contributionsIn(deliveredEntries, relevantTimeEntries),
       byCategory,
       longestOpen,
       reviewReturns: reviewReturnsIn(cards, record, inRange),

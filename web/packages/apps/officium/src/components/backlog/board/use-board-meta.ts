@@ -31,6 +31,10 @@ export function useBoardMeta({ projectId, repository, copy }: BoardMetaInput) {
   // changes its `changed_at` like any other column would. `undefined` is "not known yet": the
   // board never shows the whole backlog in the meantime (JAVA-1575).
   const [activeSprint, setActiveSprint] = useState<Sprint | null | undefined>(undefined);
+  // False until the facets, the lane and the sprint are known, from the copy or from the network.
+  // The project whose facets are known: an answer for a project left behind never marks this one loaded.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const loaded = loadedFor === projectId;
 
   // The copy paints first, in this render: once the copy has been read (`ready` or `none`, never
   // `waiting` or `reading`), once per account and project, before any request is sent. A copy
@@ -44,6 +48,7 @@ export function useBoardMeta({ projectId, repository, copy }: BoardMetaInput) {
     setAssignees(around?.projectMeta.assignees ?? []);
     setNeedsYou(around?.needsYou ?? []);
     setActiveSprint(around ? around.activeSprint : undefined);
+    setLoadedFor(around ? projectId : null);
   }
 
   /** What hangs off the cards, each part set as its own request answers; the copy is kept after. */
@@ -65,13 +70,14 @@ export function useBoardMeta({ projectId, repository, copy }: BoardMetaInput) {
         return sprint;
       }),
     ]);
+    setLoadedFor(projectId);
     if (repository.persistent && copy.accountId) {
       const around = { projectMeta: meta, needsYou: humanCards, activeSprint: active };
       void writeBoardAround(copy.accountId, projectId, around).catch(() => {});
     }
   }, [projectId, repository, copy.accountId]);
 
-  return { epics, tags, assignees, needsYou, activeSprint, loadAround };
+  return { epics, tags, assignees, needsYou, activeSprint, loaded, loadAround };
 }
 
 export type BoardMeta = ReturnType<typeof useBoardMeta>;

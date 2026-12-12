@@ -206,7 +206,7 @@ public class DocMoveService {
                 boolean isRoot = row.path().equals(from);
                 Integer kept = isRoot && !sameParent ? null : row.position();
                 DocNode moved = new DocNode(projectId, mapped, row.icon(), row.iconColor(), row.sortMode(), kept,
-                        row.version() + 1, now, row.fullWidth());
+                        row.version() + 1, now, row.fullWidth()).styledLike(row);
                 if (isRoot) {
                     rootRow = moved;
                 } else {
@@ -234,7 +234,7 @@ public class DocMoveService {
                 after.add(rootRow == null
                         ? new DocNode(projectId, target, null, null, DocSortMode.MANUAL, i, 1, now, false)
                         : new DocNode(projectId, target, rootRow.icon(), rootRow.iconColor(), rootRow.sortMode(), i,
-                                rootRow.version(), now, rootRow.fullWidth()));
+                                rootRow.version(), now, rootRow.fullWidth()).styledLike(rootRow));
                 continue;
             }
             DocNode existing = rows.stream().filter(row -> row.path().equals(sibling)).findFirst().orElse(null);

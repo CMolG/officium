@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button, Text } from "@javadaba/ui";
 
 import { formatDate } from "../../lib/backlog/format";
+import { useHideWho } from "../../lib/backlog/hide-who-context";
 import { roleLabel } from "../../lib/backlog/role-config";
 import { REVIEW_RETURN_REASONS } from "../../lib/backlog/review-returns";
 import { STATUS_CONFIG } from "../../lib/backlog/status-config";
@@ -14,6 +15,7 @@ const reasonLabel = (id: string) => REVIEW_RETURN_REASONS.find((r) => r.id === i
 
 /** One send-back of the log: where it went, when, who and why, and its findings behind a button. */
 export function SentBackEntry({ entry, detail }: { entry: ReviewReturn; detail: CardDetail }) {
+  const hideWho = useHideWho();
   const [shown, setShown] = useState(false);
   const findings = entry.commentId ? detail.comments.find((c) => c.id === entry.commentId) : undefined;
   return (
@@ -22,7 +24,9 @@ export function SentBackEntry({ entry, detail }: { entry: ReviewReturn; detail: 
         {STATUS_CONFIG[entry.from].label} → {STATUS_CONFIG[entry.to].label}
       </Text>
       <Text className="text-xs text-[color:var(--jd-muted)]">
-        {formatDate(entry.at)} · {entry.by.name}{entry.role ? ` as ${roleLabel(entry.role)}` : ""}
+        {formatDate(entry.at)}
+        {!hideWho && entry.by.name && ` · ${entry.by.name}`}
+        {entry.role && `${!hideWho && entry.by.name ? " as " : " · "}${roleLabel(entry.role)}`}
       </Text>
       <Text className="text-sm">{entry.reasons.map(reasonLabel).join(" · ")}</Text>
       {findings ? (

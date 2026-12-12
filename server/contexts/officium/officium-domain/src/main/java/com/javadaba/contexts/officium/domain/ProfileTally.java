@@ -103,12 +103,12 @@ public final class ProfileTally {
 
     public static View of(Input in, ProfileRecommendationSettings settings) {
         Map<UUID, List<PhaseRun>> runs = byCard(in.runs(), PhaseRun::cardId, PhaseRun::at);
-        Map<UUID, List<ReviewOutcome>> outcomes = byCard(in.outcomes(), ReviewOutcome::cardId, ReviewOutcome::at);
         Map<UUID, ReviewReturn> returns = new HashMap<>();
         in.returns().forEach(r -> returns.put(r.id(), r));
         Map<String, Acc> rows = new TreeMap<>();
         Map<CellKey, int[]> cells = new HashMap<>();
         Map<String, int[]> catches = new TreeMap<>();
+        Set<UUID> firstReviews = ReviewThroughput.firstReviews(in.outcomes());
         Set<UUID> named = new HashSet<>();
         in.defects().forEach(d -> named.add(d.originCardId()));
 
@@ -131,7 +131,7 @@ public final class ProfileTally {
             exitRun(runs, outcome)
                     .ifPresent(review -> catches.computeIfAbsent(modelOf(review), m -> new int[2])[0] += outcome
                             .ruleViolations().isEmpty() ? 0 : 1);
-            if (outcomes.get(outcome.cardId()).get(0) == outcome) {
+            if (firstReviews.contains(outcome.id())) {
                 boolean passed = outcome.verdict() == ReviewOutcome.Verdict.APPROVED;
                 acc.firstTime++;
                 acc.passedFirstTime += passed ? 1 : 0;
@@ -247,14 +247,14 @@ public final class ProfileTally {
         return last(runs, cardId, Status.DOING, at).or(() -> last(runs, cardId, Status.REFINE, at));
     }
 
-    private static Optional<PhaseRun> last(Map<UUID, List<PhaseRun>> runs, UUID cardId, Status from, Instant at) {
+    static Optional<PhaseRun> last(Map<UUID, List<PhaseRun>> runs, UUID cardId, Status from, Instant at) {
         return runs.getOrDefault(cardId, List.of()).stream()
                 .filter(run -> run.actorKind() == ActorKind.AGENT && run.from() == from && !run.at().isAfter(at))
                 .reduce((a, b) -> b);
     }
 
     /** The run kept by the review exit itself: the same card, leaving the same status at the same instant. */
-    private static Optional<PhaseRun> exitRun(Map<UUID, List<PhaseRun>> runs, ReviewOutcome outcome) {
+    static Optional<PhaseRun> exitRun(Map<UUID, List<PhaseRun>> runs, ReviewOutcome outcome) {
         return runs.getOrDefault(outcome.cardId(), List.of()).stream()
                 .filter(run -> run.actorKind() == ActorKind.AGENT && run.from() == outcome.from()
                         && run.at().equals(outcome.at()))

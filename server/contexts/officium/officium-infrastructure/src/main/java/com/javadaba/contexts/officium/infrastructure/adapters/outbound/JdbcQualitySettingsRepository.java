@@ -3,6 +3,7 @@ package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.PriorFailureSettings;
 import com.javadaba.contexts.officium.domain.ProfileRecommendationSettings;
+import com.javadaba.contexts.officium.domain.WritingSettings;
 import com.javadaba.contexts.officium.domain.ports.QualitySettingsRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -52,7 +53,132 @@ public class JdbcQualitySettingsRepository implements QualitySettingsRepository 
             + "set settings = settings - 'profileRecommendations', updated_at = ?, updated_by = cast(? as jsonb) "
             + "where project_id = ?";
 
+    private static final String READ_WRITING = "select (settings -> 'writing' ->> 'enabled')::boolean as enabled "
+            + "from officium_project_quality_settings where project_id = ? and settings -> 'writing' is not null";
+
+    private static final String UPSERT_WRITING = "insert into officium_project_quality_settings (project_id, settings, "
+            + "updated_at, updated_by) values (?, jsonb_build_object('writing', cast(? as jsonb)), ?, cast(? as jsonb)) "
+            + "on conflict (project_id) do update set settings = jsonb_set(officium_project_quality_settings.settings, "
+            + "'{writing}', cast(? as jsonb)), updated_at = excluded.updated_at, updated_by = excluded.updated_by";
+
+    private static final String RESET_WRITING = "update officium_project_quality_settings "
+            + "set settings = settings - 'writing', updated_at = ?, updated_by = cast(? as jsonb) where project_id = ?";
+
+    private static final String READ_HOLDOUT = "select coalesce((settings -> 'holdoutChecks' ->> 'enabled')::boolean, "
+            + "false) as enabled from officium_project_quality_settings where project_id = ?";
+
+    private static final String UPSERT_HOLDOUT = "insert into officium_project_quality_settings (project_id, settings, "
+            + "updated_at, updated_by) values (?, jsonb_build_object('holdoutChecks', cast(? as jsonb)), ?, "
+            + "cast(? as jsonb)) on conflict (project_id) do update set settings = jsonb_set(officium_project_quality_settings"
+            + ".settings, '{holdoutChecks}', cast(? as jsonb)), updated_at = excluded.updated_at, "
+            + "updated_by = excluded.updated_by";
+
+    private static final String READ_TESTABLE = "select coalesce((settings -> 'testablePlans' ->> 'enabled')::boolean, "
+            + "false) as enabled from officium_project_quality_settings where project_id = ?";
+
+    private static final String UPSERT_TESTABLE = "insert into officium_project_quality_settings (project_id, settings, "
+            + "updated_at, updated_by) values (?, jsonb_build_object('testablePlans', cast(? as jsonb)), ?, "
+            + "cast(? as jsonb)) on conflict (project_id) do update set settings = jsonb_set(officium_project_quality_settings"
+            + ".settings, '{testablePlans}', cast(? as jsonb)), updated_at = excluded.updated_at, "
+            + "updated_by = excluded.updated_by";
+
+    private static final String READ_EXHAUSTIVE = "select coalesce((settings -> 'exhaustiveReview' ->> 'enabled')::boolean, "
+            + "false) as enabled from officium_project_quality_settings where project_id = ?";
+
+    private static final String UPSERT_EXHAUSTIVE = "insert into officium_project_quality_settings (project_id, settings, "
+            + "updated_at, updated_by) values (?, jsonb_build_object('exhaustiveReview', cast(? as jsonb)), ?, "
+            + "cast(? as jsonb)) on conflict (project_id) do update set settings = jsonb_set(officium_project_quality_settings"
+            + ".settings, '{exhaustiveReview}', cast(? as jsonb)), updated_at = excluded.updated_at, "
+            + "updated_by = excluded.updated_by";
+
     private final DataSource dataSource;
+
+    @Override
+    public boolean exhaustiveReviewEnabled(UUID projectId) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(READ_EXHAUSTIVE)) {
+            statement.setObject(1, projectId);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() && rows.getBoolean("enabled");
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read the quality settings", ex);
+        }
+    }
+
+    @Override
+    public void saveExhaustiveReviewEnabled(UUID projectId, boolean enabled, Actor by, Instant at) {
+        String document = "{\"enabled\":" + enabled + "}";
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(UPSERT_EXHAUSTIVE)) {
+            statement.setObject(1, projectId);
+            statement.setString(2, document);
+            statement.setTimestamp(3, Timestamp.from(at));
+            statement.setString(4, OfficiumJson.writeActor(by));
+            statement.setString(5, document);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to save the quality settings", ex);
+        }
+    }
+
+    @Override
+    public boolean testablePlansEnabled(UUID projectId) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(READ_TESTABLE)) {
+            statement.setObject(1, projectId);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() && rows.getBoolean("enabled");
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read the quality settings", ex);
+        }
+    }
+
+    @Override
+    public void saveTestablePlansEnabled(UUID projectId, boolean enabled, Actor by, Instant at) {
+        String document = "{\"enabled\":" + enabled + "}";
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(UPSERT_TESTABLE)) {
+            statement.setObject(1, projectId);
+            statement.setString(2, document);
+            statement.setTimestamp(3, Timestamp.from(at));
+            statement.setString(4, OfficiumJson.writeActor(by));
+            statement.setString(5, document);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to save the quality settings", ex);
+        }
+    }
+
+    @Override
+    public boolean holdoutChecksEnabled(UUID projectId) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(READ_HOLDOUT)) {
+            statement.setObject(1, projectId);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() && rows.getBoolean("enabled");
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read the quality settings", ex);
+        }
+    }
+
+    @Override
+    public void saveHoldoutChecksEnabled(UUID projectId, boolean enabled, Actor by, Instant at) {
+        String document = "{\"enabled\":" + enabled + "}";
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(UPSERT_HOLDOUT)) {
+            statement.setObject(1, projectId);
+            statement.setString(2, document);
+            statement.setTimestamp(3, Timestamp.from(at));
+            statement.setString(4, OfficiumJson.writeActor(by));
+            statement.setString(5, document);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to save the quality settings", ex);
+        }
+    }
 
     public JdbcQualitySettingsRepository(DataSource dataSource) {
         this.dataSource = dataSource;
@@ -143,6 +269,50 @@ public class JdbcQualitySettingsRepository implements QualitySettingsRepository 
     public void resetProfileRecommendations(UUID projectId, Actor by, Instant at) {
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(RESET_PROFILE)) {
+            statement.setTimestamp(1, Timestamp.from(at));
+            statement.setString(2, OfficiumJson.writeActor(by));
+            statement.setObject(3, projectId);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to reset the quality settings", ex);
+        }
+    }
+
+    @Override
+    public Optional<WritingSettings> writing(UUID projectId) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(READ_WRITING)) {
+            statement.setObject(1, projectId);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next()
+                        ? Optional.of(WritingSettings.of(rows.getObject("enabled", Boolean.class)))
+                        : Optional.empty();
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read the quality settings", ex);
+        }
+    }
+
+    @Override
+    public void saveWriting(UUID projectId, WritingSettings settings, Actor by, Instant at) {
+        String document = String.format("{\"enabled\":%s}", settings.enabled());
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(UPSERT_WRITING)) {
+            statement.setObject(1, projectId);
+            statement.setString(2, document);
+            statement.setTimestamp(3, Timestamp.from(at));
+            statement.setString(4, OfficiumJson.writeActor(by));
+            statement.setString(5, document);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to save the quality settings", ex);
+        }
+    }
+
+    @Override
+    public void resetWriting(UUID projectId, Actor by, Instant at) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(RESET_WRITING)) {
             statement.setTimestamp(1, Timestamp.from(at));
             statement.setString(2, OfficiumJson.writeActor(by));
             statement.setObject(3, projectId);

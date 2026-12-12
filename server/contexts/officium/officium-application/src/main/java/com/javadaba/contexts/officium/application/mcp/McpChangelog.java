@@ -80,6 +80,28 @@ final class McpChangelog {
                                     mergedAt == null ? null : OfficiumMcpRegistry.instant(mergedAt)),
                             caller.actor()).entry();
                 }));
+        list.add(new McpOperation<>("projects.changelogClearing",
+                "Whether the board keeps one routine `ai` card, \"Clear the documentation changelog\", open while "
+                        + "changelog entries are pending, so the loop clears them without anyone asking. "
+                        + "Answers `{enabled, version, updatedAt}`. Off until set; `version` is what "
+                        + "projects.setChangelogClearing expects as `expectedVersion` (0: never set). Any member reads it.",
+                READ, SCOPE_READ,
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string()), List.of("projectId")),
+                Map.of("projectId", EX_PROJECT),
+                (caller, params) -> changelog.clearing().get(caller.accountId(),
+                        McpParams.uuid(params, "projectId"))));
+        list.add(new McpOperation<>("projects.setChangelogClearing",
+                "(Owner only) Turns changelog clearing on or off. On opens the clearing card at once when entries "
+                        + "are pending and keeps one open while any are (at most 15 entries per card). It never "
+                        + "gates Completed. `expectedVersion` is the `version` projects.changelogClearing returned.",
+                WRITE, SCOPE_WRITE,
+                McpSchemas.schema(Map.of("projectId", McpSchemas.string(), "enabled", McpSchemas.bool(),
+                        "expectedVersion", McpSchemas.integer()),
+                        List.of("projectId", "enabled", "expectedVersion")),
+                Map.of("projectId", EX_PROJECT, "enabled", true, "expectedVersion", 0),
+                (caller, params) -> changelog.clearing().set(caller.accountId(),
+                        McpParams.uuid(params, "projectId"), params.path("enabled").asBoolean(false),
+                        McpParams.integer(params, "expectedVersion", 0), caller.actor())));
         return list;
     }
 }

@@ -10,7 +10,8 @@ import { IconButton } from "./icon-button";
 import { Panel } from "./panel";
 import { UndoPhaseShape } from "./undo-phase-shape";
 import { Text } from "./text";
-import type { UndoNoticeController, UndoNoticeState } from "./use-undo-notice";
+import { DEFAULT_UNDO_LABELS as DEFAULT_LABELS, undoSentence, type UndoNoticeLabels } from "./undo-notice.shared";
+import type { UndoNoticeController } from "./use-undo-notice";
 
 /*
  * UndoNotice — the system's answer to "are you sure?" for what can be put back (JAVA-1296).
@@ -27,14 +28,7 @@ import type { UndoNoticeController, UndoNoticeState } from "./use-undo-notice";
  * own.
  */
 
-export interface UndoNoticeLabels {
-  undo: string;
-  undoing: string;
-  retry: string;
-  dismiss: string;
-}
-
-const DEFAULT_LABELS: UndoNoticeLabels = { undo: "Undo", undoing: "Undoing…", retry: "Try again", dismiss: "Dismiss" };
+export type { UndoNoticeLabels };
 
 export interface UndoNoticeProps {
   controller: UndoNoticeController;
@@ -42,14 +36,6 @@ export interface UndoNoticeProps {
   material?: "none" | "raised";
   labels?: Partial<UndoNoticeLabels>;
   className?: string;
-}
-
-function sentenceOf(state: UndoNoticeState | null): string {
-  if (!state) return "";
-  if (state.phase === "undone") return state.offer.undone;
-  if (state.phase === "undoing") return state.offer.undoing ?? state.offer.message;
-  if (state.phase === "failed") return state.error ?? "";
-  return state.offer.message;
 }
 
 /**
@@ -73,7 +59,7 @@ export function UndoNotice({ controller, material = "none", labels, className }:
   const wrapper = React.useRef<HTMLDivElement>(null);
   const dismissButton = React.useRef<HTMLButtonElement>(null);
   const focusWasInside = React.useRef(false);
-  const spoken = useSpoken(sentenceOf(state), state?.id);
+  const spoken = useSpoken(undoSentence(state), state?.id);
 
   const phase = state?.phase;
   const busy = phase === "undoing";

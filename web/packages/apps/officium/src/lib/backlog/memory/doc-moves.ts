@@ -1,7 +1,7 @@
 import type { DocBacklinks, DocMoveInput, DocMoveResult, DocPage, DocPageSummary, DocTreeNode, VersionConflict } from "../types";
 import { ancestorsOf, buildDocTree, findNode, depthOf, type DocNodeRow } from "../../docs/doc-tree";
 import { isVisibleDoc, summaryOf } from "../../docs/doc-lifecycle";
-import { CHANGELOG_PATH, TEST_HISTORY_PATH, isBuiltinDocPath } from "../../docs/doc-path";
+import { CAPABILITY_EXECUTIONS_PATH, CHANGELOG_PATH, TEST_HISTORY_PATH, isBuiltinDocPath } from "../../docs/doc-path";
 import { docRefs } from "../../docs/doc-links";
 import { ApiError } from "../api-error";
 import { YOU } from "../memory-seed";
@@ -37,7 +37,7 @@ export class MemoryDocMoves extends MemoryDocLifecycle {
     const pages = [...record.docs.values()].filter((page) => atOrUnder(page.path, from) && isVisibleDoc(page, YOU.accountId));
     const remap = (path: string) => (path === from ? to : `${to}${path.slice(from.length)}`);
     for (const target of [to, ...pages.map((page) => remap(page.path))]) {
-      if (target === CHANGELOG_PATH || target === TEST_HISTORY_PATH) {
+      if (target === CHANGELOG_PATH || target === TEST_HISTORY_PATH || target === CAPABILITY_EXECUTIONS_PATH) {
         throw new ApiError("reserved_doc_path", `"${target}" is where the web shows a built-in view: give the page another path`, 400);
       }
       if (depthOf(target) > MAX_DEPTH || target.length > MAX_LENGTH) {

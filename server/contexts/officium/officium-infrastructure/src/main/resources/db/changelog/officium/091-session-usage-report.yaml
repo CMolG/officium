@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # JAVA-2603: the highest usage report each session sent, so a stale or out-of-order report never replaces a newer
+  # one, and how many of its tracks carry usage the transcript did not record (pending until reconciled).
+  # Expand only: one new table the previous release ignores.
+  - changeSet:
+      id: 091-session-usage-report
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_session_usage_report (
+                session_ref text primary key,
+                seq bigint not null,
+                unknown_tracks integer not null default 0,
+                reported_at timestamptz not null
+              );
+              create index if not exists officium_session_usage_report_pending
+                on officium_session_usage_report (reported_at) where unknown_tracks > 0;

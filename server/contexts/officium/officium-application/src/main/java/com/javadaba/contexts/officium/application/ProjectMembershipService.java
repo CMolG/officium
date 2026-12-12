@@ -90,7 +90,7 @@ public class ProjectMembershipService {
     public MemberView invite(UUID callerAccountId, UUID projectId, String email, Role role, Actor actor) {
         ProjectAccessGuard.Access access = guard.requireAtLeast(projectId, callerAccountId, Role.OWNER);
         AccountDirectory.Found found = resolveUnambiguousAccount(email);
-        if (access.project().ownerAccountId().equals(found.accountId())) {
+        if (guard.roleOf(access.project(), found.accountId()).filter(Role.OWNER::equals).isPresent()) {
             throw OfficiumException.conflict("already_owner", "That account already owns the project");
         }
         if (members.find(projectId, found.accountId()).isPresent()) {
@@ -99,6 +99,7 @@ public class ProjectMembershipService {
         collaboratorQuota.requireRoomFor(access.project().ownerAccountId(), List.of(found.accountId()));
         Instant now = Instant.now(clock);
         ProjectMember saved = members.insert(new ProjectMember(projectId, found.accountId(), role, now));
+        collaboratorQuota.peopleChanged(access.project().ownerAccountId());
         activity.record(projectId, null, null, actor, "member.added", found.email() + " invited as " + role.wire(),
                 now);
         activity.publish("member.changed", projectId, null, null, null, actor, now);
@@ -119,10 +120,11 @@ public class ProjectMembershipService {
     }
 
     public void remove(UUID callerAccountId, UUID projectId, UUID targetAccountId, Actor actor) {
-        guard.requireAtLeast(projectId, callerAccountId, Role.OWNER);
+        ProjectAccessGuard.Access access = guard.requireAtLeast(projectId, callerAccountId, Role.OWNER);
         members.find(projectId, targetAccountId)
                 .orElseThrow(() -> OfficiumException.notFound("member_not_found", "No such member"));
         members.remove(projectId, targetAccountId);
+        collaboratorQuota.peopleChanged(access.project().ownerAccountId());
         readingHistory.forgetLeavers(List.of(projectId), List.of(targetAccountId));
         Instant now = Instant.now(clock);
         activity.record(projectId, null, null, actor, "member.removed", "Member removed", now);

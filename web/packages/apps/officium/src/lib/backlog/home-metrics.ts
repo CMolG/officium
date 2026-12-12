@@ -1,46 +1,66 @@
+import { apiFetch } from "@javadaba/sdk/platform";
+import { getBacklogRepository } from "./get-repository";
+import { isFinished } from "./link-lists";
+import { usesMemoryBackend } from "./backend-scope";
+
 /**
- * What the projects home measures across projects and per project (Off-Home, "A dashboard, not a list"; the
- * owner decided the page is the entry point, so it shows more). The API serves none of these figures yet, so
- * each is one typed function that answers "unavailable" (`null`), and the page draws only what it was given:
- * never a number the server did not send.
+ * What the projects home measures across projects and per project (Off-Home, "A dashboard, not a list"), served by
+ * `GET /metrics/home` and `GET /projects/glance` (card://JAVA-1927). A figure the server could not measure is
+ * `null`, and the page draws only what it was given: never a number nobody measured.
  */
 
-/** The four figures that need a measurement; "Waiting on you" is counted from what the page already loaded. */
+/** Measurements across projects. Null means the backend has no measurement. */
 export interface HomeFigures {
-  /** Cards that reached Completed in the last seven days, and last week's for the delta. */
-  doneThisWeek: { count: number; lastWeek: number } | null;
-  /** Median days from To do to Deploy. */
-  cycleDays: number | null;
-  /** Share of this week's cards done by agents, 0..100. */
-  doneByAgents: number | null;
+  /** Cards delivered in the last seven days, and the seven days before for the delta. */
+  doneThisWeek: number | null;
+  doneLastWeek: number | null;
+  /** Median days from a card's first Doing to its delivery, over the last 30 days. */
+  cycleTimeDays: number | null;
+  /** Share of this week's deliveries made by agents, 0..100. */
+  agentShare: number | null;
   /** Hours logged in the active sprints, all projects. */
-  hoursLogged: number | null;
+  hoursThisSprint: number | null;
+  waitingOnYou: number | null;
 }
 
-/**
- * TODO(backend): `GET /metrics/home` returning `HomeFigures` for the caller's projects (done this week against
- * last, median cycle time To do to Deploy, the agents' share of done cards, hours logged this sprint). Until it
- * exists the page shows the one figure it can count itself.
- */
-export async function loadHomeFigures(): Promise<HomeFigures> {
-  return { doneThisWeek: null, cycleDays: null, doneByAgents: null, hoursLogged: null };
-}
-
-/** A project's tile glance: the sprint's progress, what is in progress and in review, the last seven days. */
+/** A project's tile glance: the sprint's progress, and what is in progress and in review. */
 export interface ProjectGlance {
   /** 0..100, null with no active sprint. */
   sprintPercent: number | null;
+  working: number;
   doing: number;
   review: number;
-  /** Cards done on each of the last seven days, oldest first. */
-  doneLast7Days: number[];
 }
 
-/**
- * TODO(backend): `GET /projects/glance` returning `ProjectGlance` by project id: the active sprint's percent
- * done, the counts in In progress and Review, and cards done per day for seven days. A project missing from the
- * answer is "not served": its tile then shows its name, key and last update only.
- */
-export async function loadProjectGlances(_projectIds: readonly string[]): Promise<Record<string, ProjectGlance>> {
-  return {};
+async function get<T>(path: string): Promise<T> {
+  const res = await apiFetch(`/api/officium/v1${path}`);
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** The demo measures no history, so it has no figures to show; its tiles are computed from its own cards. */
+const NO_FIGURES: HomeFigures = { doneThisWeek: null, doneLastWeek: null, cycleTimeDays: null, agentShare: null, hoursThisSprint: null, waitingOnYou: null };
+
+export async function loadHomeFigures(): Promise<HomeFigures> {
+  return usesMemoryBackend() ? NO_FIGURES : get<HomeFigures>("/metrics/home");
+}
+
+async function memoryGlance(projectId: string): Promise<ProjectGlance> {
+  const repository = getBacklogRepository();
+  const [page, active] = await Promise.all([repository.listCards(projectId), repository.listSprints(projectId, "active")]);
+  const inSprint = page.items.filter((c) => c.sprintId === active[0]?.id);
+  const percent = active.length === 0 || inSprint.length === 0 ? null : Math.round((100 * inSprint.filter((c) => isFinished(c.status)).length) / inSprint.length);
+  return {
+    sprintPercent: percent,
+    working: page.items.filter((c) => c.runState === "running").length,
+    doing: page.items.filter((c) => c.status === "doing").length,
+    review: page.items.filter((c) => c.status === "review").length,
+  };
+}
+
+/** By project id; a project missing from the answer is "not served" and its tile shows its name, key and update only. */
+export async function loadProjectGlances(projectIds: readonly string[]): Promise<Record<string, ProjectGlance>> {
+  if (!usesMemoryBackend()) return get<Record<string, ProjectGlance>>("/projects/glance");
+  const glances = await Promise.all(projectIds.map(memoryGlance));
+  return Object.fromEntries(projectIds.map((id, i) => [id, glances[i]]));
 }

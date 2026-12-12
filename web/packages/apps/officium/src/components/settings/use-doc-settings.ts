@@ -63,7 +63,37 @@ export function useDocSettings(projectId: string) {
     }
   }
 
+  /** Switches the colour profile of the automatic icons; the API re-colours the rules-chosen nodes in the same call (JAVA-1767). */
+  async function saveCulture(iconCulture: "western" | "chinese") {
+    if (!settings || settings.iconCulture === iconCulture) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      setSettings(await repository.updateDocSettings(projectId, { iconCulture, expectedVersion: settings.version }));
+    } catch (err) {
+      setSaveError(messageOf(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Saves the frontmatter policy (the mode, or the tag vocabulary) at once; the API validates both (JAVA-2244). */
+  async function savePolicy(change: { agentFrontmatter?: "warn" | "refuse"; tagVocabulary?: string[] }) {
+    if (!settings) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      setSettings(await repository.updateDocSettings(projectId, { ...change, expectedVersion: settings.version }));
+    } catch (err) {
+      setSaveError(messageOf(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return {
+    saveCulture,
+    savePolicy,
     project, settings, loadError, roleError, shortens, days, setDays, saving, saved, saveError, valid, unchanged, isOwner, save,
     retry: () => setAttempt((n) => n + 1),
     markEdited: (value: string) => {

@@ -4,7 +4,7 @@ import { JavadabaLockup, JavadabaMark } from "@javadaba/brand";
 import { cn } from "../lib/cn";
 import { AnimationsSwitch } from "../motion/animations-switch";
 import { FooterColumn } from "./footer-column";
-import { JAVADABA_LINKS, type ProductNavLink } from "./javadaba-links";
+import { COMPANY_LEGAL_LINKS, JAVADABA_LINKS, type ProductNavLink } from "./javadaba-links";
 import { ProductSeal } from "./product-seal";
 import { JAVADABA_SOCIAL, SocialGlyph, socialLabel, type ProductSocialLink } from "./social-glyph";
 import { Text } from "./text";
@@ -32,7 +32,7 @@ export interface ProductFooterProps {
   tagline?: string;
   /** The product's own column: its name over its links ("Tributa": Facturas, Clientes, Ayuda). */
   nav?: { title: string; links: readonly ProductNavLink[] };
-  /** The PRODUCT's legal links: terms, privacy. Drawn in a "Legal" column. */
+  /** The product's own legal items, drawn in the "Legal" column after Privacy and Terms, which are always there; a same-href item relabels one. */
   legal?: readonly ProductNavLink[];
   /** The legal column's title. Defaults to "Legal". */
   legalTitle?: string;
@@ -68,6 +68,12 @@ export interface ProductFooterProps {
 
 const BAND = "mx-auto w-full max-w-7xl px-4 sm:px-6";
 
+/** Privacy and Terms first (a same-href product item relabels one in place), then the product's other items. */
+function legalLinks(legal: readonly ProductNavLink[] = []): readonly ProductNavLink[] {
+  const defaults = COMPANY_LEGAL_LINKS.map((link) => legal.find((item) => item.href === link.href) ?? link);
+  return [...defaults.map((link) => ({ ...link, plain: true })), ...legal.filter((item) => !COMPANY_LEGAL_LINKS.some((link) => link.href === item.href))];
+}
+
 export function ProductFooter({
   brand,
   wordmark,
@@ -89,7 +95,6 @@ export function ProductFooter({
 }: ProductFooterProps) {
   const signedYear = year ?? new Date().getFullYear();
   const socials = social && social.length > 0 ? social : null;
-  const hasLegal = Boolean(legal && legal.length > 0) || Boolean(consent);
 
   return (
     <footer className={cn("mt-auto border-t border-[color:var(--jd-line)] bg-[color:var(--jd-page)]", className)}>
@@ -109,7 +114,7 @@ export function ProductFooter({
           )}
           {tagline && <p className="m-0 text-sm leading-relaxed text-[color:var(--jd-muted)]">{tagline}</p>}
           {note && (
-            <p aria-hidden className="m-0 mt-2 -rotate-2 font-[family-name:var(--font-jd-hand)] text-3xl leading-none text-[color:var(--jd-muted)]">
+            <p aria-hidden className="m-0 mx-1 my-2 -rotate-2 font-[family-name:var(--font-jd-hand)] text-3xl leading-none text-[color:var(--jd-muted)]">
               {note}
             </p>
           )}
@@ -119,9 +124,7 @@ export function ProductFooter({
           {nav && nav.links.length > 0 && (
             <FooterColumn title={nav.title} links={nav.links} linkAs={LinkAs} lang={lang} />
           )}
-          {hasLegal && (
-            <FooterColumn title={legalTitle} links={legal ?? []} linkAs={LinkAs} lang={lang} after={consent} />
-          )}
+          <FooterColumn title={legalTitle} links={legalLinks(legal)} linkAs={LinkAs} lang={lang} after={consent} />
           <FooterColumn title={linksTitle} links={links} linkAs={LinkAs} />
         </div>
       </div>

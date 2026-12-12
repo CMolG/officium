@@ -1,5 +1,6 @@
 package com.javadaba.contexts.officium.infrastructure.adapters.outbound;
 
+import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.CardAttachment;
 import com.javadaba.contexts.officium.domain.ports.CardAttachmentRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -15,14 +16,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/** A card's files (JAVA-3090: bytes on our server; JDB-242's rows keep a machine path). No list reads {@code data}. */
 @ApplicationScoped
 public class JdbcCardAttachmentRepository implements CardAttachmentRepository {
 
-    private static final String SELECT = "select id, card_id, name, size, content_type, path, created_at "
-            + "from officium_card_attachment";
+    private static final String SELECT = "select id, card_id, name, size, content_type, path, created_at, "
+            + "data is not null as stored, stored_bytes, width, height from officium_card_attachment";
 
     private static final String INSERT_SQL = "insert into officium_card_attachment (id, card_id, name, size, "
             + "content_type, path, created_at) values (?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String INSERT_STORED_SQL = "insert into officium_card_attachment (id, card_id, name, size, "
+            + "content_type, path, created_at, data, stored_bytes, width, height, sha256, created_by) "
+            + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb))";
 
     private final DataSource dataSource;
 
@@ -39,6 +45,24 @@ public class JdbcCardAttachmentRepository implements CardAttachmentRepository {
             return attachment;
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to insert attachment", ex);
+        }
+    }
+
+    @Override
+    public CardAttachment insertStored(CardAttachment attachment, byte[] data, String sha256, Actor createdBy) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(INSERT_STORED_SQL)) {
+            bindInsert(statement, attachment);
+            statement.setBytes(8, data);
+            statement.setLong(9, data.length);
+            statement.setInt(10, attachment.width());
+            statement.setInt(11, attachment.height());
+            statement.setString(12, sha256);
+            statement.setString(13, OfficiumJson.writeActor(createdBy));
+            statement.executeUpdate();
+            return attachment;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to store attachment " + attachment.name(), ex);
         }
     }
 
@@ -83,6 +107,21 @@ public class JdbcCardAttachmentRepository implements CardAttachmentRepository {
     }
 
     @Override
+    public Optional<byte[]> readData(UUID cardId, UUID attachmentId) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(
+                        "select data from officium_card_attachment where card_id = ? and id = ? and data is not null")) {
+            statement.setObject(1, cardId);
+            statement.setObject(2, attachmentId);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getBytes(1)) : Optional.empty();
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to read attachment " + attachmentId, ex);
+        }
+    }
+
+    @Override
     public List<CardAttachment> listByCard(UUID cardId) {
         List<CardAttachment> result = new ArrayList<>();
         try (Connection connection = dataSource.getConnection();
@@ -116,6 +155,7 @@ public class JdbcCardAttachmentRepository implements CardAttachmentRepository {
     private static CardAttachment map(ResultSet rs) throws SQLException {
         return new CardAttachment(rs.getObject("id", UUID.class), rs.getObject("card_id", UUID.class),
                 rs.getString("name"), rs.getLong("size"), rs.getString("content_type"),
-                rs.getString("path"), rs.getTimestamp("created_at").toInstant());
+                rs.getString("path"), rs.getTimestamp("created_at").toInstant(), rs.getBoolean("stored"),
+                rs.getLong("stored_bytes"), rs.getInt("width"), rs.getInt("height"));
     }
 }

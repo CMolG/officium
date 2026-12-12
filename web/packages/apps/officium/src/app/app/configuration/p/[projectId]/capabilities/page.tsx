@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
-import { ConfigPendingView } from "@/components/configuration/ConfigPendingView";
+import { CapabilitiesView } from "@/components/configuration/capabilities/CapabilitiesView";
 
 export const metadata: Metadata = {
   title: "Officium — Capabilities",
 };
 
-export default function CapabilitiesPage() {
-  return <ConfigPendingView section="capabilities" />;
+export default async function CapabilitiesPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  return <CapabilitiesView projectId={projectId} />;
 }

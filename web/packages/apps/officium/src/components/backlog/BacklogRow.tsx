@@ -3,7 +3,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-import { Select, Text } from "@javadaba/ui";
+import { Select } from "@javadaba/ui";
 
 import { FIELD_SELECT } from "../../lib/field-select";
 import type { BoardCard } from "../../lib/backlog/board-copy";
@@ -23,10 +23,6 @@ export function BacklogRow({
   onMove: (target: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
-  // An epic may only go back to the backlog (JAVA-290); in the backlog it has nowhere to go, so the
-  // row says why instead of offering a move the API refuses.
-  const isEpic = card.category === "epic";
-  const options = isEpic ? moveOptions.filter((o) => o.value === "sprint:backlog") : moveOptions;
   return (
     // The card, then its "Move to…" under it on a phone: side by side, the select took a third of
     // the width and the card's title wrapped a word per line (JAVA-59).
@@ -44,21 +40,15 @@ export function BacklogRow({
           {...listeners}
         />
       </div>
-      {options.length > 0 ? (
+      {moveOptions.length > 0 && (
         <Select
           aria-label={`Move ${card.key} to…`}
           value={null}
           placeholder="Move to…"
           onChange={onMove}
-          options={options}
+          options={moveOptions}
           className={`${FIELD_SELECT} sm:w-32 sm:shrink-0`}
         />
-      ) : (
-        isEpic && (
-          <Text className="text-xs text-[color:var(--jd-muted)] sm:w-32 sm:shrink-0">
-            Epics aren&apos;t planned: their children are
-          </Text>
-        )
       )}
     </div>
   );

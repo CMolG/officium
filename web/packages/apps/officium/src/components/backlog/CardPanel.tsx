@@ -9,6 +9,7 @@ import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { AgentWork, Assignee, CardDetail } from "../../lib/backlog/types";
 import { cardPath } from "../../lib/backlog/search-links";
 import { useCardPip } from "../../lib/shell/use-card-pip";
+import { HeaderEpicLink } from "./HeaderEpicLink";
 import { CardMain } from "./task-modal/CardMain";
 import { CardEndActions } from "./task-modal/CardEndActions";
 import { RejectionBanner } from "./task-modal/RejectionBanner";
@@ -60,6 +61,7 @@ export function CardPanel({ projectId, repository, detail, panel, projectAssigne
     <div className="flex min-h-0 flex-1 flex-col">
       <TaskModalHeader
         detail={detail}
+        epicLink={surface === "dialog" ? <HeaderEpicLink projectId={projectId} detail={detail} cards={linkable} surface="dialog" onOpenOther={onOpenOther} /> : undefined}
         surface={surface}
         pagePath={cardPath(projectId, detail.key)}
         isEditing={isEditing}
@@ -111,7 +113,7 @@ export function CardPanel({ projectId, repository, detail, panel, projectAssigne
         </div>
       )}
 
-      <div data-testid="card-body" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5 md:flex-row">
+      <div data-card-scroll="" data-testid="card-body" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5 md:flex-row">
         <CardMain
           projectId={projectId}
           repository={repository}
@@ -138,6 +140,7 @@ export function CardPanel({ projectId, repository, detail, panel, projectAssigne
           sprint={sprint}
           setTimeTrackingOpen={setTimeTrackingOpen}
           cards={linkable}
+          onChanged={onChanged}
         />
       </div>
 

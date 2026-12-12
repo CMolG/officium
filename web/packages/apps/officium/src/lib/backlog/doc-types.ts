@@ -100,14 +100,7 @@ export interface DocStorageFigures {
   commentsBytes: number;
 }
 
-/** The project's documentation settings (JAVA-794). Only the owner changes them. */
-export interface DocSettings {
-  historyDays: number;
-  version: number;
-  updatedBy: Actor | null;
-  updatedAt: string | null;
-  storage: DocStorageFigures;
-}
+export type { DocSettings, DocSettingsInput } from "./doc-settings-types";
 
 export type DocPresenceState = "viewing" | "editing";
 
@@ -268,6 +261,16 @@ export interface DocStar {
 export interface DocStarInput {
   kind?: DocStar["kind"];
   position?: number;
+}
+
+/** One page or collection the caller watches (JAVA-814): an edit or a comment on it reaches their inbox. `path` is where
+ *  it sits now; `reason` says how it began. */
+export interface DocSubscription {
+  kind: "page" | "collection";
+  path: string;
+  name: string;
+  reason: "manual" | "mention" | "reply" | "comment";
+  createdAt: string;
 }
 
 /** A page the caller opened, with when (`GET …/docs:recent`, newest first, at most 50). */

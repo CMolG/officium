@@ -4,12 +4,13 @@ import { useCallback, useMemo, useState } from "react";
 import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 
-import { Button, Text } from "@javadaba/ui";
+import { Button, LoadingRegion, Skeleton } from "@javadaba/ui";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
 import { useBoardSensors } from "../../lib/backlog/dnd-sensors";
 import { isConflict, type Sprint } from "../../lib/backlog/types";
 import { matchesSearch } from "../../lib/backlog/card-search";
+import { cardsByKey, effectiveSprintId } from "../../lib/backlog/effective-sprint";
 import { useBacklogSearch } from "../../lib/backlog/use-backlog-search";
 import { lazy, Suspense } from "react";
 import { EpicResolverProvider } from "./EpicBadge";
@@ -20,7 +21,10 @@ import { ConfirmDeleteSprint } from "./ConfirmDeleteSprint";
 import { BACKLOG_BLOCK, useFoldedSprints } from "../../lib/backlog/folded-sprints";
 import { SprintSection } from "./SprintSection";
 import { CreateSprintDialog, EditSprintDialog, StartSprintDialog, CompleteSprintDialog } from "./SprintDialogs";
+import { BacklogSectionsSkeleton } from "./skeletons/BacklogSectionsSkeleton";
 import { isFinished, useBacklogData } from "./use-backlog-data";
+import { useThroughput } from "./use-throughput";
+import { fitNotice } from "../../lib/backlog/forecast";
 import { useIdlePrefetch } from "./board/use-idle-prefetch";
 
 // The card detail carries the rich-text editor (JAVA-1647): it loads when a card opens, not with the Backlog.
@@ -30,10 +34,6 @@ const BacklogCardDetail = lazy(() => import("./BacklogCardDetail").then((m) => (
 const prefetchCardDetail = () => {
   void import("./BacklogCardDetail");
 };
-
-/** JAVA-290, the API's `epic_not_plannable` said before it is asked: a sprint holds an epic's children. */
-const epicNotPlannable = (key: string) =>
-  `${key} is an epic, and epics aren't planned into a sprint: plan its children, which carry its badge.`;
 
 /**
  * Sprint planning (JAVA-54): the active sprint on top, planned sprints in `order`, then the
@@ -58,21 +58,21 @@ export function BacklogView({ projectId }: { projectId: string }) {
   const [completeSprint, setCompleteSprint] = useState<Sprint | null>(null);
   const [deleteSprint, setDeleteSprint] = useState<Sprint | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const rate = useThroughput(projectId, repository, (sprints?.length ?? 0) > 0);
 
   const activeSprint = sprints?.find((s) => s.state === "active") ?? null;
   const plannedSprints = sprints?.filter((s) => s.state === "planned").sort((a, b) => a.order - b.order) ?? [];
 
-  const cardsIn = useCallback((sprintId: string | null) => (cards ?? []).filter((c) => c.sprintId === sprintId).sort((a, b) => a.rank - b.rank), [cards]);
+  const byKey = useMemo(() => cardsByKey(cards ?? []), [cards]);
+  const cardsIn = useCallback((sprintId: string | null) => (cards ?? []).filter((c) => effectiveSprintId(c, byKey) === sprintId).sort((a, b) => a.rank - b.rank), [cards, byKey]);
   // What the search box lets through, per block: the drop positions below still count every card.
   const shownIn = (sprintId: string | null) => cardsIn(sprintId).filter((c) => matchesSearch(c, query));
 
   async function moveCard(cardId: string, targetSprintId: string | null, position: number) {
     const card = (cards ?? []).find((c) => c.id === cardId);
     if (!card) return;
-    if (card.category === "epic" && targetSprintId !== null) {
-      setError(epicNotPlannable(card.key));
-      return;
-    }
+    setNotice(fitNotice(sprints, targetSprintId, [...cardsIn(targetSprintId).filter((c) => c.id !== cardId), card], rate));
     const result = await repository.setCardSprint(projectId, cardId, { expectedVersion: card.version, sprintId: targetSprintId, position });
     if (isConflict(result)) setError("That card changed elsewhere -- reload to see the latest.");
     await refresh();
@@ -109,10 +109,11 @@ export function BacklogView({ projectId }: { projectId: string }) {
   if (!project || !sprints || !cards) {
     return (
       <div className="officium-rise mx-auto flex min-h-full w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
-        <BacklogTitleRow projectId={projectId} project={project} />
-        <div className="flex flex-1 flex-row items-center justify-center text-sm text-[color:var(--jd-muted)]">
-          <Text>Loading the backlog…</Text>
-        </div>
+        <BacklogTitleRow projectId={projectId} project={project}>
+          <Skeleton shape="block" className="ml-auto h-8 w-32" />
+        </BacklogTitleRow>
+        <Skeleton shape="block" className="h-11 w-full" />
+        <LoadingRegion loading label="Loading the backlog…" fallback={<BacklogSectionsSkeleton />} />
       </div>
     );
   }
@@ -139,6 +140,8 @@ export function BacklogView({ projectId }: { projectId: string }) {
           {error ?? loadError}
         </p>
       )}
+
+      {notice && <p role="status" className="text-sm font-medium text-[color:var(--jd-muted)]">{notice}</p>}
 
       {isEmpty ? (
         <div className="flex flex-col items-center gap-3 rounded-[var(--radius-jd-lg)] border border-dashed border-[color:var(--jd-line)] px-6 py-16 text-center">
@@ -172,6 +175,7 @@ export function BacklogView({ projectId }: { projectId: string }) {
                 onEdit={() => setEditSprint(activeSprint)}
                 folded={folded.has(activeSprint.id)}
                 onToggleFold={() => toggleFold(activeSprint.id)}
+                rate={rate}
               />
             )}
             {plannedSprints.map((sprint) => (
@@ -188,6 +192,7 @@ export function BacklogView({ projectId }: { projectId: string }) {
                 startDisabledReason={activeSprint ? `${activeSprint.name} is already active. Complete it first.` : null}
                 folded={folded.has(sprint.id)}
                 onToggleFold={() => toggleFold(sprint.id)}
+                rate={rate}
               />
             ))}
             <SprintSection

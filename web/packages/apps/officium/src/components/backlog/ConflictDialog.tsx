@@ -15,6 +15,7 @@ export interface ConflictInfo {
   current: Card;
   /** Re-issues the SAME write, now targeting `current.version`. */
   onKeepMine: () => void | Promise<void>;
+  onUseTheirs?: () => void;
 }
 
 /**
@@ -39,9 +40,9 @@ export function ConflictDialog({ info, onClose }: { info: ConflictInfo; onClose:
             {info.current.key}: {info.current.title}
           </p>
           <p className="mt-1 flex flex-row items-center gap-1 text-xs text-[color:var(--jd-muted)]">
-            {info.current.updatedBy.kind === "agent" ? <Bot size={11} aria-hidden="true" /> : <UserRound size={11} aria-hidden="true" />}
-            Updated {formatDate(info.current.updatedAt.slice(0, 10))} by{" "}
-            {info.current.updatedBy.kind === "agent" ? info.current.updatedBy.agentName : info.current.updatedBy.name}
+            {info.current.updatedBy?.kind === "agent" ? <Bot size={11} aria-hidden="true" /> : <UserRound size={11} aria-hidden="true" />}
+            Updated {formatDate(info.current.updatedAt.slice(0, 10))}
+            {info.current.updatedBy?.name && <> by {info.current.updatedBy.agentName ?? info.current.updatedBy.name}</>}
           </p>
         </div>
 
@@ -51,7 +52,10 @@ export function ConflictDialog({ info, onClose }: { info: ConflictInfo; onClose:
         </p>
 
         <DialogFooter className="border-t border-[color:var(--jd-line)] pt-4">
-          <Button type="button" register="ui" variant="outline" onClick={onClose}>
+          <Button type="button" register="ui" variant="outline" onClick={() => {
+            info.onUseTheirs?.();
+            onClose();
+          }}>
             Use their version
           </Button>
           <Button

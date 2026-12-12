@@ -13,11 +13,11 @@ public final class IntegrationGateEvaluation {
     private IntegrationGateEvaluation() {
     }
 
-    /** An open agent card of the active sprint waiting on cards in Deploy. */
+    /** An open agent card of the active sprint that a merge of {@code blockers}, its cards in Deploy, would free. */
     public record Held(String key, Priority priority, List<String> blockers) {
     }
 
-    /** What the database says: the held cards, the open Deploy cards, and whether {@code cards.next} has a card. */
+    /** What the board says: the held cards, the open Deploy cards, and whether the loop has anything else to work. */
     public record Facts(List<Held> held, List<String> deployKeys, boolean nextAvailable) {
     }
 

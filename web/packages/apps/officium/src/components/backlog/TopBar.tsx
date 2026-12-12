@@ -32,6 +32,7 @@ export interface TopBarProps {
   onToggleStatuses: (values: Status[]) => void;
   activePriorities: Priority[];
   onTogglePriorities: (values: Priority[]) => void;
+  facetsLoaded?: boolean;
   epics: string[];
   epicFilter: string;
   onEpicFilter: (value: string) => void;
@@ -51,8 +52,8 @@ export interface TopBarProps {
   onToggleBlockedOnly: () => void;
   onOpenReport: () => void;
   onOpenNewCard: () => void;
-  /** False for a viewer of the project: New card is not offered (Off-Shell, "Viewers are told"). */
-  canCreate?: boolean;
+  /** Null reserves the button while access loads. False removes it for a viewer. */
+  canCreate?: boolean | null;
   /** The search view. Absent where the board cannot navigate (inside a Theater). */
   searchHref?: string;
   /** The search view opened on the finished cards ("View completed"), and on the rejected ones. */
@@ -181,8 +182,15 @@ export function TopBar(props: TopBarProps) {
             Time report
           </Button>
 
-          {canCreate && (
-            <Button type="button" register="ui" size="sm" onClick={onOpenNewCard}>
+          {canCreate !== false && (
+            <Button
+              type="button"
+              register="ui"
+              size="sm"
+              disabled={canCreate === null}
+              className={canCreate === null ? "invisible" : undefined}
+              onClick={onOpenNewCard}
+            >
               New card
             </Button>
           )}
@@ -198,6 +206,7 @@ export function TopBar(props: TopBarProps) {
           onToggleStatuses={onToggleStatuses}
           activePriorities={activePriorities}
           onTogglePriorities={onTogglePriorities}
+          facetsLoaded={props.facetsLoaded}
           epics={epics}
           epicFilter={epicFilter}
           onEpicFilter={onEpicFilter}

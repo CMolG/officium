@@ -3,6 +3,7 @@ package com.javadaba.contexts.officium.application;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.Entitlements;
 import com.javadaba.contexts.officium.domain.OfficiumException;
+import com.javadaba.contexts.officium.domain.Phase;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.RoleMatrix;
 import com.javadaba.contexts.officium.domain.VersionConflict;
@@ -17,15 +18,18 @@ import jakarta.inject.Inject;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Work profiles (card://JAVA-1524): each account's named distributions of roles, models and efforts over the role
- * matrix, the built-ins Claude Standard and Claude Eco included, and the one a project's owner activates. What a
+ * matrix, the built-ins Claude Standard, Claude Eco, Codex Standard and Codex Eco included, and the one a project's owner activates. What a
  * project's cards are read against is {@link RoleMatrixService#effective}; this service owns the profiles and the
  * activation, and {@code roles.get}, {@code mods.list} and {@code mods.get}, their content from Fluxor's catalog (ADR 0018).
  */
@@ -40,21 +44,28 @@ public class WorkProfileService {
     private final ActivityPublisher activity;
     private final RoleCatalog roles;
     private final AccountEntitlements entitlements;
+    private final RolePinner pinner;
     private final Clock clock;
 
     @Inject
     public WorkProfileService(WorkProfileRepository profiles, ProjectAccessGuard guard, ActivityPublisher activity,
-            RoleCatalog roles, AccountEntitlements entitlements) {
-        this(profiles, guard, activity, roles, entitlements, Clock.systemUTC());
+            RoleCatalog roles, AccountEntitlements entitlements, RolePinner pinner) {
+        this(profiles, guard, activity, roles, entitlements, pinner, Clock.systemUTC());
     }
 
     WorkProfileService(WorkProfileRepository profiles, ProjectAccessGuard guard, ActivityPublisher activity,
             RoleCatalog roles, AccountEntitlements entitlements, Clock clock) {
+        this(profiles, guard, activity, roles, entitlements, null, clock);
+    }
+
+    WorkProfileService(WorkProfileRepository profiles, ProjectAccessGuard guard, ActivityPublisher activity,
+            RoleCatalog roles, AccountEntitlements entitlements, RolePinner pinner, Clock clock) {
         this.profiles = profiles;
         this.guard = guard;
         this.activity = activity;
         this.roles = roles;
         this.entitlements = entitlements;
+        this.pinner = pinner;
         this.clock = clock;
     }
 
@@ -71,7 +82,8 @@ public class WorkProfileService {
     }
 
     /** A project's active profile: its id, its name, and whether it is the caller's own (no account id is served). */
-    public record ActiveView(String profileId, String name, boolean yours, Instant activatedAt, boolean shuffle) {
+    public record ActiveView(String profileId, String name, boolean yours, Instant activatedAt, boolean shuffle,
+            List<String> shufflePhases) {
     }
 
     /** {@code overrides} is what the profile changes; {@code matrix} the full matrix it gives a project. */
@@ -176,12 +188,21 @@ public class WorkProfileService {
      * shuffle} turns shuffle mode on or off on the profile (card://JAVA-1858); null keeps it as it was.
      */
     public ProfilesView activate(UUID accountId, UUID projectId, String profileId, Boolean shuffle, Actor actor) {
+        return activate(accountId, projectId, profileId, shuffle, null, actor);
+    }
+
+    /** As above; {@code shufflePhases} are the phase wires shuffle draws for (card://JAVA-2316), null keeps them. */
+    public ProfilesView activate(UUID accountId, UUID projectId, String profileId, Boolean shuffle,
+            List<String> shufflePhases, Actor actor) {
+        Set<Phase> phases = shufflePhases == null
+                ? null
+                : shufflePhases.stream().map(Phase::fromWire).collect(Collectors.toUnmodifiableSet());
         guard.requireAtLeast(projectId, accountId, Role.OWNER);
         String name = profileId == null
                 ? null
                 : find(accountId, WorkProfile.requireId(profileId)).orElseThrow(() -> notFound(profileId)).name();
         Instant now = Instant.now(clock);
-        profiles.activate(projectId, accountId, profileId, now, shuffle);
+        profiles.activate(projectId, accountId, profileId, now, shuffle, phases);
         activity.record(projectId, null, null, actor, "project.workProfile", profileId == null
                 ? "Work profile cleared: Officium's defaults"
                 : "Work profile set to " + name + (shuffle == null ? "" : shuffle ? ", shuffle on" : ", shuffle off"),
@@ -192,8 +213,28 @@ public class WorkProfileService {
 
     /** The role as the project reads it: the version its harness pins, else the newest, or {@code version} exactly. */
     public RoleView role(UUID accountId, UUID projectId, String roleId, Integer version) {
+        return role(accountId, projectId, roleId, version, null);
+    }
+
+    /**
+     * {@link #role(UUID, UUID, String, Integer)} for a card (card://JAVA-405): the version this card was first served
+     * for the role in its phase, else the first read pins it. A {@code version} asked for exactly is served and never
+     * pinned; a role the card is not eligible for in its phase is served and not pinned.
+     */
+    public RoleView role(UUID accountId, UUID projectId, String roleId, Integer version, UUID cardId) {
         guard.requireAccess(projectId, accountId);
-        return roles.resolve(projectId, roleId == null ? "" : roleId.strip(), version)
+        String id = roleId == null ? "" : roleId.strip();
+        RolePinner.Scope scope = cardId == null ? null : pinner.scope(projectId, cardId, id);
+        RoleView view = read(projectId, id, version != null || scope == null ? version : scope.pinned());
+        if (scope != null && version == null && scope.pinnable() && scope.pinned() == null) {
+            int stored = pinner.pin(scope, view.version(), view.source(), accountId);
+            return stored == view.version() ? view : read(projectId, id, stored);
+        }
+        return view;
+    }
+
+    private RoleView read(UUID projectId, String roleId, Integer version) {
+        return roles.resolve(projectId, roleId, version)
                 .map(read -> new RoleView(read.role().roleId(), read.role().version(), read.role().title(),
                         read.role().description(), read.role().body(), read.source()))
                 .orElseThrow(() -> OfficiumException.notFound("unknown_role", "Fluxor's catalog has no role "
@@ -243,7 +284,8 @@ public class WorkProfileService {
     private ActiveView activeView(WorkProfileRepository.Active active, UUID caller) {
         String name = find(active.accountId(), active.profileId()).map(WorkProfile::name).orElse(active.profileId());
         return new ActiveView(active.profileId(), name, active.accountId().equals(caller), active.activatedAt(),
-                active.shuffle());
+                active.shuffle(), Arrays.stream(Phase.values()).filter(active.shufflePhases()::contains)
+                        .map(Phase::wire).toList());
     }
 
     private ProfileView view(WorkProfile profile) {

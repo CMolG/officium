@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { Send } from "lucide-react";
 import { Button, Text } from "@javadaba/ui";
-import { Link } from "@javadaba/ui/navigation";
-import { configurationPath } from "../../../lib/configuration/places";
+import { StorageFullNotice } from "../../billing/StorageFullNotice";
 import { MarkdownEditor } from "@javadaba/rich-text";
 
 import type { DocQuote } from "../../../lib/backlog/types";
@@ -78,9 +77,7 @@ export function DocCommentComposer({
         <p role="alert" className="text-sm font-medium text-destructive" data-testid="doc-comment-problem">
           {problem}{" "}
           {problem.includes("storage is full") && (
-            <Link href={configurationPath("documentation", projectId)} className="underline underline-offset-2">
-              See what takes the space
-            </Link>
+            <StorageFullNotice projectId={projectId} placement="comment" />
           )}
         </p>
       )}

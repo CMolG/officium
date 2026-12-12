@@ -1,0 +1,13 @@
+databaseChangeLog:
+  # JAVA-2187: who writes the workflow of a card entering Refine with none: a workflow session (the default, today's
+  # behavior) or the server, from the role matrix. Expand only: one column with a default, which the previous release
+  # ignores. Number 081: the branch holds 079-080 and control 070-078.
+  - changeSet:
+      id: 081-execution-mode-workflow-author
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_project_execution_mode
+                add column if not exists workflow_author text not null default 'session';

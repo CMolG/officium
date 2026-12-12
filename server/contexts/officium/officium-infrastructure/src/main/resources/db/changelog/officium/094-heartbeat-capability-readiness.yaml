@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-1839: the capabilities a machine reports ready on its beat, one row per (account, machine). Expand only: a
+  # new table the previous release never names. No row means the machine never reported, and nothing is filtered out.
+  - changeSet:
+      id: 094-heartbeat-capability-readiness
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_machine_readiness (
+                account_id uuid not null,
+                machine text not null,
+                ready_capabilities text not null,
+                reported_at timestamptz not null,
+                primary key (account_id, machine)
+              );

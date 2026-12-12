@@ -1,0 +1,30 @@
+databaseChangeLog:
+  # JAVA-814: a person's subscriptions to a page or a collection. A target is a page id or a collection's node
+  # id (so a move or a rename keeps it); exactly one is set, and a new kind of target adds a column later.
+  # Expand only: a new table nothing else reads yet.
+  - changeSet:
+      id: 072-doc-subscriptions
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_doc_subscription (
+                id uuid primary key default gen_random_uuid(),
+                project_id uuid not null references officium_project(id) on delete cascade,
+                account_id uuid not null,
+                page_id uuid references officium_doc_page(id) on delete cascade,
+                node_id uuid references officium_doc_node(id) on delete cascade,
+                reason text not null default 'manual',
+                created_at timestamptz not null default now(),
+                constraint ck_officium_doc_subscription_one_target
+                  check ((page_id is null) <> (node_id is null))
+              );
+              create unique index if not exists uq_officium_doc_subscription_page
+                on officium_doc_subscription (account_id, page_id) where page_id is not null;
+              create unique index if not exists uq_officium_doc_subscription_node
+                on officium_doc_subscription (account_id, node_id) where node_id is not null;
+              create index if not exists ix_officium_doc_subscription_page
+                on officium_doc_subscription (page_id) where page_id is not null;
+              create index if not exists ix_officium_doc_subscription_node
+                on officium_doc_subscription (node_id) where node_id is not null;

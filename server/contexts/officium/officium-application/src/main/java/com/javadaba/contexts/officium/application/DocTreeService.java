@@ -1,6 +1,9 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.Actor;
+import com.javadaba.contexts.officium.domain.ActorKind;
+import com.javadaba.contexts.officium.domain.IconSource;
+import com.javadaba.contexts.officium.domain.SingleEmoji;
 import com.javadaba.contexts.officium.domain.DocNode;
 import com.javadaba.contexts.officium.domain.DocPage;
 import com.javadaba.contexts.officium.domain.DocSortMode;
@@ -34,6 +37,9 @@ public class DocTreeService {
     private final ProjectAccessGuard guard;
     private final ActivityPublisher activity;
     private final Clock clock;
+    /** Set by CDI; null where a test builds the service by hand (JAVA-1767). */
+    @Inject
+    DocIconAssigner icons;
 
     @Inject
     public DocTreeService(DocPageRepository pages, DocNodeRepository nodes, BuiltinDocs builtins,
@@ -76,6 +82,10 @@ public class DocTreeService {
     public Updated updateNode(UUID accountId, UUID projectId, String path, String icon, String iconColor,
             String sortMode, Integer position, Boolean fullWidth, Integer expectedVersion, Actor actor) {
         String normalized = requireWritable(accountId, projectId, path);
+        if (actor.kind() == ActorKind.AGENT && SingleEmoji.is(icon)) {
+            throw OfficiumException.badRequest("emoji_is_a_persons_choice",
+                    "An emoji icon is a person's choice: agents use an icon name like \"book-open\"");
+        }
         DocSortMode mode = sortMode == null ? null : DocSortMode.fromWire(sortMode);
         Instant now = Instant.now(clock);
         List<DocTree.Node> roots = roots(projectId, accountId);
@@ -85,7 +95,9 @@ public class DocTreeService {
         }
         DocNode row = nodes.find(projectId, normalized).orElse(null);
         int version = row == null ? 0 : row.version();
-        if (expectedVersion != null ? expectedVersion != version : version > 0) {
+        boolean ruleStyled = row != null && expectedVersion == null && row.iconSource() == IconSource.RULES
+                && (icon != null || iconColor != null);
+        if (!ruleStyled && (expectedVersion != null ? expectedVersion != version : version > 0)) {
             throw new DocNodeConflictException(nodeView(projectId, accountId, normalized));
         }
         boolean created = shown == null;
@@ -109,6 +121,9 @@ public class DocTreeService {
         if (created) {
             activity.record(projectId, null, null, actor, "doc.collection.created",
                     "Collection \"" + normalized + "\" created", now);
+        }
+        if (icons != null && nodes.find(projectId, normalized).filter(DocNode::automatic).isPresent()) {
+            icons.reassign(projectId, normalized);
         }
         activity.publishDoc("doc.changed", projectId, normalized, null, actor, now);
         return new Updated(nodeView(projectId, accountId, normalized), created);
@@ -154,7 +169,7 @@ public class DocTreeService {
             } else if (sibling.equals(path) || existing.position() == null || existing.position() != i) {
                 writes.add(sibling.equals(path)
                         ? new DocNode(projectId, path, target.icon(), target.iconColor(), target.sortMode(), i,
-                                target.version(), now, target.fullWidth(), target.id())
+                                target.version(), now, target.fullWidth(), target.id()).styledLike(target)
                         : existing.withPosition(i, now));
             }
         }

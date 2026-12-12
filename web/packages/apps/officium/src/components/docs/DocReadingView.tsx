@@ -8,6 +8,10 @@ import { DocChildPages } from "./DocChildPages";
 import { DocMetadata } from "./DocMetadata";
 import { DocPageHeader } from "./DocPageHeader";
 import { DocPageTools } from "./DocPageTools";
+import type { DocInsightsRepository } from "../../lib/backlog/doc-insights-repository";
+import type { DocPublicLinkRepository } from "../../lib/backlog/doc-public-link-repository";
+import { useDocShare } from "../../lib/docs/use-doc-share";
+import { useDocViews } from "../../lib/docs/use-doc-views";
 import { DocCommentPopover } from "./comments/DocCommentPopover";
 import { DocCommentsSection } from "./comments/DocCommentsSection";
 import { DocReadingAside } from "./DocReadingAside";
@@ -59,8 +63,14 @@ type DocReadingViewProps = {
   files?: DocFileContext;
   /** "Make a template" in Page options (JAVA-801); absent where the page can't become one. */
   onMakeTemplate?: () => void;
+  /** Presents the page (JAVA-808), given the text to present: the editor's, when it has one. */
+  onPresent?: (body: string, opener: HTMLElement | null) => void;
+  /** Opens find and replace in the page editor (JAVA-813); absent while the page is only read. */
+  onFind?: () => boolean;
   /** The page's comments (JAVA-797); absent where a page takes none (Officium's own). */
   commenting?: Commenting;
+  /** Where sharing the page to the web is done (JAVA-807); absent where nobody can share it. */
+  repository?: DocPublicLinkRepository & DocInsightsRepository;
 };
 
 /**
@@ -93,11 +103,16 @@ export function DocReadingView({
   bodySlot,
   files,
   onMakeTemplate,
+  onPresent,
+  onFind,
   commenting,
+  repository,
 }: DocReadingViewProps) {
   // The ref stays apart from what renders, so passing the rest along reads no ref while rendering.
   const { bodyRef, ...reading } = useDocReading(page.body);
   const passages = usePassages(bodyRef, commenting, page, Boolean(bodySlot));
+  const share = useDocShare(repository, projectId, page, canWrite);
+  const views = useDocViews(repository, projectId, page);
 
   // The header stays at the top of the pane; below it the text and the side column scroll each on their own
   // (JAVA-1535). On a phone the page keeps the window's single scroll.
@@ -111,17 +126,23 @@ export function DocReadingView({
         movedFrom={movedFrom}
         title={titleSlot}
         people={people}
+        isPublic={share.isPublic}
         stats={reading.showWordCount ? statsLine(reading.words) : null}
         actions={editable ? actions : null}
         tools={
           <DocPageTools
             page={page}
+            files={files}
             reading={reading}
             historyShown={historyShown}
             onToggleHistory={onToggleHistory}
             onMove={onMove}
             onDuplicate={onDuplicate}
             onMakeTemplate={onMakeTemplate}
+            onShare={share.onShare}
+            onViews={views.onViews}
+            onFind={onFind}
+            onPresent={onPresent && page.body.trim() ? (opener: HTMLElement | null) => onPresent(page.body, opener) : undefined}
           />
         }
       />
@@ -155,6 +176,8 @@ export function DocReadingView({
           onJump={reading.jump}
         />
       </div>
+      {share.element}
+      {views.element}
       {commenting && <DocCommentPopover projectId={projectId} commenting={commenting} passages={passages} body={bodyRef} />}
     </article>
   );

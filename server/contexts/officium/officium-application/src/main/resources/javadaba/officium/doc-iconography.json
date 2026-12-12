@@ -1,0 +1,36 @@
+{
+  "palette": ["slate", "red", "orange", "amber", "green", "teal", "blue", "indigo", "violet", "pink"],
+  "defaultCulture": "western",
+  "roles": {
+    "danger": "octagon-alert",
+    "warning": "triangle-alert",
+    "success": "circle-check",
+    "information": "info",
+    "decision": "gavel",
+    "process": "list-checks",
+    "neutral": "archive"
+  },
+  "cultures": {
+    "western": {"danger": "red", "warning": "amber", "success": "green", "information": "blue", "decision": "indigo", "process": "teal", "neutral": "slate"},
+    "chinese": {"danger": "orange", "warning": "amber", "success": "red", "information": "blue", "decision": "indigo", "process": "teal", "neutral": "slate"}
+  },
+  "collections": {
+    "adr": {"icon": "scale", "role": "decision"},
+    "contracts": {"icon": "shield-check", "role": "decision"},
+    "history/plans": {"icon": "route", "role": "process"},
+    "history/reports": {"icon": "file-search", "role": "information"},
+    "history/audits": {"icon": "clipboard-check", "role": "information"},
+    "projects": {"icon": "folder-kanban", "role": "process"},
+    "references": {"icon": "library", "role": "information"},
+    "ecosystem": {"icon": "network", "role": "neutral"},
+    "system-design": {"icon": "pencil-ruler", "role": "process"}
+  },
+  "types": {
+    "tutorial": "graduation-cap",
+    "how-to": "list-checks",
+    "reference": "book-open",
+    "explanation": "lightbulb"
+  },
+  "statuses": {"deprecated": "neutral"},
+  "tags": {"security": "warning"}
+}

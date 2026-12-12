@@ -24,6 +24,7 @@ export function Select({
   className,
   menuWidth,
   disabled,
+  wrapValue = false,
   "aria-label": label,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
@@ -48,14 +49,15 @@ export function Select({
         className={cn(
           "min-h-11 flex-row items-center gap-2 self-start rounded-full border border-[color:var(--jd-line)] bg-[color:var(--jd-raised)]/60 px-3 active:opacity-80",
           disabled && "opacity-40",
+          wrapValue && "py-2",
           className,
         )}
       >
         {selected?.prefix}
-        <NativeText className="text-xs font-medium text-[color:var(--jd-ink)]/70" numberOfLines={1}>
+        <NativeText className={cn("text-xs font-medium text-[color:var(--jd-ink)]/70", wrapValue && "min-w-0 shrink")} numberOfLines={wrapValue ? undefined : 1}>
           {selected?.label ?? placeholder}
         </NativeText>
-        <NativeText aria-hidden className="text-[10px] text-[color:var(--jd-ink)]/70">
+        <NativeText aria-hidden className={cn("text-[10px] text-[color:var(--jd-ink)]/70", wrapValue && "shrink-0")}>
           {open ? "▲" : "▼"}
         </NativeText>
       </Pressable>

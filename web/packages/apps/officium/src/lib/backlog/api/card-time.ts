@@ -1,5 +1,5 @@
 import { ApiError } from "../api-error";
-import { downloadFromMachine, uploadToMachine } from "../file-transfer";
+import { downloadFromMachine } from "../file-transfer";
 import type { StorageUsage } from "../storage-usage";
 import type { Attachment, CardDetail, MachineStatus, Timesheet, WriteResult } from "../types";
 import { ApiCardThread } from "./card-thread";
@@ -47,7 +47,11 @@ export class ApiCardTime extends ApiCardThread {
     return this.request<Timesheet>(`/projects/${projectId}/timesheet?from=${from}&to=${to}`);
   }
 
-  // ---- attachments (JDB-242/244: the bytes go to the project's machine, see file-transfer.ts) ----
+  // ---- attachments (JAVA-3090: kept on Officium's server; JDB-242's files open from the machine) ----
+
+  private attachmentsPath(projectId: string, cardId: string): string {
+    return `/projects/${projectId}/cards/${encodeURIComponent(cardId)}/attachments`;
+  }
 
   async uploadAttachment(
     projectId: string,
@@ -55,17 +59,28 @@ export class ApiCardTime extends ApiCardThread {
     file: File,
     onProgress?: (percent: number) => void,
   ): Promise<CardDetail> {
-    await uploadToMachine(this.base, projectId, cardId, file, onProgress);
-    return this.getCard(projectId, cardId); // see `ApiBacklogRepository`'s doc, note 3
+    await this.request(`${this.attachmentsPath(projectId, cardId)}?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    onProgress?.(100);
+    return this.getCard(projectId, cardId);
   }
 
-  openAttachment(
+  async openAttachment(
     projectId: string,
     cardId: string,
     attachment: Attachment,
     onProgress?: (percent: number) => void,
   ): Promise<Blob> {
-    return downloadFromMachine(this.base, projectId, cardId, attachment, onProgress);
+    if (!attachment.stored) return downloadFromMachine(this.base, projectId, cardId, attachment, onProgress);
+    const { blob } = await this.download(`${this.attachmentsPath(projectId, cardId)}/${attachment.id}`);
+    return blob;
+  }
+
+  attachmentUrl(projectId: string, cardId: string, attachment: Attachment): string | null {
+    return attachment.stored ? `${this.base}${this.attachmentsPath(projectId, cardId)}/${attachment.id}` : null;
   }
 
   async getMachine(projectId: string): Promise<MachineStatus> {

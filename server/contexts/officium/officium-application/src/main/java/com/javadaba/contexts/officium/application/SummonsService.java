@@ -1,11 +1,13 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.application.AccountSignals.SummonsSignal;
+import com.javadaba.contexts.officium.application.backlog.RestrictedCardFilter;
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.Summons;
 import com.javadaba.contexts.officium.domain.SummonsItem;
+import com.javadaba.contexts.officium.domain.ports.CardRepository;
 import com.javadaba.contexts.officium.domain.ports.SummonsInbox;
 import com.javadaba.contexts.officium.domain.ports.SummonsRepository;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -40,6 +42,8 @@ public class SummonsService {
     static final Duration ASKING = Duration.ofMinutes(5);
     /** The longest title an inbox entry carries. */
     static final int MAX_ENTRY_TITLE = 200;
+    /** Why a round closed because no autoloop of the account is running on its project any more. */
+    static final String STOPPED = "autoloop_stopped";
 
     private final SummonsRepository summons;
     private final ProjectAccessGuard guard;
@@ -47,16 +51,25 @@ public class SummonsService {
     private final ActivityPublisher activity;
     private final AccountSignals signals;
     private final SummonsInbox inbox;
+    private final CardRepository cards;
+    private final RestrictedCardFilter readable;
+    private final AutoloopService autoloops;
     private final Clock clock;
 
     @Inject
     public SummonsService(SummonsRepository summons, ProjectAccessGuard guard, PresenceService presence,
-            ActivityPublisher activity, AccountSignals signals, SummonsInbox inbox) {
-        this(summons, guard, presence, activity, signals, inbox, Clock.systemUTC());
+            ActivityPublisher activity, AccountSignals signals, SummonsInbox inbox, CardRepository cards,
+            RestrictedCardFilter readable, AutoloopService autoloops) {
+        this(summons, guard, presence, activity, signals, inbox, cards, readable, autoloops, Clock.systemUTC());
     }
 
     SummonsService(SummonsRepository summons, ProjectAccessGuard guard, PresenceService presence,
-            ActivityPublisher activity, AccountSignals signals, SummonsInbox inbox, Clock clock) {
+            ActivityPublisher activity, AccountSignals signals, SummonsInbox inbox, CardRepository cards,
+            RestrictedCardFilter readable, AutoloopService autoloops,
+            Clock clock) {
+        this.autoloops = autoloops;
+        this.cards = cards;
+        this.readable = readable;
         this.summons = summons;
         this.guard = guard;
         this.presence = presence;
@@ -66,7 +79,7 @@ public class SummonsService {
         this.clock = clock;
     }
 
-    /** {@code state}: {@code closed}, {@code none}, {@code delivered}, {@code open} or {@code unchanged}. */
+    /** {@code state}: {@code closed}, {@code none}, {@code no_autoloop}, {@code delivered}, {@code open} or {@code unchanged}. */
     public record SendResult(String state, SummonsView summons, String openPath) {
     }
 
@@ -79,24 +92,33 @@ public class SummonsService {
     public SendResult send(UUID accountId, UUID projectId, String machine, Actor actor) {
         guard.requireAccess(projectId, accountId);
         Instant now = Instant.now(clock);
-        List<SummonsItem> pending = summons.pending(projectId, accountId);
+        List<SummonsItem> pending = pending(projectId, accountId);
         Optional<Summons> open = summons.findOpen(accountId, projectId);
+        if (!autoloops.running(accountId, projectId)) {
+            // A summons is an autoloop blocked on the person (JAVA-1534): with none running there is nobody to wake them for.
+            open.ifPresent(round -> close(round, now, STOPPED));
+            return new SendResult("no_autoloop", null, null);
+        }
         if (pending.isEmpty()) {
             open.ifPresent(round -> close(round, now, "nothing_pending"));
             return new SendResult(open.isPresent() ? "closed" : "none", null, null);
         }
         List<String> ids = pending.stream().map(SummonsItem::id).toList();
         if (open.isPresent() && !startsRound(open.get(), ids, now)) {
-            Summons asked = open.get().asked(now);
-            summons.save(asked);
-            withdraw(asked, ids);
-            return new SendResult("unchanged", view(asked, pending, accountId), null);
+            return unchanged(open.get(), ids, pending, accountId, now);
         }
         boolean delivered = presence.read(accountId).open();
         Summons round = open.map(s -> s.nextRound(ids, now, machine, delivered)).orElseGet(() -> new Summons(
                 UUID.randomUUID(), projectId, accountId, ids, 1, now, machine, delivered, null, null, null, null,
                 null, now));
-        summons.save(round);
+        if (open.isPresent()) {
+            summons.save(round);
+        } else if (!summons.openFirst(round)) {
+            // Another send of this account got the first round in first: answer as if it had been open all along.
+            return summons.findOpen(accountId, projectId)
+                    .map(won -> unchanged(won, ids, pending, accountId, now))
+                    .orElseGet(() -> new SendResult("none", null, null));
+        }
         open.ifPresent(previous -> withdraw(previous, ids));
         // A dedupe key replaces only an unread twin, so a read entry of a pending item would be left beside the new one.
         inbox.retract(accountId, ids);
@@ -110,20 +132,36 @@ public class SummonsService {
                 delivered ? null : openPath(round));
     }
 
+    private SendResult unchanged(Summons open, List<String> ids, List<SummonsItem> pending, UUID accountId,
+            Instant now) {
+        Summons asked = open.asked(now);
+        summons.asked(open.id(), now);
+        withdraw(asked, ids);
+        return new SendResult("unchanged", view(asked, pending, accountId), null);
+    }
+
     /**
      * The account's open summons across projects, each with what is still pending. A drained one is left
      * out, and so is one no agent has asked for within {@link #ASKING}: the summons is an agent asking now.
+     * A round in a project the account can no longer see is closed (JAVA-1150), so it never breaks the read.
      */
     public List<SummonsView> current(UUID accountId) {
         Instant now = Instant.now(clock);
         List<SummonsView> shown = new ArrayList<>();
         for (Summons round : summons.openFor(accountId)) {
+            if (!autoloops.running(accountId, round.projectId())) {
+                close(round, now, STOPPED);
+                continue;
+            }
             if (!asking(round, now)) {
                 withdraw(round, List.of());
                 continue;
             }
-            guard.requireAccess(round.projectId(), accountId);
-            List<SummonsItem> pending = summons.pending(round.projectId(), accountId);
+            if (!guard.hasAccess(round.projectId(), accountId)) {
+                close(round, now, "access_lost");
+                continue;
+            }
+            List<SummonsItem> pending = pending(round.projectId(), accountId);
             withdraw(round, pending.stream().map(SummonsItem::id).toList());
             SummonsView view = view(round, pending, accountId);
             if (!view.items().isEmpty()) {
@@ -135,8 +173,13 @@ public class SummonsService {
 
     public Optional<SummonsView> get(UUID accountId, UUID projectId) {
         guard.requireAccess(projectId, accountId);
-        return summons.findOpen(accountId, projectId)
-                .map(round -> view(round, summons.pending(projectId, accountId), accountId));
+        Optional<Summons> open = summons.findOpen(accountId, projectId);
+        if (open.isPresent() && !autoloops.running(accountId, projectId)) {
+            close(open.get(), Instant.now(clock), STOPPED);
+            return Optional.empty();
+        }
+        return open
+                .map(round -> view(round, pending(projectId, accountId), accountId));
     }
 
     /** The summons was shown; {@code seen} when its tab was visible and focused. History on the first seen only. */
@@ -145,7 +188,7 @@ public class SummonsService {
         Instant now = Instant.now(clock);
         Summons next = round.shown(now, seen);
         summons.save(next);
-        List<SummonsItem> pending = summons.pending(round.projectId(), accountId);
+        List<SummonsItem> pending = pending(round.projectId(), accountId);
         if (next.seenAt() != null && round.seenAt() == null) {
             record(pending, round.projectId(), actor, "card.summons.seen",
                     "Saw the summons, round " + round.round(), now);
@@ -158,7 +201,7 @@ public class SummonsService {
         Instant now = Instant.now(clock);
         Summons next = round.snoozed(now.plus(SNOOZE));
         summons.save(next);
-        List<SummonsItem> pending = summons.pending(round.projectId(), accountId);
+        List<SummonsItem> pending = pending(round.projectId(), accountId);
         record(pending, round.projectId(), actor, "card.summons.snoozed",
                 "Asked to be reminded in 15 minutes, round " + round.round(), now);
         signals.publish(accountId, new SummonsSignal(round.id().toString(), round.projectId(), round.round(),
@@ -219,14 +262,28 @@ public class SummonsService {
                 .orElseThrow(() -> OfficiumException.notFound("summons_not_found", "No open summons " + summonsId));
     }
 
-    private SummonsView view(Summons round, List<SummonsItem> pending, UUID accountId) {
-        boolean canAnswer;
-        try {
-            guard.requireAtLeast(round.projectId(), accountId, Role.EDITOR);
-            canAnswer = true;
-        } catch (OfficiumException viewer) {
-            canAnswer = false;
+    /** What the account is pending on; a viewer is left out of a restricted security card (card://JAVA-871). */
+    private List<SummonsItem> pending(UUID projectId, UUID accountId) {
+        List<SummonsItem> items = summons.pending(projectId, accountId);
+        if (canAnswer(projectId, accountId)) {
+            return items;
         }
+        return items.stream().filter(item -> cards.findById(projectId, item.cardId())
+                .map(card -> !readable.hiddenKeys(Role.VIEWER, List.of(card)).contains(card.key())).orElse(false))
+                .toList();
+    }
+
+    private boolean canAnswer(UUID projectId, UUID accountId) {
+        try {
+            guard.requireAtLeast(projectId, accountId, Role.EDITOR);
+            return true;
+        } catch (OfficiumException viewer) {
+            return false;
+        }
+    }
+
+    private SummonsView view(Summons round, List<SummonsItem> pending, UUID accountId) {
+        boolean canAnswer = canAnswer(round.projectId(), accountId);
         return new SummonsView(round.id(), round.projectId(), round.round(), pending, round.summonedAt(),
                 round.summonedBy(), round.delivered(), round.shownAt(), round.seenAt(), round.snoozedUntil(),
                 canAnswer);

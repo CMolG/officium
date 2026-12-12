@@ -3,7 +3,6 @@ package com.javadaba.contexts.officium.domain;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,20 +37,6 @@ class CardRulesTest {
     @Test
     void an_ai_card_needs_no_assignee() {
         CardRules.requireAssignee(Executor.AI, List.of());
-    }
-
-    @Test
-    void an_epic_is_not_planned_into_a_sprint() {
-        assertThatThrownBy(() -> CardRules.requirePlannable(Category.EPIC, UUID.randomUUID()))
-                .isInstanceOf(OfficiumException.class)
-                .satisfies(ex -> assertThat(((OfficiumException) ex).code()).isEqualTo("epic_not_plannable"));
-    }
-
-    @Test
-    void an_epic_may_go_back_to_the_backlog_and_any_other_card_into_a_sprint() {
-        CardRules.requirePlannable(Category.EPIC, null);
-        CardRules.requirePlannable(Category.FEATURE, UUID.randomUUID());
-        CardRules.requirePlannable(null, UUID.randomUUID());
     }
 
     @Test

@@ -77,8 +77,8 @@ export function OptionGrid({
             tabIndex={index === stop ? 0 : -1}
             onClick={() => onPick(option.id)}
             className={`flex size-11 shrink-0 flex-row items-center justify-center rounded-[var(--radius-jd-sm)] ${
-              isSelected ? "bg-[color:var(--jd-fg)]/[0.1] ring-2 ring-inset ring-[color:var(--jd-fg)]" : "hover:bg-[color:var(--jd-fg)]/[0.06]"
-            } focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--jd-fg)] focus-visible:outline-none`}
+              isSelected ? "bg-[color:var(--jd-ink)]/[0.1] ring-2 ring-inset ring-[color:var(--jd-ink)]" : "hover:bg-[color:var(--jd-ink)]/[0.06]"
+            } focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--jd-ink)] focus-visible:outline-none`}
           >
             <span aria-hidden="true" className="flex flex-row items-center justify-center">
               {option.glyph}

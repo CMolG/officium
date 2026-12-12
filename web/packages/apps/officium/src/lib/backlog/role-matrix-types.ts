@@ -7,10 +7,22 @@ export type RoleMatrixRow = Partial<Record<Phase, string[]>>;
 /** How hard the model reasons on a card (JAVA-915): the levels `claude --effort` takes. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
-/** The model and effort an agent works a card with (JAVA-915). */
+/** Where a run config runs and the efforts it takes, as the board serves them (JAVA-2227); none = no effort control. */
+export interface ProviderEntry {
+  id: string;
+  label: string;
+  efforts: Effort[];
+}
+
+/** The provider a run config without one means (JAVA-2227). */
+export const DEFAULT_PROVIDER = "claude-code";
+
+/** The provider, model and effort an agent works a card with (JAVA-915, JAVA-2227); no provider reads as Claude Code. */
 export interface RunConfig {
+  provider?: string;
   model: string;
-  effort: Effort;
+  /** Null only for a provider with no effort control. */
+  effort: Effort | null;
 }
 
 /** One cell's model and effort, and the roles that work it with another (JAVA-915). */

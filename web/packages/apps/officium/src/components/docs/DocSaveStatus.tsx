@@ -4,7 +4,10 @@ import { SaveStatus } from "@javadaba/ui";
 import type { AutosaveStatus } from "@javadaba/ui/hooks";
 import { Link } from "@javadaba/ui/navigation";
 
+import { StorageFullLine } from "../billing/StorageFullLine";
 import { ApiError } from "../../lib/backlog/api-error";
+import { refusalHasPlan, storageFullCopy } from "../../lib/billing/storage-full";
+import { useProjectRole } from "../../lib/billing/use-project-role";
 import { configurationPath } from "../../lib/configuration/places";
 
 /** Officium's words for the shared save line (Doc-Edit, "Every save says what happened"): the editor's six states in a sentence each. */
@@ -32,9 +35,11 @@ export function DocSaveStatus({
   error: unknown;
   onRetry: () => void;
 }) {
+  const role = useProjectRole(projectId);
   if (status === "idle") return null;
   if (status === "failed" && error instanceof ApiError && error.code === "version_conflict") return null;
   const full = error instanceof ApiError && error.code === "storage_quota_exceeded";
+  const copy = full ? storageFullCopy(role, refusalHasPlan(error.body)) : null;
   const why = error instanceof Error ? error.message : "Couldn't reach the Officium API.";
   return (
     <span data-testid="doc-save-status" className="min-w-0">
@@ -44,13 +49,17 @@ export function DocSaveStatus({
         onRetry={full ? undefined : onRetry}
         failure={
           status === "failed" ? (
-            full ? (
-              <>
-                {"the owner's storage is full. "}
-                <Link href={configurationPath("documentation", projectId)} className="underline underline-offset-2">
-                  See what takes the space
-                </Link>
-              </>
+            copy ? (
+              copy.action ? (
+                <StorageFullLine copy={copy} placement="save" />
+              ) : (
+                <>
+                  {`${copy.sentence} `}
+                  <Link href={configurationPath("documentation", projectId)} className="underline underline-offset-2">
+                    See what takes the space
+                  </Link>
+                </>
+              )
             ) : (
               why
             )

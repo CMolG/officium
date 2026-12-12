@@ -27,12 +27,15 @@ import { SidebarDrawer } from "../shell/SidebarDrawer";
 import { DOCS_SIDEBAR_FRAME } from "./docs-sidebar-keys";
 import { DocsToolbar } from "./DocsToolbar";
 import { MoveDocDialog } from "./MoveDocDialog";
+import { DocsSplit } from "./DocsSplit";
 import { useDocImport } from "./use-doc-import";
 import { useDocMoves } from "./use-doc-moves";
 import { useDocOverlays } from "./use-doc-overlays";
 import { useDocTreeMutations } from "./use-doc-tree-mutations";
 import { useDocsData } from "./use-docs-data";
 import { refuseFileDrop } from "./use-file-drop";
+import { useCollectionExport } from "./use-collection-export";
+import { useSplitView } from "./use-split-view";
 import { useTreeCollapse } from "./use-tree-collapse";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Couldn't reach the Officium API.");
@@ -71,9 +74,21 @@ export function DocsView({ projectId, path }: { projectId: string; path: string 
   const titles = useMemo(() => new Map([...ownPages, ...(tree?.pinned ?? [])].map((p) => [p.path, p.title])), [ownPages, tree]);
   const imports = useDocImport({ projectId, repository, currentPath: path, takenPaths: treePaths, refresh });
   const { pick: pickFiles, start: importFiles } = imports;
+  const split = useSplitView(projectId, selected);
+  const { setNotice } = mutations;
+  const { state: exportState, run: runExport } = useCollectionExport(projectId, repository, setNotice);
   const actions = useMemo<DocNodeActions>(
-    () => ({ ...mutations.actions, newTemplate: (at) => setTemplateDraft({ where: at.path }), importFiles: (at) => pickFiles(at.path) }),
-    [mutations.actions, pickFiles],
+    () => ({
+      ...mutations.actions,
+      ...split.nodeActions,
+      newTemplate: (at) => setTemplateDraft({ where: at.path }),
+      importFiles: (at) => pickFiles(at.path),
+      ...(repository.persistent && {
+        exportCollection: (at: DocTreeNode) => void runExport(at),
+        exportState: (at: DocTreeNode) => (exportState?.path === at.path ? exportState : null),
+      }),
+    }),
+    [mutations.actions, split.nodeActions, pickFiles, repository.persistent, runExport, exportState],
   );
   const dropFiles = useCallback((at: DocTreeNode, files: File[]) => void importFiles(at.path, files), [importFiles]);
   const overlays = useDocOverlays({
@@ -201,6 +216,7 @@ export function DocsView({ projectId, path }: { projectId: string; path: string 
               </div>
             )}
             {selected && (
+              <DocsSplit projectId={projectId} repository={repository} mainPath={selected} collections={collections} titles={titles} liveTick={liveTick} split={split}>
               <DocPagePanel
                 key={path ?? `index:${selected}`}
                 projectId={projectId}
@@ -222,6 +238,7 @@ export function DocsView({ projectId, path }: { projectId: string; path: string 
                 onNewFromTemplate={newFromTemplate}
                 onMakeTemplate={(page) => setTemplateDraft({ where: templateCollection(page.path), source: page })}
               />
+              </DocsSplit>
             )}
           </div>
         )}

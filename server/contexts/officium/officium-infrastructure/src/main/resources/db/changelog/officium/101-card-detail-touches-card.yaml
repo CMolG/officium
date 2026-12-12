@@ -1,0 +1,68 @@
+databaseChangeLog:
+  # JAVA-1634 (changeset 101): a browser keeps a card's detail and re-reads it only when the card's `changed_at` moved. 006 and
+  # 032 move it for what the board's face shows; the detail also shows comments, attachments, development links,
+  # the Quaestio form and its answers, review returns and outcomes, escaped defects, holdout checks, role pins and
+  # the restriction lift, none of which touched the card. What stays outside it, answered in the client by its
+  # 5-minute bound and by never trusting an epic's cached detail: the project's role matrix, tool tiers, precedence
+  # and wake reasons, and an epic's children and checkpoints (other cards' status). A trigger per table, like 032's (expand only: functions and triggers the previous release ignores).
+  # An escaped defect is written on its ORIGIN card, the one whose detail lists it.
+  - changeSet:
+      id: 101-card-detail-touches-card
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              create or replace function officium_detail_touch_card() returns trigger language plpgsql as $$
+              declare
+                owner uuid;
+              begin
+                if tg_table_name = 'officium_card_form_answer' then
+                  select card_id into owner from officium_card_form
+                   where id = case when tg_op = 'DELETE' then old.card_form_id else new.card_form_id end;
+                elsif tg_table_name = 'officium_card_escaped_defect' then
+                  owner := case when tg_op = 'DELETE' then old.origin_card_id else new.origin_card_id end;
+                elsif tg_op = 'DELETE' then
+                  owner := old.card_id;
+                else
+                  owner := new.card_id;
+                end if;
+                update officium_card set changed_at = clock_timestamp() where id = owner;
+                return null;
+              end $$;
+        - sql:
+            sql: |
+              drop trigger if exists officium_comment_changed on officium_card_comment;
+              create trigger officium_comment_changed after insert or update or delete on officium_card_comment
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_attachment_changed on officium_card_attachment;
+              create trigger officium_attachment_changed after insert or update or delete on officium_card_attachment
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_dev_link_changed on officium_card_dev_link;
+              create trigger officium_dev_link_changed after insert or update or delete on officium_card_dev_link
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_form_changed on officium_card_form;
+              create trigger officium_form_changed after insert or update or delete on officium_card_form
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_form_answer_changed on officium_card_form_answer;
+              create trigger officium_form_answer_changed after insert or update or delete on officium_card_form_answer
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_review_return_changed on officium_card_review_return;
+              create trigger officium_review_return_changed after insert or update or delete on officium_card_review_return
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_review_outcome_changed on officium_card_review_outcome;
+              create trigger officium_review_outcome_changed after insert or update or delete on officium_card_review_outcome
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_escaped_defect_changed on officium_card_escaped_defect;
+              create trigger officium_escaped_defect_changed after insert or update or delete on officium_card_escaped_defect
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_holdout_checks_changed on officium_holdout_checks;
+              create trigger officium_holdout_checks_changed after insert or update or delete on officium_holdout_checks
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_role_pin_changed on officium_card_role_pin;
+              create trigger officium_role_pin_changed after insert or update or delete on officium_card_role_pin
+                for each row execute function officium_detail_touch_card();
+              drop trigger if exists officium_restriction_lift_changed on officium_card_restriction_lift;
+              create trigger officium_restriction_lift_changed after insert or update or delete on officium_card_restriction_lift
+                for each row execute function officium_detail_touch_card();

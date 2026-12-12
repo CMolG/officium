@@ -31,6 +31,9 @@ export async function mockAccountSession(page: Page, options: AccountSessionOpti
     if (path.endsWith("/auth/me")) {
       return signedIn ? route.fulfill({ json: { accountId: "a1", email, admin } }) : route.fulfill({ status: 204 });
     }
+    if (route.request().method() === "GET" && path === "/api/account/v1/storage") {
+      return route.fulfill({ json: { freeBytesPerApp: 100_000_000, sharedBytes: 0, apps: [] } });
+    }
     if (path.endsWith("/wallet")) return route.fulfill({ json: { balanceTokensJ: balance } });
     // The menu's inbox (JAVA-1621): an empty list, and no live channel (204 ends the EventSource).
     if (path.endsWith("/notifications")) return route.fulfill({ json: { unread: 0, items: [] } });

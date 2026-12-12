@@ -203,6 +203,33 @@ class PriorFailuresTest {
         assertThat(functional.quote()).isEmpty();
     }
 
+    @Test
+    void distinctEscapesOfTheSameRuleRecurEvenOnOneOrigin() {
+        var first = escaped("JAVA-7", Category.FEATURE, "2026-10-21T10:00:00Z", VISUAL);
+        var second = escaped("JAVA-7", Category.FEATURE, "2026-10-20T10:00:00Z", VISUAL);
+        var third = escaped("JAVA-7", Category.FEATURE, "2026-10-19T10:00:00Z", VISUAL);
+        var planned = card("JAVA-1", Category.BUG, List.of(Signal.TOUCHES_UI));
+        assertThat(PriorFailures.answer(planned, List.of(first, second, first), Map.of(), SETTINGS).recurring())
+                .isEmpty();
+        assertThat(PriorFailures.answer(planned, List.of(first, second, third), Map.of(), SETTINGS).recurring())
+                .contains(new PriorFailures.Recurring(ReviewReturnReason.REGRESSION,
+                        new PriorFailures.Area("rule", VISUAL.id()), 3, List.of("JAVA-7")));
+    }
+
+    @Test
+    void unrelatedEscapesDoNotConsumeThePlanningBudget() {
+        var repeated = List.of(
+                escaped("JAVA-7", Category.FEATURE, "2026-10-21T10:00:00Z", VISUAL),
+                escaped("JAVA-7", Category.FEATURE, "2026-10-20T10:00:00Z", VISUAL),
+                escaped("JAVA-7", Category.FEATURE, "2026-10-19T10:00:00Z", VISUAL));
+        var unrelated = card("JAVA-1", Category.BUG, List.of());
+        assertThat(PriorFailures.answer(unrelated, repeated, Map.of(), SETTINGS).recurring()).isEmpty();
+        var paths = Map.of("Widget.tsx", Set.of("JAVA-7"));
+        assertThat(PriorFailures.answer(unrelated, repeated, paths, SETTINGS).recurring())
+                .contains(new PriorFailures.Recurring(ReviewReturnReason.REGRESSION,
+                        new PriorFailures.Area("path", "Widget.tsx"), 3, List.of("JAVA-7")));
+    }
+
     private static Card card(String key, Category category, List<Signal> signals) {
         Instant at = Instant.parse("2026-09-01T10:00:00Z");
         return new Card(UUID.randomUUID(), PROJECT, key, 1, "Title", null, null, Status.TODO, RunState.IDLE,

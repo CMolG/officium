@@ -53,7 +53,7 @@ Every write carries the version you read. This call sets the category and leaves
   "operation": "cards.update",
   "params": {
     "projectId": "<PROJECT_ID>",
-    "cardId": "<CARD_ID>",
+    "cardId": "<KEY or ID>",
     "expectedVersion": 4,
     "category": "bug"
   }
@@ -64,7 +64,7 @@ Replace `<CARD_ID>` with the card's `id`. A field left out is unchanged. An empt
 
 ### What a write answers over MCP
 
-A write answers the card's `id`, `projectId`, `key`, `status`, `version` and `updatedAt`, plus what the write produced (the new links, the sprint, the comment or time entry id). It does not repeat the description or the action plan. `cards.get` answers the whole card with its last 3 comments and `omitted` counts for the rest; `cards.next` answers the card without `description` and `actionPlan`. Pass `"view": "full"` to any of them for the answer as it was before.
+A write answers the card's `id`, `projectId`, `key`, `status`, `version` and `updatedAt`, plus what the write produced (the new links, the sprint, the comment or time entry id). It does not repeat the description or the action plan. `cards.get` answers the whole card with its last 3 comments and `omitted` counts for the rest; `cards.next` answers the card without `description` and `actionPlan`. The list reads (`cards.search`, `cards.needsHuman`, `cards.resumable`, `cards.workingEverywhere`) answer a short list card: `id`, `projectId`, `key`, `title`, `status`, `priority`, `executor`, `category`, `epic`, `tags`, `signals`, `phase`, `blocked`, `blockedBy`, `humanEditPending`, `version`, `updatedAt` and `excerpt`, with no description, action plan, review history or workflow (JAVA-1847). Pass `"view": "full"` to any of them for the answer as it was before.
 
 ## Reference
 
@@ -110,6 +110,7 @@ A write answers the card's `id`, `projectId`, `key`, `status`, `version` and `up
 | `lineage` | `{causedBy, escapedIn, qualityDimension, violatedRules}` | No | `null` | The quality lineage a corrective card's description states: `causedBy` is the key of the card whose delivery caused the defect, or `legacy` (then the rest is `null` and `[]`); `escapedIn` is `refine`, `action` or `review`; `qualityDimension` and the `violatedRules` (`<dimension>:<rule>` ids) say what failed. `null` while the description states no complete lineage. |
 | `escapedDefects` | `{id, at, by, correctiveKey, escapedIn, qualityDimension, violatedRules}[]` | No | `[]` | The defects that escaped this card's delivery, oldest first: each corrective card that named it in its lineage, with the phase, the dimension and the rules. Append-only, one per corrective card. |
 | `qualityRegressionTriggered` | `boolean` | No | `false` | True while `escapedDefects` is not empty: a defect escaped this card's delivery. |
+| `holdoutChecks` | `{id, label, kind, text, position}[]` | No | absent | The card's holdout checks, labeled `H1`..`Hn`, `kind` `scenario` or `command`: checks the agent that builds the card never sees and the reviewer answers at Review. Present (maybe empty) only when the project turned them on; absent when it is off, and absent for an agent reading the card in To do or In progress. A person sees them at every status; an agent writes them only in Refine. Set by `cards.setHoldoutChecks` or `PUT /projects/{id}/cards/{cardId}/holdout-checks`. |
 | `reviewOutcomes` | `{id, at, by, role, from, to, verdict, ruleViolations, scorecard, observations, reviewReturnId}[]` | No | `[]` | Each exit from review, oldest first: `verdict` is `approved` (with the reviewer's `scorecard`, each dimension `clean` or `minor_observations`, and `observations`) or `sent_back` (with the `ruleViolations` the work broke, `<dimension>:<rule>`, and the `reviewReturnId` of its send-back). Written by `cards.move`; never edited. |
 | `rejection` | `{reason, label, note, card}` | No | `null` | Why a rejected card was rejected: `reason` from the closed list (`not-needed`, `duplicate`, `superseded`, `wrong-split`, `infeasible`, `other`), its `label`, the `note` saying what was wrong, and the key of the `card` it names. Set by `cards.move` to `rejected`, cleared when the card is reopened. `null` on every other card. |
 | `runState` | `string` | No | `idle` | The agent run: `idle`, `running`, `completed` or `failed`. |

@@ -14,7 +14,7 @@ import { DEFAULT_CARD_FORMAT, DEFAULT_CARD_SCALE, exportCard, exportFileName, ty
 import { QrCode } from "./qr-code";
 import { QrExportOptions } from "./qr-export-options";
 
-/** Every word the card shows, in the screen's language. */
+/** The card's face and the dialog's controls can use different languages. */
 export interface QrCardWords {
   title: string;
   /** Read by a screen reader only. */
@@ -45,6 +45,8 @@ export interface QrCardDialogProps {
   heading: string;
   url: string;
   words: QrCardWords;
+  /** The prompt, help and QR name's language. Omit to inherit the screen's language. */
+  faceLanguage?: string;
   /** The downloaded file's name; the chosen format's extension replaces any it has. */
   fileName: string;
   /** The apps' own icons (this package carries none). */
@@ -60,7 +62,7 @@ export const shortLink = (url: string): string => url.replace(/^https?:\/\//, ""
  * A link's QR card, to print or to show on a screen (Album's guest card, Quaestio's form link): the
  * heading, what to do, the QR and the short link. Download gives the same card as a PNG (default), JPG or SVG file, at 1x, 2x or 4x for the rasters.
  */
-export function QrCardDialog({ heading, url, words, fileName, downloadIcon, printIcon, onClose }: QrCardDialogProps) {
+export function QrCardDialog({ heading, url, words, faceLanguage, fileName, downloadIcon, printIcon, onClose }: QrCardDialogProps) {
   const short = shortLink(url);
   const [format, setFormat] = useState<CardFormat>(DEFAULT_CARD_FORMAT);
   const [scale, setScale] = useState<CardScale>(DEFAULT_CARD_SCALE);
@@ -87,11 +89,11 @@ export function QrCardDialog({ heading, url, words, fileName, downloadIcon, prin
           <Text as="h2" size="xs" weight="bold" className="uppercase tracking-[0.14em] text-black">
             {heading}
           </Text>
-          <Text as="p" weight="bold" className="text-[24px] leading-tight text-black">
+          <Text as="p" lang={faceLanguage} weight="bold" className="text-[24px] leading-tight text-black">
             {words.prompt}
           </Text>
-          <QrCode value={url} label={words.label} className="size-48" />
-          <Text as="p" size="sm" className="text-black">
+          <QrCode value={url} label={words.label} lang={faceLanguage} className="size-48" />
+          <Text as="p" lang={faceLanguage} size="sm" className="text-black">
             {words.help}
           </Text>
           <Text as="p" size="xs" className="break-all text-black/60">

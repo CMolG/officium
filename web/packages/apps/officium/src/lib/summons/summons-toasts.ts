@@ -79,6 +79,31 @@ export function raiseItem(summons: Summons, item: SummonsItem, copy: SummonsCopy
   });
 }
 
+/** The cue of a round waiting in another project (JAVA-1533): one per project, id outside the item toasts'. */
+export function elsewhereToastId(summons: Summons): string {
+  return `summons-elsewhere-${summons.projectId}`;
+}
+
+/**
+ * One sticky cue for a round of another project: it names the project, counts the items and opens it.
+ * No system notification: only items notify, so an unrelated project never pings the desktop twice.
+ */
+export function raiseElsewhere(
+  summons: Summons,
+  projectName: string | null,
+  copy: SummonsCopy,
+  handlers: { open(): void; later(): void },
+): void {
+  toast(projectName ? copy.elsewhere.heading(projectName) : copy.elsewhere.headingUnnamed, {
+    id: elsewhereToastId(summons),
+    description: copy.elsewhere.count(summons.items.length),
+    variant: "info",
+    duration: Infinity,
+    action: { label: copy.elsewhere.open, onClick: handlers.open },
+    cancel: { label: copy.later, onClick: handlers.later },
+  });
+}
+
 /** Toasts that must leave: an item answered, a summons closed, or Later for every item. */
 export function dismissToasts(ids: readonly string[]): void {
   for (const id of ids) toast.dismiss(id);

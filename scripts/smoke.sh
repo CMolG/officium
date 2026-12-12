@@ -16,24 +16,24 @@ api() {
   local method="$1" path="$2" body="${3:-}" out status
   out="$(mktemp)"
   if [[ -n "$body" ]]; then
-    status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "${AUTH[@]}" -H 'Content-Type: application/json' -d "$body" "$BASE$path")"
+    status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" ${AUTH[@]+"${AUTH[@]}"} -H 'Content-Type: application/json' -d "$body" "$BASE$path")"
   else
-    status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "${AUTH[@]}" "$BASE$path")"
+    status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" ${AUTH[@]+"${AUTH[@]}"} "$BASE$path")"
   fi
   if [[ "$status" != 2* ]]; then cat "$out" >&2; rm -f "$out"; fail "$method $path -> HTTP $status"; fi
   cat "$out"; rm -f "$out"
 }
 
 mcp() { # mcp JSON-RPC-body
-  curl -sS -f -X POST "${AUTH[@]}" -H 'Content-Type: application/json' -H 'Accept: application/json' -d "$1" "$BASE/officium/mcp"
+  curl -sS -f -X POST ${AUTH[@]+"${AUTH[@]}"} -H 'Content-Type: application/json' -H 'Accept: application/json' -d "$1" "$BASE/officium/mcp"
 }
 
 step "wait for the API"
 for _ in $(seq 1 60); do
-  if curl -sS -o /dev/null -f "${AUTH[@]}" "$BASE/officium/v1/meta" 2>/dev/null; then break; fi
+  if curl -sS -o /dev/null -f ${AUTH[@]+"${AUTH[@]}"} "$BASE/officium/v1/meta" 2>/dev/null; then break; fi
   sleep 2
 done
-curl -sS -o /dev/null -f "${AUTH[@]}" "$BASE/officium/v1/meta" || fail "the API did not come up at $BASE"
+curl -sS -o /dev/null -f ${AUTH[@]+"${AUTH[@]}"} "$BASE/officium/v1/meta" || fail "the API did not come up at $BASE"
 
 if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
   step "auth: a request without the token is refused"
@@ -72,9 +72,51 @@ returned="$(api GET "/officium/v1/projects/$pid/cards/$cid")"
 echo "status after send-back: $(jq -r .status <<<"$returned")"
 [[ "$(jq -r .status <<<"$returned")" == doing ]] || fail "the card should be back in doing"
 
+step "spend caps (JAVA-2157): the setting and the card override round-trip, and the card still reads back"
+caps="$(api GET "/officium/v1/projects/$pid/spend-caps")"
+[[ "$(jq -r .enabled <<<"$caps")" == false ]] || fail "spend caps should be off by default: $caps"
+capsver="$(jq -r .version <<<"$caps")"
+api PUT "/officium/v1/projects/$pid/spend-caps" "{\"expectedVersion\":$capsver,\"enabled\":true,\"unit\":\"usd\",\"defaults\":{\"documentation\":5}}" >/dev/null
+[[ "$(jq -r .enabled <<<"$(api GET "/officium/v1/projects/$pid/spend-caps")")" == true ]] || fail "the spend-cap setting did not stick"
+api PUT "/officium/v1/projects/$pid/cards/$ckey/spend-cap" "{\"amount\":7.5}" >/dev/null
+echo "card cap: $(api GET "/officium/v1/projects/$pid/cards/$ckey/spend-cap" | jq -c .)"
+
+step "spend caps on Local (JAVA-2157): agent-sessions is served, not gated, and a report reaches the usage service"
+device="$(api POST /officium/v1/heartbeat/tokens '{"machine":"local-smoke"}')"
+device_id="$(jq -er .id <<<"$device")"
+trap 'api DELETE "/officium/v1/heartbeat/tokens/$device_id" >/dev/null' EXIT
+report="$(jq -nc --arg pid "$pid" --arg card "$ckey" '{
+  session:("smoke-" + $card), machine:"local-smoke", attended:false, seq:1,
+  tracks:[{projectId:$pid, card:$card, provider:"codex", model:"fixture", tokensIn:12, cachedTokensIn:3, tokensOut:2,
+           startedAt:((now-5)|todate), endedAt:(now|todate)}]}')"
+endpoint="$BASE/officium/v1/agent-sessions"
+code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$report" "$endpoint")"
+[[ "$code" != 501 ]] || fail "agent-sessions is still gated off on Local"
+[[ "$code" == 401 ]] || fail "an unsigned usage report returned $code"
+submit_usage() {
+  curl -fsS -H "Authorization: Bearer $(jq -er .token <<<"$device")" -H 'Content-Type: application/json' -d "$report" "$endpoint"
+}
+receipt="$(submit_usage)"
+jq -e '.entries == 1 and (.stale | not)' <<<"$receipt" >/dev/null || fail "missing usage receipt: $receipt"
+submit_usage | jq -e '.stale == true and .entries == 0' >/dev/null || fail "a repeated report changed the ledger"
+api DELETE "/officium/v1/heartbeat/tokens/$device_id" >/dev/null
+trap - EXIT
+echo "one usage entry, duplicate ignored"
+
+step "trace export (JAVA-2160): the settings route is served on Local, headers are sealed and never returned"
+api PUT "/officium/v1/projects/$pid/telemetry" '{"endpoint":"http://127.0.0.1:9/v1/traces","headers":{"x-test":"smoke-secret"}}' >/dev/null
+tel="$(api GET "/officium/v1/projects/$pid/telemetry")"
+[[ "$(jq -c .headerNames <<<"$tel")" == '["x-test"]' ]] || fail "the header name did not come back: $tel"
+grep -q smoke-secret <<<"$tel" && fail "a header value came back: $tel"
+tt="$(api POST "/officium/v1/projects/$pid/telemetry/test" '{}')"
+jq -e '.status == 0 and (.error | length > 0)' <<<"$tt" >/dev/null || fail "the test trace to a closed port should not be ok: $tt"
+echo "test trace refused as expected: $(jq -c . <<<"$tt" | cut -c1-200)"
+api DELETE "/officium/v1/projects/$pid/telemetry" >/dev/null
+echo "trace export settings round-trip"
+
 step "feature gate: a Cloud-only route answers 501 feature_unavailable_in_local"
 gate="$(mktemp)"
-code="$(curl -sS -o "$gate" -w '%{http_code}' "${AUTH[@]}" "$BASE/officium/v1/usage")"
+code="$(curl -sS -o "$gate" -w '%{http_code}' ${AUTH[@]+"${AUTH[@]}"} "$BASE/officium/v1/usage")"
 [[ "$code" == 501 ]] || fail "expected 501 on /officium/v1/usage, got $code"
 jq -c . "$gate"; rm -f "$gate"
 
@@ -98,5 +140,8 @@ step "MCP: a Cloud-only operation answers feature_unavailable_in_local"
 cloud="$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"query","arguments":{"operation":"github.repositories","params":{}}}}')"
 grep -q feature_unavailable_in_local <<<"$cloud" || fail "expected feature_unavailable_in_local, got: $cloud"
 echo "refused as expected"
+issues="$(mcp '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"query","arguments":{"operation":"github.setIssueIntake","params":{}}}}')"
+grep -q feature_unavailable_in_local <<<"$issues" || fail "github.setIssueIntake: expected feature_unavailable_in_local, got: $issues"
+echo "the issues lane is refused as expected"
 
 printf '\nSMOKE PASSED\n'

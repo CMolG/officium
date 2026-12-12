@@ -10,7 +10,10 @@ import com.javadaba.contexts.officium.domain.ports.CardRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * The non-text half of {@code JdbcCardRepository.search} (status/priority/epic/tag/executor/
@@ -30,7 +33,7 @@ final class InMemoryCardSearch {
     }
 
     static Page<Card> apply(List<Card> candidates, CardSearchCriteria criteria, CardRepository cards) {
-        List<Card> filtered = candidates.stream()
+        List<Card> matching = candidates.stream()
                 .filter(c -> !c.deleted())
                 .filter(c -> matchesStatus(c, criteria))
                 .filter(c -> matchesPriority(c, criteria))
@@ -40,12 +43,12 @@ final class InMemoryCardSearch {
                 .filter(c -> criteria.category() == null || c.category() == criteria.category())
                 .filter(criteria::matchesSignal)
                 .filter(criteria::matchesRejection)
-                .filter(c -> criteria.sprint() == null || criteria.sprint().matches(c.sprintId()))
+                .filter(c -> criteria.sprint() == null || criteria.sprint().matches(effectiveSprintId(c, cards)))
                 .filter(c -> matchesAssignee(c, criteria))
                 .filter(c -> matchesBlocked(c, criteria, cards))
                 .filter(c -> criteria.humanEditPending() == null || c.humanEditPending() == criteria.humanEditPending())
-                .sorted(comparator(criteria.sort()))
                 .toList();
+        List<Card> filtered = matching.stream().sorted(comparator(criteria, scores(matching, criteria))).toList();
 
         int offset = decodeCursor(criteria.cursor());
         int limit = criteria.limit();
@@ -53,6 +56,15 @@ final class InMemoryCardSearch {
         boolean hasMore = window.size() > limit;
         List<Card> page = hasMore ? window.subList(0, limit) : window;
         return new Page<>(page, hasMore ? encodeCursor(offset + limit) : null);
+    }
+
+    /** A card's own sprint, else its epic's (JAVA-2185): the same reading the SQL search makes. */
+    private static UUID effectiveSprintId(Card card, CardRepository cards) {
+        if (card.sprintId() != null || card.epic() == null) {
+            return card.sprintId();
+        }
+        return cards.findByKey(card.projectId(), card.epic()).filter(e -> !e.deleted()).map(Card::sprintId)
+                .orElse(null);
     }
 
     private static boolean matchesStatus(Card card, CardSearchCriteria criteria) {
@@ -97,12 +109,27 @@ final class InMemoryCardSearch {
         return blocked == criteria.blocked();
     }
 
-    private static Comparator<Card> comparator(CardSearchCriteria.Sort sort) {
-        Comparator<Card> bySort = switch (sort) {
+    /** Each matching card scored once, ahead of the sort: the comparator runs O(n log n) times. */
+    private static Map<UUID, CardRelevance> scores(List<Card> matching, CardSearchCriteria criteria) {
+        Map<UUID, CardRelevance> scores = new HashMap<>();
+        if (criteria.sort() == CardSearchCriteria.Sort.RELEVANCE && criteria.text() != null) {
+            matching.forEach(c -> scores.put(c.id(), CardRelevance.score(c, criteria.text())));
+        }
+        return scores;
+    }
+
+    private static Comparator<Card> comparator(CardSearchCriteria criteria, Map<UUID, CardRelevance> scores) {
+        boolean noText = criteria.text() == null || criteria.text().isBlank();
+        Comparator<Card> bySort = switch (criteria.sort()) {
             case ORDER -> Comparator.comparingInt(Card::order);
             case PRIORITY -> Comparator.comparingInt(c -> c.priority().rank());
             case UPDATED -> Comparator.comparing(Card::updatedAt).reversed();
             case CREATED -> Comparator.comparing(Card::createdAt).reversed();
+            // card://JAVA-2624: best match first, then the most recently touched; with no text, the board order.
+            case RELEVANCE -> noText
+                    ? Comparator.comparingInt(Card::order)
+                    : Comparator.comparing((Card c) -> scores.get(c.id()), Comparator.reverseOrder())
+                            .thenComparing(Comparator.comparing(Card::updatedAt).reversed());
         };
         return bySort.thenComparing(Card::id);
     }

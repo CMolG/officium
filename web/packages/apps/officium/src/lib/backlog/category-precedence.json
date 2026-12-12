@@ -1,0 +1,16 @@
+[
+  "hotfix",
+  "security",
+  "regression",
+  "bug",
+  "spike",
+  "routine",
+  "feature",
+  "userStory",
+  "enhancement",
+  "infrastructure",
+  "refactor",
+  "technicalDebt",
+  "testing",
+  "documentation"
+]

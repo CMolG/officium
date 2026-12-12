@@ -5,7 +5,6 @@ import com.javadaba.contexts.officium.domain.CardRoles;
 import com.javadaba.contexts.officium.domain.Card;
 import com.javadaba.contexts.officium.domain.CardWorkflow;
 import com.javadaba.contexts.officium.domain.CardLinkLists;
-import com.javadaba.contexts.officium.domain.CardRejection;
 import com.javadaba.contexts.officium.domain.EpicCheckpoints;
 import com.javadaba.contexts.officium.domain.EscapedDefect;
 import com.javadaba.contexts.officium.domain.GoverningWorkflow;
@@ -23,14 +22,14 @@ import com.javadaba.contexts.officium.domain.RunConfig;
 import com.javadaba.contexts.officium.domain.RunShuffle;
 import com.javadaba.contexts.officium.domain.Signal;
 import com.javadaba.contexts.officium.domain.ToolTier;
+import com.javadaba.contexts.officium.domain.ports.RoleCatalog.CapabilityContent;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 /**
  * Wire shape of {@link Card} (contract §2): enums as their wire strings, links composed on top
@@ -109,7 +108,7 @@ public record CardView(
          */
         Map<String, String> runConfig,
         /** Each eligible role's {@code {model, effort}}: its override in that cell, else the cell's (JAVA-915). */
-        Map<String, Map<String, String>> runConfigs,
+        Map<String, Map<String, Object>> runConfigs,
         /**
          * Each eligible role's mods (card://JAVA-1569): the ones its sheet requires, then the matrix's cell and
          * signal mods, each once; a role with none is absent. Read each with {@code mods.get}.
@@ -143,9 +142,15 @@ public record CardView(
         /** The precedence rule that ranks the card, with its place in the project's list; null when none does (JAVA-1686). */
         PrecedenceMark precedence,
         /** An epic's checkpoints completed of its total, its face's "N/M" (card://JAVA-1873); null on any other card. */
-        EpicCheckpoints.Progress checkpointProgress) {
-
-    private static final Logger LOG = Logger.getLogger(CardView.class.getName());
+        EpicCheckpoints.Progress checkpointProgress,
+        /** The role versions the card is worked under, per phase (card://JAVA-405); null in a list, set on a single read. */
+        List<RolePinView> rolePins,
+        /** The wake reason a human card names, as the project lists it (card://JAVA-1831); null when none or off. */
+        String wakeReason,
+        /** How the card reads for this caller, and who lifted its restriction (card://JAVA-871). */
+        CardVisibilityView visibility,
+        /** When the card last changed ({@code officium_card.changed_at}, JAVA-1634); null = unknown, never fresh. */
+        Instant changedAt) {
 
     /** {@code position} is the card's 1-based place under the rule, {@code of} how many rules the list has (ADR 0032). */
     public record PrecedenceMark(UUID ruleId, String name, String reason, int position, int of) {
@@ -189,11 +194,12 @@ public record CardView(
 
     /** One send-back: {@code commentId} is the findings comment, null once it is deleted. */
     public record ReviewReturnView(UUID id, Instant at, ActorJson by, String role, String from, String to,
-            List<String> reasons, UUID commentId) {
+            List<String> reasons, UUID commentId, String severity) {
         static ReviewReturnView of(ReviewReturn entry) {
             return new ReviewReturnView(entry.id(), entry.at(), ActorJson.of(entry.actor()), entry.role(),
                     entry.from().wire(), entry.to().wire(),
-                    entry.reasons().stream().map(ReviewReturnReason::wire).toList(), entry.commentId());
+                    entry.reasons().stream().map(ReviewReturnReason::wire).toList(), entry.commentId(),
+                    entry.severity() == null ? null : entry.severity().wire());
         }
     }
 
@@ -224,12 +230,38 @@ public record CardView(
             List<ReviewReturn> reviewReturns, List<EscapedDefect> escapedDefects,
             List<ReviewOutcome> reviewOutcomes, Map<String, ToolTier> toolTiers, PrecedenceMark precedence,
             GoverningWorkflow governing, EpicCheckpoints.Progress checkpointProgress) {
+        return of(card, lists, matrix, shuffle, modRules, timeBoxEndsAt, formQuestions, loggedHours, namedCardKey,
+                reviewReturns, escapedDefects, reviewOutcomes, toolTiers, precedence, governing, checkpointProgress,
+                RunRouting.NONE);
+    }
+
+    /**
+     * {@code routing}: the project's served runs (card://JAVA-2634): each role's run, and the card's own, routed by the
+     * project's active lockfile and escalated after the card's send-backs, as next-run starts a session on them.
+     */
+    public static CardView of(Card card, CardLinkLists lists, RoleMatrix matrix, RunShuffle shuffle, ModRules modRules,
+            Instant timeBoxEndsAt, Integer formQuestions, double loggedHours, String namedCardKey,
+            List<ReviewReturn> reviewReturns, List<EscapedDefect> escapedDefects,
+            List<ReviewOutcome> reviewOutcomes, Map<String, ToolTier> toolTiers, PrecedenceMark precedence,
+            GoverningWorkflow governing, EpicCheckpoints.Progress checkpointProgress, RunRouting routing) {
         HumanEdit edit = card.humanEdit();
-        Map<String, Map<String, String>> runConfigs = runConfigsWithToolTiers(
-                shuffle.applyAll(card.id(), card.category(), card.subtype(), card.status(),
+        boolean roles = CardRoles.offersRoles(card.category(), card.status()); // card://JAVA-1470
+        Map<String, List<String>> mods = !roles
+                ? Map.of()
+                : CardViewParts.modsOf(card, governing.workflow(), matrix, modRules);
+        Map<String, RunConfig> byRole = !roles
+                ? Map.of()
+                : shuffle.applyAll(card.id(), card.category(), card.subtype(), card.status(),
                         CardRoles.runConfigs(matrix, card.category(), card.subtype(), card.status(), card.signals(),
-                                governing.workflow())),
-                toolTiers);
+                                governing.workflow()));
+        List<String> eligible = !roles
+                ? List.of()
+                : CardRoles.eligible(matrix, card.category(), card.subtype(), card.status(), card.signals(),
+                        governing.workflow());
+        Map<String, Map<String, Object>> runConfigs = !roles
+                ? Map.of()
+                : RunConfigCapabilities.withToolTiers(routing.serveAll(byRole, mods, reviewReturns.size()),
+                        toolTiers);
         return new CardView(
                 card.id(), card.projectId(), card.key(), card.number(), card.title(), card.description(),
                 card.actionPlan() == null ? "" : card.actionPlan(), card.excerpt(), card.status().wire(),
@@ -243,53 +275,81 @@ public record CardView(
                 card.humanEditPending(), card.sprintId(), card.rank(),
                 card.signals().stream().map(Signal::wire).toList(),
                 card.subtype() == null ? null : card.subtype().wire(),
-                CardRoles.eligible(matrix, card.category(), card.subtype(), card.status(), card.signals(),
-                        governing.workflow()),
+                eligible,
                 Phase.of(card.status()).map(Phase::wire).orElse(null), timeBoxEndsAt, formQuestions,
-                CardRoles.runConfig(matrix, card.category(), card.subtype(), card.status(), card.signals(),
-                        governing.workflow())
+                (!roles
+                        ? java.util.Optional.<RunConfig>empty()
+                        : CardRoles.runConfig(matrix, card.category(),
+                                card.subtype(), card.status(), card.signals(), governing.workflow()))
                         .map(run -> shuffle.apply(card.id(), card.category(), card.subtype(), card.status(), run))
+                        .map(run -> routing.serveTop(eligible, byRole, run, mods, reviewReturns.size()))
                         .map(RunConfig::toWire).orElse(null),
-                runConfigs, modsOf(card, governing.workflow(), matrix, modRules), loggedHours,
-                rejection(card.rejection(), namedCardKey),
+                runConfigs, mods, loggedHours,
+                CardViewParts.rejection(card.rejection(), namedCardKey),
                 reviewReturns.stream().map(ReviewReturnView::of).toList(),
                 new ReviewReworkView(ReviewRework.streak(reviewReturns), ReviewRework.CAP),
                 LineageView.of(card.description()),
                 escapedDefects.stream().map(EscapedDefectView::of).toList(), !escapedDefects.isEmpty(),
                 reviewOutcomes.stream().map(ReviewOutcomeView::of).toList(),
                 governing.workflow() == null ? null : governing.workflow().wire(),
-                governing.problems(matrix, modRules, card), governing.from(), precedence, checkpointProgress);
+                governing.problems(matrix, modRules, card), governing.from(), precedence, checkpointProgress, null,
+                null, CardVisibilityView.OPEN, null);
     }
 
-    /**
-     * Each role's {@code {model, effort}} with its {@code toolTier} beside them (JAVA-1445). A role the catalog gives
-     * no tier to has no {@code toolTier} key: the catalog is the one that says what a role may do.
-     */
-    static Map<String, Map<String, String>> runConfigsWithToolTiers(Map<String, RunConfig> byRole,
-            Map<String, ToolTier> toolTiers) {
-        Map<String, Map<String, String>> runConfigs = new LinkedHashMap<>();
-        byRole.forEach((role, run) -> {
-            Map<String, String> wire = new LinkedHashMap<>(run.toWire());
-            ToolTier tier = toolTiers.get(role);
-            if (tier != null) {
-                wire.put("toolTier", tier.wire());
-            }
-            runConfigs.put(role, wire);
-        });
-        return runConfigs;
+    /** card://JAVA-2314: the same card under another key, as an epic's in-flight review unit is keyed. */
+    CardView withKey(String unitKey) {
+        return copy(unitKey, rolePins, wakeReason, visibility, changedAt);
     }
 
-    private static Map<String, List<String>> modsOf(Card card, CardWorkflow workflow, RoleMatrix matrix,
-            ModRules modRules) {
-        return CardRoles.mods(matrix, modRules, card.category(), card.subtype(), card.status(), card.signals(),
-                workflow,
-                warning -> LOG.log(Level.WARNING, "{0} (card {1})", new Object[]{warning, card.key()}));
+    /** card://JAVA-2650: an epic review unit reads as that review: the sweep phase, roles, run and mods. */
+    CardView asUnit(String unitKey, SweepView sweep) {
+        return new CardView(id, projectId, unitKey, number, title, description, actionPlan, excerpt, status, runState,
+                priority, executor, category, order, estimate, epic, tags, assignees, related, blocks, blockedBy,
+                relatedBy, blocked, version, createdAt, updatedAt, createdBy, updatedBy, humanEditedAt, humanEditedBy,
+                humanEditReviewedAt, humanEditPending, sprintId, rank, signals, subtype, sweep.eligibleRoles(),
+                sweep.phase(), timeBoxEndsAt, formQuestions, sweep.runConfig(), sweep.runConfigs(), sweep.mods(),
+                loggedHours, rejection, reviewReturns, reviewRework, lineage, escapedDefects,
+                qualityRegressionTriggered, reviewOutcomes, workflow, workflowProblems, workflowFrom, precedence,
+                checkpointProgress, rolePins, wakeReason, visibility, changedAt);
     }
 
-    private static RejectionView rejection(CardRejection rejection, String namedCardKey) {
-        return rejection == null
-                ? null
-                : new RejectionView(rejection.reason().wire(), rejection.reason().label(),
-                        rejection.note(), namedCardKey);
+    CardView withRolePins(List<RolePinView> pins) {
+        return copy(key, pins, wakeReason, visibility, changedAt);
+    }
+
+    CardView withWakeReason(String reason) {
+        return copy(key, rolePins, reason, visibility, changedAt);
+    }
+
+    CardView withVisibility(CardVisibilityView how) {
+        return copy(key, rolePins, wakeReason, how, changedAt);
+    }
+
+    CardView withChangedAt(Instant marker) {
+        return copy(key, rolePins, wakeReason, visibility, marker);
+    }
+
+    private CardView copy(String unitKey, List<RolePinView> pins, String reason, CardVisibilityView how,
+            Instant marker) {
+        return new CardView(id, projectId, unitKey, number, title, description, actionPlan, excerpt, status, runState,
+                priority, executor, category, order, estimate, epic, tags, assignees, related, blocks, blockedBy,
+                relatedBy, blocked, version, createdAt, updatedAt, createdBy, updatedBy, humanEditedAt, humanEditedBy,
+                humanEditReviewedAt, humanEditPending, sprintId, rank, signals, subtype, eligibleRoles, phase,
+                timeBoxEndsAt, formQuestions, runConfig, runConfigs, mods, loggedHours, rejection, reviewReturns,
+                reviewRework, lineage, escapedDefects, qualityRegressionTriggered, reviewOutcomes, workflow,
+                workflowProblems, workflowFrom, precedence, checkpointProgress, pins, reason, how, marker);
+    }
+
+    /** JAVA-1839: each role's runConfigs gain the capabilities it may use in its cell. */
+    CardView withCapabilities(List<CapabilityContent> catalog, Set<String> ready) {
+        Map<String, Map<String, Object>> withThem = RunConfigCapabilities.withCapabilities(runConfigs, catalog, ready);
+        return new CardView(id, projectId, key, number, title, description, actionPlan, excerpt, status, runState,
+                priority, executor, category, order, estimate, epic, tags, assignees, related, blocks, blockedBy,
+                relatedBy, blocked, version, createdAt, updatedAt, createdBy, updatedBy, humanEditedAt, humanEditedBy,
+                humanEditReviewedAt, humanEditPending, sprintId, rank, signals, subtype, eligibleRoles, phase,
+                timeBoxEndsAt, formQuestions, runConfig, withThem, mods, loggedHours, rejection, reviewReturns,
+                reviewRework, lineage, escapedDefects, qualityRegressionTriggered, reviewOutcomes, workflow,
+                workflowProblems, workflowFrom, precedence, checkpointProgress, rolePins, wakeReason, visibility,
+                changedAt);
     }
 }

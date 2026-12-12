@@ -1,0 +1,24 @@
+databaseChangeLog:
+  # card://JAVA-1832: expand only; absent project settings keep all existing transitions and picks.
+  - changeSet:
+      id: 098-capability-rules
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table officium_project_capability_rules (
+                project_id uuid primary key references officium_project(id) on delete cascade,
+                rules jsonb not null,
+                version integer not null,
+                updated_at timestamptz not null,
+                updated_by jsonb
+              );
+              create table officium_capability_hold (
+                project_id uuid not null references officium_project(id) on delete cascade,
+                card_id uuid not null references officium_card(id) on delete cascade,
+                phase text not null,
+                primary key (project_id, card_id)
+              );
+              create index officium_capability_execution_qualifying on officium_capability_execution
+                (project_id, card_id, phase, capability) where status = 'succeeded';

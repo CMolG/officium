@@ -52,11 +52,13 @@ public record CategoryGuide(Category category, String hint, String description) 
                     - Its children exist, and each one carries its category.
 
                     **Exit contract.**
-                    - Every child is closed.
-                    - The goal is verified end to end, not only child by child.
+                    - Every child is done: the epic has no Review of its own, and the goal is verified end to end by
+                      the epic's test card, one of its children.
 
                     **Behavior.**
-                    - It never goes through Action: it moves forward as its children do.
+                    - It never goes through Action: it moves forward as its children do. It is in Deploy once every
+                      child is in Deploy or Done and one is still in Deploy, in Done once every child is, in In progress
+                      once one started and another is short of Deploy, else in To do. A person cannot move it elsewhere.
                     - It is worked only through its children, never directly.
                     - With no children it can only be refined, until its cards exist.
                     - It groups other cards and doesn't show up in sprints: its cards do.
@@ -331,8 +333,8 @@ public record CategoryGuide(Category category, String hint, String description) 
 
                             **Behavior.**
                             - Its visibility is restricted until it is deployed: exploit details stay out of public text.
-                            - Within its priority, it goes ahead of every other category except hotfix; a higher
-                              priority still comes first.
+                            - `cards.next` favors security over other non-hotfix cards when column, precedence rank,
+                              and priority are tied.
                             """);
             case SPIKE -> new CategoryGuide(category, "Time-boxed research whose deliverable is knowledge",
                     """

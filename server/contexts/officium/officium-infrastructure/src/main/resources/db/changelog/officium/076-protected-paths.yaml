@@ -1,0 +1,49 @@
+databaseChangeLog:
+  # JAVA-2159: a project's protected paths, the holds a card's changed paths open and a person's allowances. Expand only:
+  # three new tables, and the request kind column widened (the previous release reads the same values).
+  - changeSet:
+      id: 076-protected-paths
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_project_protected_paths (
+                project_id uuid primary key,
+                enabled boolean not null,
+                entries jsonb not null default '[]'::jsonb,
+                version integer not null,
+                updated_at timestamptz not null,
+                updated_by jsonb
+              );
+              create table if not exists officium_card_path_hold (
+                id uuid primary key,
+                project_id uuid not null,
+                card_id uuid not null references officium_card (id) on delete cascade,
+                hits jsonb not null,
+                more integer not null default 0,
+                source varchar(12) not null,
+                head varchar(64),
+                held_at timestamptz not null,
+                answer varchar(8),
+                answered_at timestamptz,
+                note text
+              );
+              create unique index if not exists officium_card_path_hold_open_idx
+                on officium_card_path_hold (card_id) where answer is null;
+              create index if not exists officium_card_path_hold_project_idx
+                on officium_card_path_hold (project_id, held_at);
+              create table if not exists officium_card_path_allowance (
+                card_id uuid not null references officium_card (id) on delete cascade,
+                path varchar(300) not null,
+                allowed_by jsonb not null,
+                allowed_at timestamptz not null,
+                primary key (card_id, path)
+              );
+              alter table officium_card_request alter column kind type varchar(32);
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_card_path_allowance;
+              drop table if exists officium_card_path_hold;
+              drop table if exists officium_project_protected_paths;

@@ -56,6 +56,7 @@ export function SceneLayer({
       ref={setNode}
       className="theater__layer"
       data-state={state}
+      data-pass={pass}
       style={style}
       aria-hidden={state === "exiting" || undefined}
     >

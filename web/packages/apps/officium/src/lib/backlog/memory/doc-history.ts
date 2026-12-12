@@ -1,10 +1,11 @@
-import type { Actor, DocHistory, DocPage, DocRevision, DocSettings, DocUpsertInput, WriteResult } from "../types";
+import type { Actor, DocHistory, DocPage, DocRevision, DocSettings, DocSettingsInput, DocUpsertInput, WriteResult } from "../types";
 import { isConflict } from "../types";
 import { applyHistoryPolicy, expiresAt, type PolicyRevision } from "../../docs/history-policy";
 import { ApiError } from "../api-error";
 import { newId } from "../format";
 import { YOU } from "../memory-seed";
 import { now } from "./rules";
+import { vocabularyProblem } from "../../docs/tag-vocabulary";
 import { MemoryDocNodes } from "./doc-nodes";
 
 const DEFAULT_HISTORY_DAYS = 15;
@@ -21,6 +22,9 @@ interface StoredRevision extends PolicyRevision {
 
 interface StoredSettings {
   historyDays: number;
+  iconCulture: "western" | "chinese";
+  agentFrontmatter: "warn" | "refuse";
+  tagVocabulary: string[];
   version: number;
   updatedBy: Actor | null;
   updatedAt: string | null;
@@ -41,7 +45,7 @@ export class MemoryDocHistory extends MemoryDocNodes {
   private readonly settingsByProject = new Map<string, StoredSettings>();
 
   private settingsOf(projectId: string): StoredSettings {
-    return this.settingsByProject.get(projectId) ?? { historyDays: DEFAULT_HISTORY_DAYS, version: 0, updatedBy: null, updatedAt: null };
+    return this.settingsByProject.get(projectId) ?? { historyDays: DEFAULT_HISTORY_DAYS, iconCulture: "western" as const, agentFrontmatter: "warn" as const, tagVocabulary: [], version: 0, updatedBy: null, updatedAt: null };
   }
 
   override async upsertDoc(
@@ -131,21 +135,31 @@ export class MemoryDocHistory extends MemoryDocNodes {
     };
   }
 
-  async updateDocSettings(projectId: string, input: { historyDays: number; expectedVersion?: number }): Promise<DocSettings> {
+  async updateDocSettings(projectId: string, input: DocSettingsInput): Promise<DocSettings> {
     const record = this.requireRecord(projectId);
     if (record.project.role !== "owner") throw new ApiError("owner_only", "Only the project's owner changes how long history is kept", 403);
     const current = this.settingsOf(projectId);
     if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
       throw new ApiError("version_conflict", "The settings changed since you read them", 409);
     }
-    if (!Number.isInteger(input.historyDays) || input.historyDays < 0 || input.historyDays > MAX_HISTORY_DAYS) {
+    const historyDays = input.historyDays ?? current.historyDays;
+    if (!Number.isInteger(historyDays) || historyDays < 0 || historyDays > MAX_HISTORY_DAYS) {
       throw new ApiError("invalid_history_days", `History is kept for 0 to ${MAX_HISTORY_DAYS} days`, 400);
     }
-    this.settingsByProject.set(projectId, { historyDays: input.historyDays, version: current.version + 1, updatedBy: YOU, updatedAt: now() });
+    // An unknown culture falls back to western, as the API does (JAVA-1767).
+    const iconCulture = input.iconCulture === undefined ? current.iconCulture : input.iconCulture === "chinese" ? "chinese" : "western";
+    const agentFrontmatter = input.agentFrontmatter ?? current.agentFrontmatter;
+    if (agentFrontmatter !== "warn" && agentFrontmatter !== "refuse") {
+      throw new ApiError("invalid_agent_frontmatter", "Agent frontmatter is either warn or refuse", 400);
+    }
+    const tagVocabulary = input.tagVocabulary ?? current.tagVocabulary;
+    const problem = vocabularyProblem(tagVocabulary);
+    if (problem) throw new ApiError("invalid_tag_vocabulary", problem, 400);
+    this.settingsByProject.set(projectId, { historyDays, iconCulture, agentFrontmatter, tagVocabulary, version: current.version + 1, updatedBy: YOU, updatedAt: now() });
     // A shorter window applies to what is kept at once.
     for (const page of record.docs.values()) {
       const kept = this.revisionsByPage.get(page.id);
-      if (kept) this.revisionsByPage.set(page.id, applyHistoryPolicy(kept, null, bytesOf(page.title, page.body), input.historyDays, new Date()).kept);
+      if (kept) this.revisionsByPage.set(page.id, applyHistoryPolicy(kept, null, bytesOf(page.title, page.body), historyDays, new Date()).kept);
     }
     this.emit(projectId, { type: "doc.changed", actor: YOU });
     return this.getDocSettings(projectId);

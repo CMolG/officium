@@ -1,0 +1,25 @@
+databaseChangeLog:
+  # JAVA-2160: where a project exports its agent runs as OpenTelemetry traces. Expand only: one new table
+  # (the previous release never reads it). The collector headers are stored sealed (SecretBox), never plain.
+  - changeSet:
+      id: 078-telemetry-settings
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_telemetry_settings (
+                project_id uuid primary key references officium_project (id) on delete cascade,
+                endpoint text not null,
+                headers_secret text,
+                exported_until timestamptz not null,
+                last_attempt_at timestamptz,
+                last_status integer,
+                last_error varchar(300),
+                updated_at timestamptz not null,
+                updated_by uuid
+              );
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_telemetry_settings;

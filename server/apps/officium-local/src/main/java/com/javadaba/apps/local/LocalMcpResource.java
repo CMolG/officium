@@ -89,7 +89,7 @@ public class LocalMcpResource {
         UUID accountId = owner.ownerId();
         String clientName = client == null || client.isBlank() ? "Agent" : client.strip();
         Actor actor = nicknames.agentActor(accountId, clientName, projectId, machine);
-        return new OfficiumCaller(accountId, actor);
+        return new OfficiumCaller(accountId, actor, null); // local has no OAuth sign-in family
     }
 
     private final class Backend implements McpJsonRpcServer.Backend {

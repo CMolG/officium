@@ -5,8 +5,10 @@ import { Hourglass } from "lucide-react";
 
 import { MarkdownView } from "@javadaba/rich-text";
 import { formatDate } from "../../lib/backlog/format";
+import { useReadOnly } from "../../lib/backlog/read-only-context";
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import { useCardRequests } from "../../lib/backlog/use-card-requests";
+import { ProtectedPathsAnswerForm } from "./ProtectedPathsAnswerForm";
 import { ANSWER_WORDS, RequestAnswerForm } from "./RequestAnswerForm";
 
 /**
@@ -15,11 +17,13 @@ import { ANSWER_WORDS, RequestAnswerForm } from "./RequestAnswerForm";
  * until the agent closes the request. Reads its own request through `useCardRequests`.
  */
 export function WaitingForYouSection({ projectId, repository, cardId }: { projectId: string; repository: BacklogRepository; cardId: string }) {
+  const readOnly = useReadOnly();
   const { byCard, refresh } = useCardRequests(projectId, repository);
   const [answeredHere, setAnsweredHere] = useState<string | null>(null);
   const request = byCard.get(cardId);
   if (!request) return null;
-  const asker = request.createdBy.agentName ?? request.createdBy.name;
+  const Form = request.kind === "protected-paths" ? ProtectedPathsAnswerForm : RequestAnswerForm;
+  const asker =request.createdBy.agentName ?? request.createdBy.name;
 
   return (
     <section aria-label="Waiting for you" className="flex flex-col gap-3 rounded-[var(--radius-jd-lg)] border border-[color:var(--jd-ink)]/30 bg-[color:var(--jd-accent)]/[0.06] p-4">
@@ -31,7 +35,7 @@ export function WaitingForYouSection({ projectId, repository, cardId }: { projec
       {request.detail && <MarkdownView markdown={request.detail} className="text-pretty text-sm leading-relaxed text-[color:var(--jd-ink)]" />}
       <p className="text-xs text-[color:var(--jd-muted)]">Asked by {asker} · {formatDate(request.createdAt)}</p>
       {request.status === "open" ? (
-        <RequestAnswerForm
+        !readOnly && <Form
           projectId={projectId}
           request={request}
           repository={repository}

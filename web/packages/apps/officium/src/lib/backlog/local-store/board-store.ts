@@ -35,7 +35,7 @@ const keyOf = (accountId: string, projectId: string) => `${accountId}:${projectI
  */
 function dropOtherAccounts(accountId: string): Promise<void> {
   const others = (key: string) => !key.includes(`${accountId}:`);
-  return Promise.all([idbDeleteWhere("cards", others), idbDeleteWhere("meta", others)]).then(() => undefined);
+  return Promise.all([idbDeleteWhere("cards", others), idbDeleteWhere("meta", others), idbDeleteWhere("details", others)]).then(() => undefined);
 }
 
 export async function readBoardStore(accountId: string, projectId: string): Promise<BoardStore> {
@@ -95,10 +95,13 @@ export function writeBoardEpics(accountId: string, projectId: string, epics: Boa
  */
 export async function forgetBoardStore(projectId?: string): Promise<void> {
   if (!projectId) {
-    await Promise.all([idbClear("cards"), idbClear("meta")]);
+    await Promise.all([idbClear("cards"), idbClear("meta"), idbClear("details")]);
     return;
   }
   refused.add(projectId);
   const ofProject = (key: string) => key.endsWith(`:${projectId}`);
-  await Promise.all([idbDeleteWhere("cards", ofProject), idbDeleteWhere("meta", ofProject)]);
+  await Promise.all([idbDeleteWhere("cards", ofProject), idbDeleteWhere("meta", ofProject), idbDeleteWhere("details", ofProject)]);
 }
+
+/** Whether this page was refused the project, so a late answer must not write its copy back. */
+export const isRefused = (projectId: string): boolean => refused.has(projectId);

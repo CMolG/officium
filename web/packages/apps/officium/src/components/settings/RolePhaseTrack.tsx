@@ -25,7 +25,7 @@ export function RolePhaseTrack({ matrix, role, project }: { matrix: RoleMatrix; 
           <Text className="text-[color:var(--jd-muted)]">Its project matrix removed every cell this role had.</Text>
         </Text>
       )}
-      <ol aria-label="Phases" className="flex flex-col overflow-hidden rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] lg:flex-row">
+      <ol aria-label="Phases" className="flex flex-col overflow-hidden rounded-[var(--radius-jd-xl)] border border-[color:var(--jd-line)] @4xl:flex-row">
         {PHASES.map((phase, i) => {
           const rows = MATRIX_ROWS.filter((row) => cells.some((c) => c.row === row && c.phase === phase));
           const delta = project ? phaseDelta(matrix, DEFAULT_ROLE_MATRIX, role, phase) : { added: [], removed: [] };
@@ -34,7 +34,7 @@ export function RolePhaseTrack({ matrix, role, project }: { matrix: RoleMatrix; 
               key={phase}
               data-testid="role-phase"
               data-phase={phase}
-              className={`relative flex min-w-0 flex-1 flex-col gap-3 p-4 ${i > 0 ? "border-t border-[color:var(--jd-line)] lg:border-t-0 lg:border-l" : ""} ${rows.length === 0 ? "bg-muted" : ""}`}
+              className={`relative flex min-w-0 flex-1 flex-col gap-3 p-4 ${i > 0 ? "border-t border-[color:var(--jd-line)] @4xl:border-t-0 @4xl:border-l" : ""} ${rows.length === 0 ? "bg-muted" : ""}`}
             >
               <div className="flex flex-row items-center gap-2">
                 <StatusShape status={PHASE_STATUS[phase]} className="size-5 shrink-0" />

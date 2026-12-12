@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,12 +53,12 @@ public class JdbcCardRepository implements CardRepository {
      *  {@link Priority#rank()} without a stored numeric column. */
     static final String PRIORITY_RANK_CASE = "case priority when 'superHigh' then 0 when 'high' then 1 when 'medium' then 2 when 'low' then 3 else 4 end";
 
-    /** The columns {@code cards.next} hands out, in the order it prefers them at equal priority
-     *  (user decision, JAVA-372): finished work is verified before new work starts. */
-    private static final List<Status> NEXT_ORDER = List.of(Status.REVIEW, Status.READY, Status.TODO, Status.REFINE);
+    /** The columns {@code cards.next} prefers, before the priority (owner 2026-11-26, JAVA-2674). */
+    static final List<Status> NEXT_ORDER = List.of(Status.DEPLOY, Status.REVIEW, Status.READY, Status.DOING,
+            Status.TODO, Status.REFINE);
 
-    static final String NEXT_PHASES = NEXT_ORDER.stream().map(s -> "'" + s.wire() + "'")
-            .collect(Collectors.joining(", ", "(", ")"));
+    /** The columns where every card is answerable; Deploy and Doing join through {@link NextAnswerable}. */
+    static final String NEXT_PHASES = "('review', 'ready', 'todo', 'refine')";
 
     static final String NEXT_PHASE_RANK_CASE = NEXT_ORDER.stream()
             .map(s -> "when '" + s.wire() + "' then " + NEXT_ORDER.indexOf(s))
@@ -85,19 +86,8 @@ public class JdbcCardRepository implements CardRepository {
         }
     }
 
-    /** Caller-managed {@link Connection} so {@link JdbcCardBatchWriter} can run this in the same
-     *  transaction as the comment/attachment/link batches. */
     void insertBatch(Connection connection, List<Card> cardsToInsert) throws SQLException {
-        if (cardsToInsert.isEmpty()) {
-            return;
-        }
-        try (PreparedStatement statement = connection.prepareStatement(CardRows.INSERT_SQL)) {
-            for (Card card : cardsToInsert) {
-                CardRows.bindInsert(connection, statement, card);
-                statement.addBatch();
-            }
-            statement.executeBatch();
-        }
+        CardBulkRows.insertBatch(connection, cardsToInsert);
     }
 
     @Override
@@ -106,8 +96,18 @@ public class JdbcCardRepository implements CardRepository {
     }
 
     @Override
+    public List<Card> findByIds(UUID projectId, Collection<UUID> ids) {
+        return CardBulkRows.byIds(dataSource, projectId, ids);
+    }
+
+    @Override
     public Optional<Card> findByKey(UUID projectId, String key) {
         return findOne(SELECT + " where project_id = ? and key = ?", projectId, key);
+    }
+
+    @Override
+    public Map<String, UUID> idsByKeys(UUID projectId, Collection<String> keys) {
+        return CardBulkRows.idsByKeys(dataSource, projectId, keys);
     }
 
     @Override
@@ -134,13 +134,7 @@ public class JdbcCardRepository implements CardRepository {
         StringBuilder sql = new StringBuilder(SELECT + " where project_id = ? and deleted_at is null");
         List<Object> params = new ArrayList<>();
         params.add(projectId);
-        if (criteria.text() != null && !criteria.text().isBlank()) {
-            sql.append(" and (title ilike ? or description ilike ? or action_plan ilike ?)");
-            String pattern = "%" + criteria.text() + "%";
-            params.add(pattern);
-            params.add(pattern);
-            params.add(pattern);
-        }
+        CardSearchText.appendTo(sql, params, criteria.text());
         if (criteria.humanEditPending() != null) {
             sql.append(criteria.humanEditPending() ? " and " : " and not ").append(HUMAN_EDIT_PENDING);
         }
@@ -180,9 +174,9 @@ public class JdbcCardRepository implements CardRepository {
             if (criteria.sprint().none()) {
                 sql.append(" and false");
             } else if (criteria.sprint().sprintId() == null) {
-                sql.append(" and sprint_id is null");
+                sql.append(" and " + EffectiveSprint.of("officium_card") + " is null");
             } else {
-                sql.append(" and sprint_id = ?");
+                sql.append(" and " + EffectiveSprint.of("officium_card") + " = ?");
                 params.add(criteria.sprint().sprintId());
             }
         }
@@ -201,7 +195,7 @@ public class JdbcCardRepository implements CardRepository {
                     + "and b.status not in " + FINISHED + " and b.deleted_at is null)";
             sql.append(criteria.blocked() ? " and " + blockedExpr : " and not " + blockedExpr);
         }
-        sql.append(" order by ").append(orderClause(criteria.sort())).append(" limit ? offset ?");
+        sql.append(CardSearchOrder.orderBy(criteria, params, dataSource)).append(" limit ? offset ?");
         params.add(criteria.limit() + 1);
         params.add(offset);
         List<Card> rows = new ArrayList<>();
@@ -221,15 +215,6 @@ public class JdbcCardRepository implements CardRepository {
         boolean hasMore = rows.size() > criteria.limit();
         List<Card> page = hasMore ? rows.subList(0, criteria.limit()) : rows;
         return new Page<>(page, hasMore ? encodeCursor(offset + criteria.limit()) : null);
-    }
-
-    private static String orderClause(CardSearchCriteria.Sort sort) {
-        return switch (sort) {
-            case ORDER -> "card_order asc, id asc";
-            case PRIORITY -> PRIORITY_RANK_CASE + " asc, id asc";
-            case UPDATED -> "updated_at desc, id asc";
-            case CREATED -> "created_at desc, id asc";
-        };
     }
 
     @Override
@@ -385,7 +370,7 @@ public class JdbcCardRepository implements CardRepository {
                 for (Map<UUID, Integer> ranks : List.of(sourceRanks, destRanks)) {
                     for (Map.Entry<UUID, Integer> entry : ranks.entrySet()) {
                         if (touched.add(entry.getKey())) {
-                            updateRankOnly(connection, entry.getKey(), entry.getValue());
+                            JdbcCardRank.set(connection, entry.getKey(), entry.getValue());
                         }
                     }
                 }
@@ -435,18 +420,14 @@ public class JdbcCardRepository implements CardRepository {
         }
     }
 
-    private void updateRankOnly(Connection connection, UUID cardId, int rank) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(
-                "update officium_card set rank = ? where id = ?")) {
-            statement.setInt(1, rank);
-            statement.setObject(2, cardId);
-            statement.executeUpdate();
-        }
-    }
-
     @Override
     public Map<UUID, Status> blockerStatusById(UUID cardId) {
         return JdbcBlockers.statusByCard(dataSource, List.of(cardId)).getOrDefault(cardId, Map.of());
+    }
+
+    @Override
+    public Map<UUID, Instant> changedAtByIds(java.util.Collection<UUID> cardIds) {
+        return JdbcChangedAt.byIds(dataSource, cardIds);
     }
 
     @Override
@@ -455,8 +436,8 @@ public class JdbcCardRepository implements CardRepository {
     }
 
     @Override
-    public Optional<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyondSprint) {
-        return JdbcNextCard.nextId(dataSource, projectId, skip, beyondSprint).flatMap(id -> findById(projectId, id));
+    public List<Card> nextEligible(UUID projectId, Set<UUID> skip, boolean beyond, Set<Status> in, int limit) {
+        return JdbcNextCard.cards(dataSource, projectId, skip, beyond, in, limit);
     }
 
     @Override
@@ -488,20 +469,7 @@ public class JdbcCardRepository implements CardRepository {
 
     @Override
     public List<Card> findAllByProject(UUID projectId) {
-        List<Card> result = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(
-                        SELECT + " where project_id = ? and deleted_at is null order by card_order asc")) {
-            statement.setObject(1, projectId);
-            try (ResultSet rs = statement.executeQuery()) {
-                while (rs.next()) {
-                    result.add(CardRows.map(rs));
-                }
-            }
-        } catch (SQLException ex) {
-            throw new IllegalStateException("Unable to read all cards for " + projectId, ex);
-        }
-        return result;
+        return CardBulkRows.all(dataSource, projectId);
     }
 
     @Override

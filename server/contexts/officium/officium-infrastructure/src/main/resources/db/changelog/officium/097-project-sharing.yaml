@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # JAVA-1929: whether a project shows who works its cards to its viewers. Expand only: a new table the previous
+  # release neither reads nor writes; no row means shown, today's behavior.
+  - changeSet:
+      id: 097-project-sharing
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_project_sharing (
+                project_id uuid primary key references officium_project (id) on delete cascade,
+                show_who boolean not null,
+                version integer not null,
+                updated_at timestamptz not null,
+                updated_by jsonb
+              );

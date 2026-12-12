@@ -1,0 +1,43 @@
+databaseChangeLog:
+  # JAVA-2156: holdout checks, acceptance scenarios kept apart from a card so the session that builds it never receives
+  # them, and the append-only log of the reviewer's verdicts. Expand only: two new tables the previous release ignores.
+  - changeSet:
+      id: 073-holdout-checks
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_holdout_checks (
+                id uuid primary key,
+                project_id uuid not null,
+                card_id uuid not null references officium_card (id) on delete cascade,
+                label varchar(8) not null,
+                kind varchar(10) not null,
+                text text not null,
+                position int not null,
+                author jsonb not null,
+                created_at timestamptz not null,
+                updated_at timestamptz not null,
+                unique (card_id, label)
+              );
+              create index if not exists officium_holdout_checks_card_idx on officium_holdout_checks (card_id, position);
+              create table if not exists officium_holdout_verdicts (
+                id uuid primary key,
+                project_id uuid not null,
+                card_id uuid not null references officium_card (id) on delete cascade,
+                exit_id uuid,
+                exit_kind varchar(10) not null,
+                check_id uuid,
+                label varchar(8) not null,
+                verdict varchar(12) not null,
+                visible_criteria_met boolean,
+                actor jsonb not null,
+                at timestamptz not null
+              );
+              create index if not exists officium_holdout_verdicts_project_idx on officium_holdout_verdicts (project_id, at);
+      rollback:
+        - sql:
+            sql: |
+              drop table if exists officium_holdout_verdicts;
+              drop table if exists officium_holdout_checks;

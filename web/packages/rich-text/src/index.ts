@@ -35,9 +35,11 @@ export {
 } from "./toolbar";
 export { headingIdAllocator, headingSlug, markdownHeadings, markdownWordCount, type MarkdownHeading } from "./headings";
 export { splitFrontmatter, type Frontmatter } from "./frontmatter";
+export { markdownSlides } from "./slides";
 export { ALERT_KINDS, ALERT_LABELS, type AlertKind } from "./doc-blocks";
 export { MarkdownView, type MarkdownViewProps } from "./MarkdownView";
 export { imagePlaceholder, type ResolveImage } from "./markdown-image";
+export { renderMermaidSvg } from "./MermaidDiagram";
 export {
   MarkdownEditor,
   type MarkdownChange,
@@ -66,3 +68,7 @@ export {
 } from "./page/comment-anchors";
 export { canQuote, findQuote, markdownQuoteText, quoteOf, QUOTE_CONTEXT, type CommentQuote, type QuoteRange } from "./page/comment-quote";
 export type { CollaboratorIdentity, PageCollaboration } from "./page/collaboration";
+// Find and replace inside a page (JAVA-813).
+export { findMatches, type FindMatch, type FindOptions, type FindResult } from "./find/find-matches";
+export { FindReplace, findState, type FindState } from "./find/find-replace";
+export { DEFAULT_FIND_LABELS, FindReplacePanel, type FindReplaceLabels } from "./find/FindReplacePanel";

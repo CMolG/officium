@@ -27,7 +27,16 @@ export {
   DialogTitle,
   DialogTrigger,
 } from "./ui/dialog.native";
+export { Checkbox } from "./ui/checkbox.native";
+export { DevelopingImage, DEVELOPING_STEP_MS } from "./ui/developing-image.native";
+export { FieldError } from "./ui/field-error.native";
+export { FieldHelp } from "./ui/field-help.native";
+export { IconButton } from "./ui/icon-button.native";
 export { Input } from "./ui/input.native";
+export { PasswordInput } from "./ui/password-input.native";
+export { Radio } from "./ui/radio.native";
+export { Slider } from "./ui/slider.native";
+export { Spinner } from "./ui/spinner.native";
 export { Label } from "./ui/label.native";
 export { Panel } from "./ui/panel.native";
 export { Presence, type PresenceKind } from "./ui/presence.native";
@@ -53,6 +62,11 @@ export { Switch } from "./ui/switch.native";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs.native";
 export { Text, textClasses } from "./ui/text.native";
 export { Textarea } from "./ui/textarea.native";
+export { toast, type ToastAction, type ToastLabels, type ToastOptions, type ToastVariant } from "./ui/toast.native";
+export { ToastViewport } from "./ui/toast-viewport.native";
+export type { ToastViewportProps } from "./ui/toast.shared";
+export { UndoNotice, type UndoNoticeLabels, type UndoNoticeProps } from "./ui/undo-notice.native";
+export * from "./ui/use-undo-notice";
 export { Toggle, toggleVariants } from "./ui/toggle.native";
 export { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group.native";
 export { withViewTransition } from "./lib/view-transition.native";
@@ -71,14 +85,10 @@ export const accentInk = notOnAndroid("accentInk");
 // ui/menu-unread.ts (a plain store: the diamond's count, JAVA-1621)
 export { setMenuUnread, useMenuUnread } from "./ui/menu-unread";
 
-// ui/toast.ts
-export const toast = notOnAndroid("toast");
-
-// ui/toast-viewport.tsx
-export const ToastViewport = notOnAndroid("ToastViewport");
 
 // theater/Theater.tsx
 export const Theater = notOnAndroid("Theater");
+export const StorageMeter = notOnAndroid("StorageMeter");
 
 // theater/defer-until-near.tsx
 export const deferUntilNear = notOnAndroid("deferUntilNear");
@@ -92,6 +102,7 @@ export const ACCENT_DESK = notOnAndroid("ACCENT_DESK");
 
 // theater/hooks/useTheater.ts
 export const useTheater = notOnAndroid("useTheater");
+export const useSceneProgress = notOnAndroid("useSceneProgress");
 export const useTheaterScene = notOnAndroid("useTheaterScene");
 
 // ui/accent-surface.tsx
@@ -152,11 +163,8 @@ export const ProductNavBar = notOnAndroid("ProductNavBar");
 export const SocialGlyph = notOnAndroid("SocialGlyph");
 
 // ui/avatar.tsx
-export const Avatar = notOnAndroid("Avatar");
-export const initialsOf = notOnAndroid("initialsOf");
 
 // ui/checkbox.tsx
-export const Checkbox = notOnAndroid("Checkbox");
 
 // ui/coin.tsx
 export const Coin = notOnAndroid("Coin");
@@ -171,40 +179,32 @@ export const DiamondMark = notOnAndroid("DiamondMark");
 export const EmptyState = notOnAndroid("EmptyState");
 
 // ui/field-error.tsx
-export const FieldError = notOnAndroid("FieldError");
 
 // ui/field-help.tsx
-export const FieldHelp = notOnAndroid("FieldHelp");
 
 // ui/glyph.tsx
 export const Glyph = notOnAndroid("Glyph");
 
 // ui/icon-button.tsx
-export const IconButton = notOnAndroid("IconButton");
 
 // ui/inline-link.tsx
-export const InlineLink = notOnAndroid("InlineLink");
 
 // ui/list-row.tsx
 export const ListRow = notOnAndroid("ListRow");
 
 // ui/nav-group-label.tsx
-export const NavGroupLabel = notOnAndroid("NavGroupLabel");
 
 // ui/nav-item.tsx
-export const NavItem = notOnAndroid("NavItem");
 
 // ui/note.tsx
 export const Note = notOnAndroid("Note");
 
 // ui/password-input.tsx
-export const PasswordInput = notOnAndroid("PasswordInput");
 
 // ui/progress-steps.tsx
 export const ProgressSteps = notOnAndroid("ProgressSteps");
 
 // ui/radio.tsx
-export const Radio = notOnAndroid("Radio");
 
 // ui/section-head.tsx
 export const SectionHead = notOnAndroid("SectionHead");
@@ -219,10 +219,8 @@ export const ShortcutKeys = notOnAndroid("ShortcutKeys");
 export const ShortcutsSheet = notOnAndroid("ShortcutsSheet");
 
 // ui/slider.tsx
-export const Slider = notOnAndroid("Slider");
 
 // ui/spinner.tsx
-export const Spinner = notOnAndroid("Spinner");
 
 // ui/table.tsx
 export const Table = notOnAndroid("Table");
@@ -230,11 +228,6 @@ export const Table = notOnAndroid("Table");
 // ui/theater.tsx
 export const TheaterAmbient = notOnAndroid("TheaterAmbient");
 
-// ui/undo-notice.tsx
-export const UndoNotice = notOnAndroid("UndoNotice");
-
-// ui/use-undo-notice.ts
-export const useUndoNotice = notOnAndroid("useUndoNotice");
 
 // Quiet Bento overlays, feedback and shared pieces (Lib-Pieces, Lib-Overlays, Lib-Feedback). The pure
 // functions and data are real exports; the pieces are stubs until a port card writes their twin.
@@ -359,3 +352,20 @@ export const EchoFeature = notOnAndroid("EchoFeature");
 
 // ui/product-top-bar.tsx
 export const ProductTopBar = notOnAndroid("ProductTopBar");
+
+// ui/vignette.tsx, ui/chapter-rail.tsx, ui/term.tsx (JAVA-2404)
+export const Vignette = notOnAndroid("Vignette");
+export const VignetteStep = notOnAndroid("VignetteStep");
+export const ChapterRail = notOnAndroid("ChapterRail");
+export const activeChapterOf = notOnAndroid("activeChapterOf");
+export const Term = notOnAndroid("Term");
+
+// ui/roadmap.tsx (JAVA-2405)
+export const Roadmap = notOnAndroid("Roadmap");
+export { Avatar, initialsOf } from "./ui/avatar.native";
+export { InlineLink } from "./ui/inline-link.native";
+export { NavItem } from "./ui/nav-item.native";
+export { NavGroupLabel } from "./ui/nav-group-label.native";
+
+// Pure data shared by both halves of the toast (JAVA-1896 redesign).
+export { TOAST_POSITIONS, type ToastPosition } from "./ui/toast.shared";

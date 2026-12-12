@@ -652,8 +652,10 @@ class CategoryContractsTest {
     void the_refactor_exit_says_whose_the_rest_is() {
         assertThatThrownBy(() -> CategoryContracts.requireExit(ActorKind.AGENT, Executor.AI, Category.REFACTOR,
                 Status.DOING, Status.REVIEW, List::of))
-                .hasMessageEndingWith("The board checks the line is there; whether it is true, and that no existing "
-                        + "test was modified, is the reviewer's.");
+                .hasMessageEndingWith(
+                        "The board checks the line is there; whether it is true and that the tests are green is the "
+                                + "reviewer's; that no test was modified is checked by the officium-refactor-tests hook "
+                                + "where installed, else by the reviewer.");
         assertRefactorExitRefused(Status.DOING, Status.REVIEW, "Caused by: fa1da9a5d", WITH_RUNBOOK, BECAUSE);
     }
 

@@ -71,6 +71,7 @@ export function CellDialogs({
       current={replacing ? dialog.role : undefined}
       roles={roles}
       run={run}
+      projectId={projectId}
       onSave={(next) => {
         onChange({ type: "edit", cell, roles: next.roles });
         if (run && next.run) onChange({ type: "editRun", cell, run: next.run });

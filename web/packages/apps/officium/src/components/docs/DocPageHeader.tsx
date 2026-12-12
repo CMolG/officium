@@ -11,7 +11,9 @@ import { BuiltinBadge } from "./BuiltinBadge";
 import { DocNodeIcon } from "./DocNodeIcon";
 import { DocPresenceAvatars } from "./DocPresenceAvatars";
 import { DocStarButton } from "./DocStarButton";
+import { DocSubscribeButton } from "./DocSubscribeButton";
 import { DraftBadge } from "./DraftBadge";
+import { PublicBadge } from "./PublicBadge";
 
 const actorName = (actor: Actor) => (actor.kind === "agent" ? (actor.agentName ?? actor.name) : actor.name);
 
@@ -34,7 +36,10 @@ export function DocPageHeader({
   actions,
   tools,
   people,
+  isPublic = false,
 }: {
+  /** The page is shared to the web (JAVA-807); only members see this. */
+  isPublic?: boolean;
   projectId: string;
   page: DocPage;
   node: DocTreeNode | null;
@@ -69,11 +74,13 @@ export function DocPageHeader({
           current={{ icon: node?.icon ?? null, iconColor: node?.iconColor ?? null }}
         />
         {page.builtin && <BuiltinBadge />}
+        {isPublic && <PublicBadge />}
       </div>
       <div className="flex flex-row flex-wrap items-center justify-end gap-2" data-testid="doc-controls">
         <DocPresenceAvatars people={people} />
         {actions}
         {tools}
+        {!page.builtin && !page.template && <DocSubscribeButton path={page.path} />}
         {!page.builtin && !page.template && <DocStarButton path={page.path} />}
       </div>
       {movedFrom && (

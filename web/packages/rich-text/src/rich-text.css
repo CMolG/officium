@@ -272,16 +272,17 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--jd-alert-ink);
+    /* The words use the ink token: the kind colors on their tinted ground measured 3.9 to 4.0:1 (axe, JAVA-808). */
+    color: var(--jd-ink);
   }
 
-  /* The kind's shape, drawn from the title's own color. */
+  /* The kind's shape, drawn in the kind's color. */
   .jd-rich-text .jd-alert-title::before {
     content: "";
     flex: none;
     width: 1.25em;
     height: 1.25em;
-    background: currentColor;
+    background: var(--jd-alert-ink);
     -webkit-mask: var(--jd-alert-shape) center / contain no-repeat;
     mask: var(--jd-alert-shape) center / contain no-repeat;
     --jd-alert-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 7.9v.1'/%3E%3C/svg%3E");
@@ -499,4 +500,16 @@
 }
 .jd-rich-text .jd-collab-selection {
   background: color-mix(in srgb, var(--jd-collab-color) 25%, transparent);
+}
+
+/* Find and replace (JAVA-813): the current match differs by an outline as well as by tint. */
+.jd-rich-text .jd-find-match {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--jd-accent, var(--jd-ink)) 22%, transparent);
+}
+
+.jd-rich-text .jd-find-match.jd-find-current {
+  background: color-mix(in srgb, var(--jd-accent, var(--jd-ink)) 45%, transparent);
+  outline: 2px solid var(--jd-ink);
+  outline-offset: 0;
 }

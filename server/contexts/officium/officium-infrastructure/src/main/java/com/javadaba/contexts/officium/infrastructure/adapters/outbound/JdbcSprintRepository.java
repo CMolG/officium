@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -81,6 +82,28 @@ public class JdbcSprintRepository implements SprintRepository {
     @Override
     public Optional<Sprint> findActive(UUID projectId) {
         return findOne(SELECT + " where project_id = ? and state = 'active'", projectId, null);
+    }
+
+    @Override
+    public List<Sprint> upcomingEnds(Set<UUID> projectIds, LocalDate from) {
+        if (projectIds.isEmpty()) {
+            return List.of();
+        }
+        String sql = SELECT + " where project_id = any (?) and state in ('active', 'planned') and end_date >= ?";
+        List<Sprint> result = new ArrayList<>();
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setArray(1, connection.createArrayOf("uuid", projectIds.toArray(UUID[]::new)));
+            statement.setObject(2, from);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    result.add(map(rs));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to list upcoming sprint ends", ex);
+        }
+        return result;
     }
 
     private Optional<Sprint> findOne(String sql, UUID projectId, UUID sprintId) {
@@ -171,10 +194,12 @@ public class JdbcSprintRepository implements SprintRepository {
         Map<UUID, Counts> result = new HashMap<>();
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "select sprint_id, count(*) as cards, count(*) filter (where status not in " + NOT_OPEN
-                                + ") as open_cards, coalesce(sum(estimate), 0) as estimate from officium_card "
-                                + "where project_id = ? and sprint_id is not null and deleted_at is null "
-                                + "group by sprint_id")) {
+                        "select " + EffectiveSprint.of("c")
+                                + " as sprint_id, count(*) as cards, count(*) filter (where c.status not in " + NOT_OPEN
+                                + ") as open_cards, coalesce(sum(c.estimate), 0) as estimate from officium_card c "
+                                + "where c.project_id = ? and c.deleted_at is null "
+                                + "group by " + EffectiveSprint.of("c") + " having " + EffectiveSprint.of("c")
+                                + " is not null")) {
             statement.setObject(1, projectId);
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {

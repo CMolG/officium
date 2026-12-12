@@ -24,6 +24,8 @@ export interface QrCodeProps {
   value: string;
   /** Names the image for assistive technology: say what the code opens. */
   label: string;
+  /** The accessible name's language. Empty and error copy still inherits the screen's language. */
+  lang?: string;
   /** The sentences for the states with no code, in the caller's language: each state says what it is, then what to do. */
   labels?: Partial<QrCodeLabels>;
   className?: string;
@@ -37,7 +39,7 @@ export interface QrCodeProps {
  * synchronous, so there is no loading state; with no code, a sentence says why and what to do. Lives on
  * `@javadaba/ui/qr` so `qrcode` only reaches the bundles that draw one.
  */
-export function QrCode({ value, label, labels, className }: QrCodeProps) {
+export function QrCode({ value, label, lang, labels, className }: QrCodeProps) {
   const encoded = encodeQr(value);
   const words = { ...DEFAULT_LABELS, ...labels };
   return (
@@ -54,6 +56,7 @@ export function QrCode({ value, label, labels, className }: QrCodeProps) {
         <svg
           role="img"
           aria-label={label}
+          lang={lang}
           viewBox={`0 0 ${encoded.modules} ${encoded.modules}`}
           shapeRendering="crispEdges"
           className="block size-full"

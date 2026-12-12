@@ -16,6 +16,17 @@
  * each of those carries.
  */
 
+::highlight(jd-writing-note) {
+  background-color: var(--jd-warn-bg);
+  text-decoration: underline solid var(--jd-warn);
+  text-decoration-thickness: 2px;
+}
+
+[data-writing-note-passage]:focus {
+  outline: 2px solid var(--jd-focus);
+  outline-offset: 2px;
+}
+
 /*
  * The backlog's status and priority palette -- from the Lovable concept
  * (`../officium-concept/src/styles.css`, `--status-*` / `--prio-*`), restored 2026-09-15 at the
@@ -155,7 +166,7 @@
 /*
  * JDB-238 motion policy (`interface-psychology.md` point 5: "nothing moves on its own
  * without being stoppable... respects prefers-reduced-motion"). `.jd-motion` (`TaskCard`'s
- * hover-lift) is turned off two ways: `[data-capability="low"]`, stamped by `AppShellClient`
+ * hover-lift) is turned off two ways: `[data-capability="low"]`, stamped by `AppShellClient` and `/demo`'s surface
  * from `useVisualPerformance` -- which already folds the OS preference in, so this alone covers
  * it once JS has mounted -- and a plain `@media` block for the instant before that (first paint,
  * or a context this hook never reaches, e.g. a server-rendered fragment). The landing stamps the
@@ -190,17 +201,22 @@
 }
 
 /*
- * `WorkingSnake` (officium-api.md §4.1): the border of a card an agent is actively working on.
- * Each segment is a dash of N out of the rect's `pathLength` of 100. Starting its offset at N
- * (and ending at N - 100) aligns every segment's LEADING end, so tail (34), body (20) and head
- * (8) travel as one snake. One keyframe per length, with literal numbers, on purpose: a
- * `calc(var(--len) - 100)` inside `@keyframes` is dropped by Chromium for this unitless
- * property, and the animation then reports "running" while nothing moves.
+ * `WorkingSnake` (officium-api.md §4.1, JAVA-1118): the border of a card an agent is actively
+ * working on. Each segment is a dash of N out of the rect's `pathLength` of 100. Starting its
+ * offset at N (and ending at N - 100) aligns the LEADING end: the head (8.3333) and a tail piece
+ * (1.3889, one frame of travel) differ only by their length, and each tail piece gets its own
+ * whole-frame `animation-delay` inline. The lap steps in 72 frames (30 fps). Literal numbers in
+ * the keyframes, on purpose: a `calc(var(--len) - 100)` inside `@keyframes` is dropped by
+ * Chromium for this unitless property, and the animation then reports "running" while nothing
+ * moves. Keep both literals in step with `snake-segments.ts`.
  */
 .officium-snake rect {
   fill: none;
   stroke: var(--officium-agent);
   stroke-width: 2.5;
+  stroke-linecap: butt;
+}
+.officium-snake rect.officium-snake-head {
   stroke-linecap: round;
 }
 .officium-snake-track {
@@ -208,16 +224,15 @@
 }
 .officium-snake-segment {
   animation-duration: 2.4s;
-  animation-timing-function: linear;
+  animation-timing-function: steps(72);
   animation-iteration-count: infinite;
 }
-.officium-snake-segment:nth-of-type(2) { stroke-dasharray: 34 66; opacity: 0.3; animation-name: officium-snake-34; }
-.officium-snake-segment:nth-of-type(3) { stroke-dasharray: 20 80; opacity: 0.6; animation-name: officium-snake-20; }
-.officium-snake-segment:nth-of-type(4) { stroke-dasharray: 8 92; opacity: 1; animation-name: officium-snake-8; }
+.officium-snake-head { animation-name: officium-snake-head; }
+.officium-snake-tail { animation-name: officium-snake-tail; }
+.officium-snake[data-paused] .officium-snake-segment { animation-play-state: paused; }
 
-@keyframes officium-snake-34 { from { stroke-dashoffset: 34; } to { stroke-dashoffset: -66; } }
-@keyframes officium-snake-20 { from { stroke-dashoffset: 20; } to { stroke-dashoffset: -80; } }
-@keyframes officium-snake-8 { from { stroke-dashoffset: 8; } to { stroke-dashoffset: -92; } }
+@keyframes officium-snake-head { from { stroke-dashoffset: 8.3333; } to { stroke-dashoffset: -91.6667; } }
+@keyframes officium-snake-tail { from { stroke-dashoffset: 1.3889; } to { stroke-dashoffset: -98.6111; } }
 
 /*
  * Entrances (2026-09-15, "effects are a big gap in Javadaba"): what appears on the board because

@@ -8,6 +8,8 @@ import type { WriteResult } from "./types";
 export interface ExecutionModeSetting {
   mode: "card" | "epic";
   implementerRole: string;
+  /** Who writes a card's workflow at Refine: a workflow `session` (the default) or the `server`, from the matrix (JAVA-2187). */
+  workflowAuthor: "session" | "server";
   version: number;
   updatedAt: string | null;
 }
@@ -34,6 +36,6 @@ export interface ExecutionModeRepository {
   /** Owner only (`403`, thrown). A stale version answers the conflict shape with the current setting. */
   setExecutionMode(
     projectId: string,
-    input: { expectedVersion: number; mode: "card" | "epic"; dryRun?: boolean },
+    input: { expectedVersion: number; mode: "card" | "epic"; workflowAuthor?: "session" | "server"; dryRun?: boolean },
   ): Promise<WriteResult<ExecutionModeSet>>;
 }

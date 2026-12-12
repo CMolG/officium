@@ -81,9 +81,9 @@ class RunMatrixTest {
         @SuppressWarnings("unchecked")
         Map<String, Map<String, Object>> wire = (Map<String, Map<String, Object>>) (Map<?, ?>) runs.toWire();
         assertThat(RunMatrix.fromWire(wire)).isEqualTo(runs);
-        assertThat(wire.get("spike/ux-ui").get("review")).isEqualTo(Map.of("model", "claude-sonnet-5-5",
-                "effort", "high", "roles", Map.of("findings-evaluator",
-                        Map.of("model", "claude-opus-5-5", "effort", "xhigh"))));
+        assertThat(wire.get("spike/ux-ui").get("review")).isEqualTo(Map.of("provider", "claude-code",
+                "model", "claude-sonnet-5-5", "effort", "high", "roles", Map.of("findings-evaluator",
+                        Map.of("provider", "claude-code", "model", "claude-opus-5-5", "effort", "xhigh"))));
     }
 
     @Test
@@ -103,6 +103,6 @@ class RunMatrixTest {
                         "roles", Map.of("Code Reviewer", Map.of("model", "claude-opus-5-5", "effort", "high")))))))
                 .hasMessageContaining("kebab-case");
         assertThatThrownBy(() -> RunMatrix.fromWire(Map.of("bug", Map.of("action", "opus"))))
-                .hasMessageContaining("{model, effort}");
+                .hasMessageContaining("{provider, model, effort}");
     }
 }

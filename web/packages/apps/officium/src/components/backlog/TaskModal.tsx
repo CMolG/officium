@@ -7,7 +7,9 @@ import { Dialog, DialogContent, DialogDescription } from "@javadaba/ui";
 
 import type { BacklogRepository } from "../../lib/backlog/repository";
 import type { AgentWork, Assignee, Card, CardDetail } from "../../lib/backlog/types";
+import { CardRefreshStatus } from "./CardRefreshStatus";
 import { CardPanel } from "./CardPanel";
+import type { ReplyDraftState } from "./task-modal/reply-draft";
 import { useCardPanel } from "./task-modal/use-card-panel";
 import { useReturnFocus } from "../../lib/backlog/use-return-focus";
 import type { ConflictInfo } from "./ConflictDialog";
@@ -16,10 +18,13 @@ export interface TaskModalProps {
   projectId: string;
   repository: BacklogRepository;
   detail: CardDetail;
+  replyDraft?: ReplyDraftState;
   allCards: Omit<Card, "description" | "actionPlan">[];
   projectAssignees: Assignee[];
   /** The live session when an agent is actively working on this card (officium-api.md §4.1). */
   agentWork?: AgentWork;
+  refreshing?: boolean;
+  refreshNotice?: string;
   onClose: () => void;
   onOpenOther: (cardId: string) => void;
   onChanged: (next: CardDetail) => void | Promise<void>;
@@ -42,9 +47,12 @@ export interface TaskModalProps {
  * for what the person actually changed -- saving an untouched field sends nothing, and the API
  * does not count it as an edit.
  */
-export function TaskModal({ projectId, repository, detail, allCards, projectAssignees, agentWork, onClose, onOpenOther, onChanged, onConflict }: TaskModalProps) {
+export function TaskModal({ projectId, repository, detail, replyDraft, allCards, projectAssignees, agentWork, refreshing = false, refreshNotice, onClose, onOpenOther, onChanged, onConflict }: TaskModalProps) {
   const returnFocus = useReturnFocus();
-  const panel = useCardPanel({ projectId, repository, detail, allCards, onChanged, onConflict });
+  const panel = useCardPanel({
+    projectId, repository, detail, allCards, onChanged, onConflict, replyDraft,
+    commentsPending: refreshing || Boolean(refreshNotice),
+  });
   const { guardUnsaved, onInteractOutside } = panel.text;
 
   // The dialog keeps the route: opening a card here never moves the address (JAVA-1567); the
@@ -62,6 +70,7 @@ export function TaskModal({ projectId, repository, detail, allCards, projectAssi
         className="flex w-full max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:rounded-[var(--radius-jd-xl)]"
       >
         <DialogDescription className="sr-only">Card details for {detail.key}</DialogDescription>
+        <CardRefreshStatus refreshing={refreshing} notice={refreshNotice} />
         <CardPanel
           projectId={projectId}
           repository={repository}

@@ -91,7 +91,7 @@ export const DEFAULT_LABELS: FeedbackLabels = {
   failedUnknown: "Something went wrong on our side. Your words are still here.",
   copyText: "Copy my text",
   tryAgain: "Try again",
-  limitedTitle: "Too many reports at once.",
+  limitedTitle: "Five reports in a minute.",
   limitedBody: "We pause sending for {seconds} seconds to keep out spam. The button wakes up on its own.",
   sendIn: "Send in {seconds} s",
   goneTitle: "We couldn't take its picture.",

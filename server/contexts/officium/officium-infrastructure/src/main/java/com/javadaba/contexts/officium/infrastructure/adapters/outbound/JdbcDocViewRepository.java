@@ -12,6 +12,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** JAVA-799: the pages a person opened, in {@code officium_doc_view}: one row per page, bounded per project. */
@@ -25,10 +26,11 @@ public class JdbcDocViewRepository implements DocViewRepository {
     }
 
     @Override
-    public void record(UUID projectId, UUID accountId, UUID pageId, Instant at, int keep) {
+    public Optional<Instant> record(UUID projectId, UUID accountId, UUID pageId, Instant at, int keep) {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                Optional<Instant> previous = previousView(connection, accountId, pageId);
                 try (PreparedStatement upsert = connection.prepareStatement("insert into officium_doc_view "
                         + "(account_id, page_id, project_id, viewed_at) values (?, ?, ?, ?) "
                         + "on conflict (account_id, page_id) do update set viewed_at = excluded.viewed_at")) {
@@ -50,12 +52,25 @@ public class JdbcDocViewRepository implements DocViewRepository {
                     trim.executeUpdate();
                 }
                 connection.commit();
+                return previous;
             } catch (SQLException ex) {
                 connection.rollback();
                 throw ex;
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to record a view of " + pageId, ex);
+        }
+    }
+
+    private static Optional<Instant> previousView(Connection connection, UUID accountId, UUID pageId)
+            throws SQLException {
+        try (PreparedStatement select = connection.prepareStatement(
+                "select viewed_at from officium_doc_view where account_id = ? and page_id = ?")) {
+            select.setObject(1, accountId);
+            select.setObject(2, pageId);
+            try (ResultSet rs = select.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getTimestamp(1).toInstant()) : Optional.empty();
+            }
         }
     }
 

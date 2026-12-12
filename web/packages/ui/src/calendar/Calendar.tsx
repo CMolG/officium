@@ -15,9 +15,10 @@ import { CalendarAgenda } from "./CalendarAgenda";
 import { CalendarDayList } from "./CalendarDayList";
 import { CalendarLegend } from "./CalendarLegend";
 import { CalendarMonth } from "./CalendarMonth";
+import { Departures } from "./Departures";
 import { dayKey, startOfDayInstant } from "./calendar-zone";
 
-export type CalendarTab = "month" | "agenda";
+export type CalendarTab = "month" | "agenda" | "departures";
 
 /*
  * The calendar shell (JAVA-1623, D3): the month heading, previous / today / next, the next-up line,
@@ -97,6 +98,7 @@ export function Calendar({
           <TabsList className="h-11 p-1">
             <TabsTrigger value="month" className="h-full min-h-9">{labels.month}</TabsTrigger>
             <TabsTrigger value="agenda" className="h-full min-h-9">{labels.agenda}</TabsTrigger>
+            <TabsTrigger value="departures" className="h-full min-h-9">{labels.departures}</TabsTrigger>
           </TabsList>
           <Button
             variant="solid"
@@ -139,6 +141,9 @@ export function Calendar({
         </TabsContent>
         <TabsContent value="agenda">
           <CalendarAgenda {...view} from={today} today={today} items={items} emptyArt={emptyArt} onOpen={onOpen} onNew={onNew} />
+        </TabsContent>
+        <TabsContent value="departures">
+          <Departures {...view} items={items} now={now} onOpen={onOpen} />
         </TabsContent>
       </div>
     </Tabs>

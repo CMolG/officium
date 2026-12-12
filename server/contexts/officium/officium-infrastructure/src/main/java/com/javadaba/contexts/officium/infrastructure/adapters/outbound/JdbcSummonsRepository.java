@@ -31,7 +31,7 @@ public class JdbcSummonsRepository implements SummonsRepository {
 
     /**
      * A human card with a form it has not answered (answering moves it to Ready), assigned to the
-     * account or to nobody, that blocks an AI card an agent will still work. With a sprint active only
+     * account (nobody else can answer it), that blocks an AI card an agent will still work. With a sprint active only
      * its cards count; with none, any.
      */
     private static final String FORMS = """
@@ -42,9 +42,11 @@ public class JdbcSummonsRepository implements SummonsRepository {
               join officium_card b on b.id = l.target_card_id
              where c.project_id = ? and c.deleted_at is null and c.executor = 'human'
                and c.status in ('refine', 'todo', 'doing')
-               and (c.assignees = '[]'::jsonb or c.assignees @> cast(? as jsonb))
+               and c.assignees @> cast(? as jsonb)
                and b.deleted_at is null and b.executor = 'ai' and b.status not in ('deploy', 'done', 'rejected')
-               and (b.sprint_id = (select s.id from officium_sprint s where s.project_id = b.project_id
+               and (coalesce(b.sprint_id, (select e.sprint_id from officium_card e where e.project_id = b.project_id
+                                     and e.key = b.epic and e.deleted_at is null))
+                    = (select s.id from officium_sprint s where s.project_id = b.project_id
                                     and s.state = 'active')
                     or not exists (select 1 from officium_sprint s where s.project_id = b.project_id
                                     and s.state = 'active'))
@@ -54,11 +56,18 @@ public class JdbcSummonsRepository implements SummonsRepository {
     private static final String COLUMNS = "id, project_id, account_id, item_ids, round, summoned_at, summoned_by, "
             + "delivered, shown_at, seen_at, snoozed_until, closed_at, close_reason, asked_at";
 
-    private static final String SAVE = """
+    private static final String INSERT = """
             insert into officium_summons (id, project_id, account_id, item_ids, round, summoned_at, summoned_by,
                                           delivered, shown_at, seen_at, snoozed_until, closed_at, close_reason,
                                           asked_at)
             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """;
+
+    /** A first round loses quietly to one the account already has open for the project (uq_officium_summons_open). */
+    private static final String OPEN_FIRST = INSERT
+            + "on conflict (account_id, project_id) where closed_at is null do nothing";
+
+    private static final String SAVE = INSERT + """
             on conflict (id) do update
               set item_ids = excluded.item_ids, round = excluded.round, summoned_at = excluded.summoned_at,
                   summoned_by = excluded.summoned_by, delivered = excluded.delivered, shown_at = excluded.shown_at,
@@ -126,8 +135,30 @@ public class JdbcSummonsRepository implements SummonsRepository {
 
     @Override
     public void save(Summons s) {
+        write(SAVE, s);
+    }
+
+    @Override
+    public void asked(UUID summonsId, Instant at) {
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(SAVE)) {
+                PreparedStatement statement = connection.prepareStatement(
+                        "update officium_summons set asked_at = ? where id = ? and closed_at is null")) {
+            statement.setTimestamp(1, Timestamp.from(at));
+            statement.setObject(2, summonsId);
+            statement.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Unable to record that the summons " + summonsId + " was asked", ex);
+        }
+    }
+
+    @Override
+    public boolean openFirst(Summons s) {
+        return write(OPEN_FIRST, s) == 1;
+    }
+
+    private int write(String sql, Summons s) {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, s.id());
             statement.setObject(2, s.projectId());
             statement.setObject(3, s.accountId());
@@ -142,7 +173,7 @@ public class JdbcSummonsRepository implements SummonsRepository {
             statement.setTimestamp(12, timestamp(s.closedAt()));
             statement.setString(13, s.closeReason());
             statement.setTimestamp(14, Timestamp.from(s.askedAt()));
-            statement.executeUpdate();
+            return statement.executeUpdate();
         } catch (SQLException ex) {
             throw new IllegalStateException("Unable to save the summons " + s.id(), ex);
         }

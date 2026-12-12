@@ -5,3 +5,6 @@
 export function planHref(lookupKey: string, extras: Record<string, string> = {}): string {
   return `/account?${new URLSearchParams({ tab: "plan", plan: lookupKey, ...extras }).toString()}`;
 }
+
+/** The Storage tab, for an account that already has a plan and only adds blocks (JAVA-1008). */
+export const STORAGE_HREF = "/account?tab=storage";

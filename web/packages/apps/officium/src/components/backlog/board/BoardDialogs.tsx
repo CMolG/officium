@@ -5,6 +5,7 @@
 
 import { lazy, Suspense } from "react";
 
+import { ReadOnlyProvider } from "../../../lib/backlog/read-only-context";
 import type { BacklogRepository } from "../../../lib/backlog/repository";
 import { CardEditorLoading } from "../CardEditorLoading";
 import { ConflictDialog, type ConflictInfo } from "../ConflictDialog";
@@ -42,29 +43,41 @@ export function BoardDialogs({ projectId, repository, sync, meta, agent, open, f
   const { cards, refresh, project, setProject } = sync;
   const { assignees, activeSprint } = meta;
   const { workingByCard } = agent;
-  const { selectedDetail, setSelectedDetail, closeCard, openCard } = open;
+  const { hasSelection, selectedDetail, opening, refreshing, notice, afterWrite, closeCard, openCard } = open;
   const { activeStatuses } = filters;
+  const readOnly = (repository.persistent && !sync.accessRole) || sync.accessRole === "viewer";
+  const waitingForAccess = repository.persistent && !sync.accessRole && hasSelection;
   const { reportOpen, setReportOpen, newCardOpen, setNewCardOpen, membersOpen, setMembersOpen, editProjectOpen, setEditProjectOpen } = dialogs;
   return (
     <>
+      {!selectedDetail && (opening || waitingForAccess) && (
+        <CardEditorLoading onClose={closeCard} face={waitingForAccess ? undefined : opening ?? undefined}
+          failure={waitingForAccess && sync.accessError ? { reason: sync.accessError, retry: sync.recheckAccess } : undefined} />
+      )}
       {selectedDetail && (
-        <Suspense fallback={<CardEditorLoading onClose={closeCard} />}>
-          <TaskModal
-            projectId={projectId}
-            repository={repository}
-            detail={selectedDetail}
-            allCards={cards ?? []}
-            projectAssignees={assignees}
-            agentWork={workingByCard.get(selectedDetail.id)}
-            onClose={closeCard}
-            onOpenOther={(id) => void openCard(id)}
-            onChanged={async (next) => {
-              setSelectedDetail(next);
-              await refresh();
-            }}
-            onConflict={setConflict}
-          />
-        </Suspense>
+        <ReadOnlyProvider value={readOnly || selectedDetail.visibility?.level === "redacted"}>
+          <Suspense fallback={<CardEditorLoading onClose={closeCard} />}>
+            <TaskModal
+              key={`${selectedDetail.id}:${readOnly || selectedDetail.visibility?.level === "redacted" ? "read" : "edit"}`}
+              projectId={projectId}
+              repository={repository}
+              detail={selectedDetail}
+              replyDraft={open.replyDraft}
+              refreshing={refreshing}
+              refreshNotice={notice}
+              allCards={cards ?? []}
+              projectAssignees={assignees}
+              agentWork={workingByCard.get(selectedDetail.id)}
+              onClose={closeCard}
+              onOpenOther={(id) => void openCard(id)}
+              onChanged={async (next) => {
+                afterWrite(next);
+                await refresh();
+              }}
+              onConflict={setConflict}
+            />
+          </Suspense>
+        </ReadOnlyProvider>
       )}
 
       {dialogs.sendBack && (
@@ -79,13 +92,16 @@ export function BoardDialogs({ projectId, repository, sync, meta, agent, open, f
         />
       )}
 
-      {conflict && <ConflictDialog info={conflict} onClose={() => setConflict(null)} />}
+      {!readOnly && conflict && <ConflictDialog info={conflict} onClose={() => setConflict(null)} />}
 
       {reportOpen && <ReportModal projectId={projectId} onClose={() => setReportOpen(false)} />}
 
       {newCardOpen && (
         <Suspense fallback={<CardEditorLoading onClose={() => setNewCardOpen(false)} />}>
           <CreateCardDialog
+            key={projectId}
+            projectId={projectId}
+            repository={repository}
             defaultStatus={activeStatuses[0] ?? "todo"}
             projectAssignees={assignees}
             onClose={() => setNewCardOpen(false)}

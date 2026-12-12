@@ -114,4 +114,68 @@ class ValueFiguresTest {
         assertThat(figures.apiValue()).isCloseTo(24.0, within(1e-9));
         assertThat(figures.unattendedHours()).isCloseTo(1.0, within(1e-6));
     }
+
+    /** card://JAVA-2230 */
+    private static CardTimeEntry by(String provider, UUID card, TokenUsage tokens, String model) {
+        CardTimeEntry entry = session(card, at(10, 0), at(11, 0), true, tokens, model);
+        return new CardTimeEntry(entry.id(), entry.cardId(), entry.date(), entry.hours(), entry.who(),
+                entry.accountId(), entry.note(), entry.createdAt(), entry.source(), entry.concept(), entry.model(),
+                entry.effort(), entry.tokens(), entry.startedAt(), entry.endedAt(), entry.sessionRef(), null, null,
+                true, null, null, null, provider);
+    }
+
+    private static ProviderFigures line(ValueFigures.Figures figures, String provider) {
+        return figures.byProvider().stream().filter(l -> l.provider().equals(provider)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void aClaudeCodeOnlyMonthKeepsItsTotalsAndHasOneProviderLine() {
+        List<CardTimeEntry> entries = List.of(session(CARD, at(10, 0), at(11, 0), true, ONE_MILLION_EACH_WAY,
+                "claude-opus-5-5"));
+        ValueFigures.Figures figures = ValueFigures.of(DELIVERED_TWO, entries, List.of(), PRICES,
+                OptionalDouble.of(100));
+        assertThat(figures.costPerDeliveredCard()).isCloseTo(50.0, within(1e-9));
+        assertThat(figures.byProvider()).extracting(ProviderFigures::provider).containsExactly("claude-code");
+    }
+
+    @Test
+    void anUnpricedProviderHasFeeZeroNullRatiosAndItsHoursAndTokens() {
+        List<CardTimeEntry> entries = List.of(
+                by("claude-code", CARD, ONE_MILLION_EACH_WAY, "claude-opus-5-5"),
+                by("local", OTHER, ONE_MILLION_EACH_WAY, "qwen-local"));
+        ValueFigures.Figures figures = ValueFigures.of(DELIVERED_TWO, entries, List.of(), PRICES,
+                java.util.Map.of("claude-code", 100.0));
+        ProviderFigures local = line(figures, "local");
+        assertThat(local.fee()).isZero();
+        assertThat(local.costPerDeliveredCard()).isNull();
+        assertThat(local.valuePerDollar()).isNull();
+        assertThat(local.hours()).isCloseTo(1.0, within(1e-6));
+        assertThat(local.tokens()).isEqualTo(2_000_000);
+        assertThat(local.unpricedRows()).isEqualTo(1);
+        assertThat(line(figures, "claude-code").costPerDeliveredCard()).isCloseTo(100.0, within(1e-9));
+    }
+
+    @Test
+    void twoPricedSubscriptionsDivideEachFeeByItsOwnCardsAndTheTotalCarriesNoRatio() {
+        List<CardTimeEntry> entries = List.of(
+                by("claude-code", CARD, null, null), by("claude-code", OTHER, null, null),
+                by("codex", OTHER, null, null));
+        ValueFigures.Figures figures = ValueFigures.of(DELIVERED_TWO, entries, List.of(), PRICES,
+                java.util.Map.of("claude-code", 200.0, "codex", 20.0));
+        assertThat(line(figures, "claude-code").costPerDeliveredCard()).isCloseTo(100.0, within(1e-9));
+        assertThat(line(figures, "codex").costPerDeliveredCard()).isCloseTo(20.0, within(1e-9));
+        assertThat(figures.delivered()).isEqualTo(2);
+        assertThat(figures.costPerDeliveredCard()).isNull();
+        assertThat(figures.valuePerDollar()).isNull();
+    }
+
+    @Test
+    void anUnpricedModelUnderAPricedProviderIsCountedNeverValued() {
+        List<CardTimeEntry> entries = List.of(by("codex", CARD, ONE_MILLION_EACH_WAY, "gpt-x"));
+        ValueFigures.Figures figures = ValueFigures.of(DELIVERED_TWO, entries, List.of(), PRICES,
+                java.util.Map.of("codex", 20.0));
+        assertThat(line(figures, "codex").apiValue()).isZero();
+        assertThat(line(figures, "codex").unpricedRows()).isEqualTo(1);
+        assertThat(figures.costPerDeliveredCard()).isCloseTo(10.0, within(1e-9));
+    }
 }

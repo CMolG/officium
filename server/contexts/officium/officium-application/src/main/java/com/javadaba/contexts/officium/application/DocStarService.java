@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,21 +43,23 @@ public class DocStarService {
     private final DocStarRepository stars;
     private final DocViewRepository views;
     private final ProjectAccessGuard guard;
+    private final DocInsightsService insights;
     private final Clock clock;
 
     @Inject
     public DocStarService(DocPageRepository pages, DocNodeRepository nodes, DocStarRepository stars,
-            DocViewRepository views, ProjectAccessGuard guard) {
-        this(pages, nodes, stars, views, guard, Clock.systemUTC());
+            DocViewRepository views, ProjectAccessGuard guard, DocInsightsService insights) {
+        this(pages, nodes, stars, views, guard, insights, Clock.systemUTC());
     }
 
     DocStarService(DocPageRepository pages, DocNodeRepository nodes, DocStarRepository stars,
-            DocViewRepository views, ProjectAccessGuard guard, Clock clock) {
+            DocViewRepository views, ProjectAccessGuard guard, DocInsightsService insights, Clock clock) {
         this.pages = pages;
         this.nodes = nodes;
         this.stars = stars;
         this.views = views;
         this.guard = guard;
+        this.insights = insights;
         this.clock = clock;
     }
 
@@ -84,10 +87,7 @@ public class DocStarService {
     public Starred star(UUID accountId, UUID projectId, String path, String kind, Integer position) {
         guard.requireAccess(projectId, accountId);
         DocStars.Kind which = DocStars.Kind.fromWire(kind);
-        String normalized = requireNotBuiltin(path);
-        Target target = which == DocStars.Kind.PAGE
-                ? Target.page(requirePage(projectId, accountId, normalized).id())
-                : Target.collection(requireCollection(projectId, accountId, normalized).id());
+        Target target = targetOf(accountId, projectId, path, which);
         Readable readable = readable(projectId, accountId);
         DocStarRepository.Change change = stars.update(projectId, accountId,
                 before -> DocStars.place(before, target, position, readable::lists));
@@ -150,8 +150,31 @@ public class DocStarService {
             return false;
         }
         DocPage page = requirePage(projectId, accountId, normalized);
-        views.record(projectId, accountId, page.id(), Instant.now(clock), DocViews.KEEP);
+        Instant at = Instant.now(clock);
+        Optional<Instant> previous = views.record(projectId, accountId, page.id(), at, DocViews.KEEP);
+        insights.count(projectId, page.id(), previous.orElse(null), at);
         return true;
+    }
+
+    /** The page or collection a path names, for the caller: what a star or a subscription (JAVA-814) holds. */
+    Target targetOf(UUID accountId, UUID projectId, String path, DocStars.Kind kind) {
+        String normalized = requireNotBuiltin(path);
+        return kind == DocStars.Kind.PAGE
+                ? Target.page(requirePage(projectId, accountId, normalized).id())
+                : Target.collection(requireCollection(projectId, accountId, normalized).id());
+    }
+
+    /** What each target the caller can read right now looks like; one they can't read is left out. */
+    Map<Target, DocStarView> describe(UUID accountId, UUID projectId, List<Target> wanted) {
+        Readable readable = readable(projectId, accountId);
+        Map<Target, DocStarView> described = new HashMap<>();
+        for (Target target : wanted) {
+            DocStarView view = readable.view(target, 0);
+            if (view != null) {
+                described.put(target, view);
+            }
+        }
+        return described;
     }
 
     private String requireNotBuiltin(String path) {

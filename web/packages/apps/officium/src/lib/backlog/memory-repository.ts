@@ -1,5 +1,5 @@
 import type { BacklogRepository } from "./repository";
-import { MemoryDocComments } from "./memory/doc-comments";
+import { MemoryCapabilityExecutions } from "./memory/capability-executions";
 import { SAMPLE_PROJECT_ID, buildSampleRecord } from "./memory/sample-record";
 import { YOU } from "./memory-seed";
 
@@ -13,13 +13,19 @@ import { YOU } from "./memory-seed";
  * file may import it directly except through the `BacklogRepository` type, which is what makes
  * that swap a one-file change.
  */
-export class InMemoryBacklogRepository extends MemoryDocComments implements BacklogRepository {
-  constructor() {
+export class InMemoryBacklogRepository extends MemoryCapabilityExecutions implements BacklogRepository {
+  /** `agentWork: false` seeds no agent at work: the public demo shows one only when its replay is pressed. */
+  constructor({ agentWork = true }: { agentWork?: boolean } = {}) {
     super();
     const sample = buildSampleRecord(this.matrixOf);
     this.records.set(sample.project.id, sample);
-    this.seedAgentWork(sample.project.id);
+    if (agentWork) this.seedAgentWork(sample.project.id);
     this.seedSprints(sample.project.id);
+    this.seedCapabilityExecutions(sample.project.id);
+  }
+
+  notifyWakeReasonsChanged(projectId: string, version: number) {
+    this.emit(projectId, { type: "project.wakeReasons", actor: YOU, version });
   }
 }
 

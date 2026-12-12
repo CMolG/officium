@@ -8,6 +8,8 @@ import type { BoardCard } from "../../lib/backlog/board-copy";
 import type { Sprint } from "../../lib/backlog/types";
 import { SprintRows } from "./SprintRows";
 import { SprintActions } from "./SprintActions";
+import { SprintForecast } from "./SprintForecast";
+import type { Throughput } from "../../lib/backlog/forecast";
 
 /** One section's droppable id: `sprint:<id>` or `sprint:backlog`. */
 export function sectionId(sprintId: string | null): string {
@@ -34,6 +36,7 @@ export function SprintSection({
   startDisabledReason,
   folded,
   onToggleFold,
+  rate = null,
 }: {
   sprint: Sprint | null;
   /** The cards the search lets through: all of them while nobody searches. */
@@ -52,6 +55,8 @@ export function SprintSection({
   /** Folded (JAVA-1553): the dates and the rows are not drawn, the header and the drop target stay. */
   folded: boolean;
   onToggleFold: () => void;
+  /** The project's pace for the forecast line (JAVA-2399); null prints none. */
+  rate?: Throughput | null;
 }) {
   const id = sectionId(sprint?.id ?? null);
   const bodyId = useId();
@@ -116,6 +121,7 @@ export function SprintSection({
           {cards.length} matching {cards.length === 1 ? "card is" : "cards are"} folded: unfold {label} to see {cards.length === 1 ? "it" : "them"}.
         </p>
       )}
+      {sprint && !folded && sprint.state !== "closed" && <SprintForecast sprint={sprint} cards={cards} rate={rate} />}
       {!folded && (
         <SprintRows
           id={bodyId}

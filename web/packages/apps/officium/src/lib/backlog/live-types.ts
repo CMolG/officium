@@ -33,8 +33,10 @@ export type ChangeEventType =
   | "project.archived"
   | "project.unarchived"
   | "project.machine"
+  | "project.sharing"
   /** The project's role matrix changed (JAVA-294): any card's `eligibleRoles` may have. */
   | "project.roleMatrix"
+  | "project.wakeReasons"
   | "member.changed"
   /** A sprint was created, edited, started, completed or deleted (officium-api.md §8.2). Carries
    *  no `cardId`: the sprint list re-reads itself, same "reconnect = refetch" contract as a card. */

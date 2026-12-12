@@ -20,7 +20,6 @@ export interface NativeTwin {
 }
 
 export const NATIVE_TWINS: readonly NativeTwin[] = [
-  { piece: "Toasts", exports: ["toast", "ToastViewport"], neededBy: "Every app", status: "pending" },
   { piece: "Accent surface", exports: ["AccentSurface"], neededBy: "Product pages in the app", status: "pending" },
   { piece: "Account dialog", exports: ["AccountDialog"], neededBy: "The account sheet's full view", status: "pending" },
   {
@@ -40,14 +39,13 @@ export const NATIVE_TWINS: readonly NativeTwin[] = [
     status: "pending",
   },
   { piece: "Context menu", exports: ["ContextMenu", "ContextMenuGroup", "ContextMenuItem", "ContextMenuLabel", "ContextMenuRadioGroup", "ContextMenuRadioItem", "ContextMenuSeparator", "ContextMenuSub", "ContextMenuSubContent", "ContextMenuSubTrigger", "ContextMenuCheckboxItem", "LONG_PRESS_MS", "useContextMenuTrigger"], neededBy: "Officium: long press on a card", status: "pending" },
-  { piece: "Fields and controls", exports: ["Checkbox", "Radio", "Slider", "PasswordInput", "FieldError", "FieldHelp", "IconButton", "Spinner"], neededBy: "Forms in Quaestio and Tributa", status: "pending" },
-  { piece: "Display", exports: ["Avatar", "initialsOf", "Coin", "Glyph", "Note", "EmptyState", "InlineLink", "ListRow", "Table", "NavItem", "NavGroupLabel", "ProgressSteps"], neededBy: "Lists and state screens in every app", status: "pending" },
+  { piece: "Display", exports: ["Coin", "Glyph", "Note", "EmptyState", "ListRow", "Table", "ProgressSteps"], neededBy: "Lists and state screens in every app", status: "pending" },
   { piece: "Floating tray", exports: ["FloatingTray"], neededBy: "Officium: agent work", status: "pending" },
   { piece: "Font picker", exports: ["FontPicker", "fontGroupOf", "fontLabelOf"], neededBy: "Quaestio and Fabula design panels", status: "pending" },
   { piece: "Timeline", exports: ["Filmstrip"], neededBy: "Theatrum: shoot and cut", status: "pending" },
-  { piece: "Undo notice", exports: ["UndoNotice", "useUndoNotice"], neededBy: "Every list with a delete", status: "pending" },
   { piece: "Doodle art and divider", exports: ["DoodleArt", "DoodleDivider"], neededBy: "State screens", status: "pending" },
   { piece: "Surface", exports: ["Surface", "accentInk"], neededBy: "Products with their own surface; the template publishes tokens with vars()", status: "pending" },
+  { piece: "Product page pieces", exports: ["Vignette", "VignetteStep", "ChapterRail", "activeChapterOf", "Term", "Roadmap"], neededBy: "Product pages in the app", status: "pending" },
   { piece: "Command menu and shortcuts", exports: ["CommandMenu", "ShortcutKeys", "ShortcutsSheet"], neededBy: "None: a phone has no keyboard shortcuts", status: "web-only" },
   {
     piece: "Theater",

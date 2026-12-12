@@ -27,7 +27,7 @@ final class McpCardMove {
     static McpOperation<OfficiumCaller> operation(CardService cards, AgentWorkService agentWork) {
         return new McpOperation<>("cards.move", DESCRIPTION, McpOperation.WRITE, "officium:write",
                 McpSchemas.schema(
-                        Map.of("projectId", McpSchemas.string(), "cardId", McpSchemas.string(), "expectedVersion",
+                        Map.of("projectId", McpSchemas.string(), "cardId", McpCardRef.schema(), "expectedVersion",
                                 McpSchemas.integer(), "status", McpEnums.statusEnum(), "position",
                                 McpSchemas.integer(), "rejection", McpSchemas.objectOf(Map.of(
                                         "reason", McpEnums.rejectionEnum(), "note", McpSchemas.string(),
@@ -35,7 +35,9 @@ final class McpCardMove {
                                 "reviewReturn", McpSchemas.objectOf(Map.of(
                                         "reasons", McpSchemas.array(McpEnums.reviewReturnEnum()),
                                         "findings", McpSchemas.string(), "role", McpSchemas.string(),
-                                        "ruleViolations", McpSchemas.array(McpSchemas.string())),
+                                        "ruleViolations", McpSchemas.array(McpSchemas.string()),
+                                        "holdoutFailures", McpSchemas.array(McpSchemas.string()),
+                                        "visibleCriteriaMet", McpSchemas.bool(), "severity", McpSchemas.string()),
                                         List.of("reasons", "findings")),
                                 "qualityScorecard", McpQualityScorecard.schema(), "role", McpSchemas.string()),
                         List.of("projectId", "cardId", "expectedVersion", "status", "position")),
@@ -70,8 +72,12 @@ final class McpCardMove {
         raw.path("reasons").forEach(reason -> reasons.add(reason.asText()));
         List<String> violations = new ArrayList<>();
         raw.path("ruleViolations").forEach(rule -> violations.add(rule.asText()));
+        List<String> failures = new ArrayList<>();
+        raw.path("holdoutFailures").forEach(label -> failures.add(label.asText()));
         return new ReviewReturns.Request(reasons, McpParams.string(raw, "findings", null),
-                McpParams.string(raw, "role", null), violations);
+                McpParams.string(raw, "role", null), violations, failures,
+                raw.hasNonNull("visibleCriteriaMet") ? raw.get("visibleCriteriaMet").asBoolean() : null,
+                McpParams.string(raw, "severity", null));
     }
 
     private static final String DESCRIPTION = "Moves a card to a status and a 0-based position within that column. "
@@ -95,7 +101,10 @@ final class McpCardMove {
             + "one of the card's `eligibleRoles`. Without it the move answers `review_return_required`; on a move "
             + "that is not a send-back it answers `review_return_without_send_back`. The card keeps each send-back "
             + "in `reviewReturns`; add `ruleViolations` to it, ids `<dimension>:<rule>` from meta.states' "
-            + "`qualityRules`, naming the engineering rules the work broke. The third send-back from review in a row "
+            + "`qualityRules`, naming the engineering rules the work broke, and `severity`, the highest finding: `P0` "
+            + "or `P1` (a P2 finding never sends back: `review_return_severity_p2`). A P0/P1 send-back hands the next "
+            + "session its findings and the rejected change; from a checkpoint's second send-back its run is worked one "
+            + "effort step higher, that checkpoint only. The third send-back from review in a row "
             + "lands in `refine` with an escalation in its findings (`reviewRework` counts the streak). An approval, "
             + "`review` to `deploy` or `done`, carries `qualityScorecard` {architecture, clean_code, testing_rigor, runtime_guardrails, "
             + "ux_and_polish (only on a card with the touches-ui signal), each `clean` or `minor_observations`, "
@@ -105,7 +114,11 @@ final class McpCardMove {
             + "`| rule | verdict | evidence |` (verdict `pass`, `violated`, `not verified` or `not applicable`), "
             + "none of its rows `violated` (`review_rule_violated`: a violated rule is a send-back), and on a "
             + "`touches-ui` card a `Screens:` line in the same comment (`contract_unmet`). The card keeps every exit "
-            + "from review in `reviewOutcomes`. "
+            + "from review in `reviewOutcomes`. On a card with holdout checks (project setting on) the approval "
+            + "comment also carries a `Holdout checks:` line and a table `| check | verdict | evidence |` with "
+            + "one row per label (`pass`, `fail`, `not verified`): a missing row is `contract_unmet`, a `fail` "
+            + "is `holdout_check_failed` and a send-back (`acceptance-unmet`, `holdoutFailures`, "
+            + "`visibleCriteriaMet`). "
             + "`expectedVersion` conflict rules are the same as cards.update. "
             + "An epic with no children can only go to `refine` or `rejected` (`epic_has_no_children`): give it a "
             + "child first. An `ai` card leaves `refine` for `todo` or `doing` only with a workflow and an "
@@ -124,8 +137,9 @@ final class McpCardMove {
             + "`none` (the board checks the line is there, the reviewer that it is true); a "
             + "`refactor` one leaves `refine` only with `Restructured because:` and `Ends in:` lines, "
             + "and reaches `review`, `deploy` or `done` only after a comment of this run with the same "
-            + "`Public contracts:` line (the board checks the line; that it is true, that the tests "
-            + "are green and that none was modified are the reviewer's); a `bug` one reaches "
+            + "`Public contracts:` line (the board checks the line; that it is true and that the "
+            + "tests are green are the reviewer's; that none was modified is checked by the "
+            + "officium-refactor-tests hook where it is installed, and by the reviewer otherwise); a `bug` one reaches "
             + "`review`, `deploy` or `done` only after this run's comments carry a `Cause:` line "
             + "(what was wrong, not the symptom) and a `Reproduced by:` line (the test seen red before "
             + "the fix and green after it), in one comment or two (the board checks the lines; that "

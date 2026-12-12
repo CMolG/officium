@@ -44,7 +44,20 @@ public record CardSearchCriteria(
     }
 
     public enum Sort {
-        ORDER, PRIORITY, UPDATED, CREATED
+        ORDER, PRIORITY, UPDATED, CREATED,
+        /** Best match for the text first (card://JAVA-2624); the board order when there is no text. */
+        RELEVANCE;
+
+        /**
+         * The sort a request asks for: its own value, else relevance when it searches text and the board order when
+         * it does not. MCP and REST read it here, so both answer a text search the same way.
+         */
+        public static Sort parse(String raw, String text) {
+            if (raw == null || raw.isBlank()) {
+                return text == null || text.isBlank() ? ORDER : RELEVANCE;
+            }
+            return valueOf(raw.strip().toUpperCase(java.util.Locale.ROOT));
+        }
     }
 
     public record AssigneeFilter(UUID accountId, String name) {

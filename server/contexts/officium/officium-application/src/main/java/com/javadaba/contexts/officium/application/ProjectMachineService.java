@@ -5,7 +5,6 @@ import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -19,9 +18,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * "The project's machine" (JDB-242): the agent-side {@code officium-files} process that stores and
  * serves a project's attachments, so their bytes never touch our disk.
  *
- * <p>An MCP client cannot run code the server sends it, so the MCP operation {@code files.connect}
- * hands the AGENT a one-time token and the exact command; the agent runs it from the project
- * directory and the process redeems the token on {@code WS /officium/v1/machines/connect}.
+ * <p>The MCP operation {@code files.connect} hands the AGENT a one-time token; the process redeems
+ * it on {@code WS /officium/v1/machines/connect}. No command is handed out: the process is not
+ * distributed yet (JAVA-1424).
  *
  * <p><strong>In memory, like {@link AgentWorkBoard}:</strong> tokens and presence are live state,
  * not records. One machine per project; a newer connection replaces the older one (the agent
@@ -36,22 +35,19 @@ public class ProjectMachineService {
 
     private final ProjectAccessGuard guard;
     private final ActivityPublisher activity;
-    private final String publicApiUrl;
     private final Clock clock;
     private final Map<String, Grant> pending = new ConcurrentHashMap<>();
     private final Map<UUID, Machine> machines = new ConcurrentHashMap<>();
 
     @Inject
-    public ProjectMachineService(ProjectAccessGuard guard, ActivityPublisher activity,
-            @ConfigProperty(name = "javadaba.officium.public-api-url", defaultValue = "https://javadaba.com/api") String publicApiUrl) {
+    public ProjectMachineService(ProjectAccessGuard guard, ActivityPublisher activity) {
         this.guard = guard;
         this.activity = activity;
-        this.publicApiUrl = publicApiUrl.replaceAll("/+$", "");
         this.clock = Clock.systemUTC();
     }
 
-    /** What an agent needs to host the project's files: run {@code command} in the background from
-     *  the project directory. Editor+ -- hosting files is a write capability. */
+    /** The one-time token a file host redeems on {@code WS /officium/v1/machines/connect}. No command
+     *  is handed out: the host is not on npm (JAVA-497, JAVA-1139). Editor+ -- hosting files is a write capability. */
     public ConnectGrant connect(UUID accountId, UUID projectId, Actor actor) {
         guard.requireAtLeast(projectId, accountId, Role.EDITOR);
         Instant now = Instant.now(clock);
@@ -59,12 +55,10 @@ public class ProjectMachineService {
         String label = actor.agentName() != null ? actor.agentName() : actor.name();
         Instant expiresAt = now.plus(TOKEN_TTL);
         String token = issue(new Grant(projectId, accountId, label, expiresAt));
-        String command = "npx -y @javadaba/officium-files --api " + publicApiUrl + " --token " + token;
-        return new ConnectGrant(token, expiresAt, command,
-                "Run this command in the background from the root of the project's working directory and keep it "
-                        + "running while you work. It stores files people attach to cards under "
-                        + ".officium/attachments/ (add that folder to .gitignore) and serves them back. The "
-                        + "token is single-use and expires in 10 minutes.");
+        return new ConnectGrant(token, expiresAt,
+                "The file host that stores card attachments is not distributed yet: there is no published "
+                        + "command to run, so attaching files is unavailable for now. Tell the person this "
+                        + "instead of retrying. The token is single-use and expires in 10 minutes.");
     }
 
     /** A fresh single-use token for the connected machine to come back with after a network cut.
@@ -120,8 +114,8 @@ public class ProjectMachineService {
         Machine machine = machines.get(projectId);
         if (machine == null) {
             throw OfficiumException.conflict("machine_offline",
-                    "No machine is hosting this project's files right now. Ask the project's agent to call "
-                            + "files.connect.");
+                    "No machine is hosting this project's files, and the file host is not distributed yet, "
+                            + "so attachments are unavailable for now.");
         }
         return machine.connectionId();
     }
@@ -134,7 +128,7 @@ public class ProjectMachineService {
     public record Grant(UUID projectId, UUID accountId, String label, Instant expiresAt) {
     }
 
-    public record ConnectGrant(String token, Instant expiresAt, String command, String instructions) {
+    public record ConnectGrant(String token, Instant expiresAt, String instructions) {
     }
 
     public record MachineView(boolean connected, String label, Instant connectedAt) {

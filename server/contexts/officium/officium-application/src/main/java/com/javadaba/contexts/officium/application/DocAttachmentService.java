@@ -1,7 +1,6 @@
 package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.Actor;
-import com.javadaba.contexts.officium.domain.AttachmentContentTypes;
 import com.javadaba.contexts.officium.domain.DocAttachment;
 import com.javadaba.contexts.officium.domain.DocAttachmentGarbage;
 import com.javadaba.contexts.officium.domain.DocFileRefs;
@@ -10,18 +9,9 @@ import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Role;
 import com.javadaba.contexts.officium.domain.ports.DocAttachmentRepository;
 import com.javadaba.contexts.officium.domain.ports.DocPageRepository;
-import com.javadaba.platform.image.ImageLimits;
-import com.javadaba.platform.image.ImageReducer;
-import com.javadaba.platform.image.ImageRefusedException;
-import com.javadaba.platform.image.ImageSniff;
-import com.javadaba.platform.image.KeepAsSent;
-import com.javadaba.platform.image.ReducedImage;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -31,8 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 
 /**
  * The files and images of a documentation page (JAVA-798, ADR 0023). The bytes live in the
@@ -57,31 +45,31 @@ public class DocAttachmentService {
     private final ProjectAccessGuard guard;
     private final DocRedirectResolver redirects;
     private final StorageQuotaService quota;
-    private final long maxPixels;
-    private final Semaphore reducing;
-    private final long busyWaitSeconds;
+    private final AttachmentPreparation preparation;
     private final Clock clock;
 
     @Inject
     public DocAttachmentService(DocPageRepository docs, DocAttachmentRepository attachments,
             ProjectAccessGuard guard, DocRedirectResolver redirects, StorageQuotaService quota,
-            @ConfigProperty(name = "officium.docs.images.max-pixels", defaultValue = "25000000") long maxPixels,
-            @ConfigProperty(name = "officium.docs.images.concurrency", defaultValue = "1") int concurrency,
-            @ConfigProperty(name = "officium.docs.images.busy-wait-seconds", defaultValue = "30") long busyWait) {
-        this(docs, attachments, guard, redirects, quota, maxPixels, concurrency, busyWait, Clock.systemUTC());
+            AttachmentPreparation preparation) {
+        this(docs, attachments, guard, redirects, quota, preparation, Clock.systemUTC());
     }
 
     DocAttachmentService(DocPageRepository docs, DocAttachmentRepository attachments, ProjectAccessGuard guard,
             DocRedirectResolver redirects, StorageQuotaService quota, long maxPixels, int concurrency, long busyWait,
             Clock clock) {
+        this(docs, attachments, guard, redirects, quota, new AttachmentPreparation(maxPixels, concurrency, busyWait),
+                clock);
+    }
+
+    DocAttachmentService(DocPageRepository docs, DocAttachmentRepository attachments, ProjectAccessGuard guard,
+            DocRedirectResolver redirects, StorageQuotaService quota, AttachmentPreparation preparation, Clock clock) {
         this.docs = docs;
         this.attachments = attachments;
         this.guard = guard;
         this.redirects = redirects;
         this.quota = quota;
-        this.maxPixels = maxPixels;
-        this.reducing = new Semaphore(Math.max(1, concurrency));
-        this.busyWaitSeconds = busyWait;
+        this.preparation = preparation;
         this.clock = clock;
     }
 
@@ -133,11 +121,12 @@ public class DocAttachmentService {
                     "The file is %.1f MB; a page takes files up to %d MB", bytes.length / 1048576.0,
                     maxBytes / 1048576), 413);
         }
-        Prepared prepared = prepare(bytes, declaredType);
+        AttachmentPreparation.Prepared prepared = preparation.prepare(bytes, declaredType,
+                AttachmentPreparation.Reduction.NO_VISIBLE_LOSS);
         quota.requireRoom(access.project(), prepared.data().length);
         DocAttachment row = new DocAttachment(UUID.randomUUID(), projectId, page.id(), name, prepared.kind(),
                 prepared.contentType(), bytes.length, prepared.data().length, prepared.width(), prepared.height(),
-                sha256(prepared.data()), actor, Instant.now(clock));
+                AttachmentPreparation.sha256(prepared.data()), actor, Instant.now(clock));
         if (!attachments.insert(row, prepared.data())) {
             throw OfficiumException.conflict("attachment_exists", "\"" + name + "\" is already attached to this page: "
                     + "delete it first, or give the new file another name");
@@ -202,96 +191,6 @@ public class DocAttachmentService {
                 .or(() -> redirects.follow(projectId, normalized).map(DocRedirectResolver.Followed::page)
                         .filter(p -> p.visibleTo(accountId)))
                 .orElseThrow(DocAttachmentService::pageNotFound);
-    }
-
-    private record Prepared(DocAttachment.Kind kind, String contentType, byte[] data, int width, int height) {
-    }
-
-    private Prepared prepare(byte[] bytes, String declaredType) {
-        ImageSniff.Kind sniffed = ImageSniff.sniff(bytes);
-        ImageLimits limits = new ImageLimits(Math.max(bytes.length, 1), maxPixels);
-        try {
-            switch (sniffed) {
-                case JPEG, PNG :
-                    ReducedImage reduced = reduce(bytes, limits);
-                    String type = sniffed == ImageSniff.Kind.JPEG ? "image/jpeg" : "image/png";
-                    byte[] data = reduced.bytes().length <= bytes.length ? reduced.bytes() : bytes;
-                    return new Prepared(DocAttachment.Kind.IMAGE, type, data, reduced.width(), reduced.height());
-                case GIF, WEBP :
-                    String animated = sniffed == ImageSniff.Kind.GIF ? "image/gif" : "image/webp";
-                    return new Prepared(DocAttachment.Kind.IMAGE, animated, KeepAsSent.strip(bytes, sniffed, limits),
-                            0, 0);
-                case APNG, AVIF, HEIF, TIFF :
-                    throw new OfficiumException("unsupported_image", unsupportedImageWords(sniffed), 415);
-                default :
-                    return file(bytes, declaredType);
-            }
-        } catch (ImageRefusedException ex) {
-            throw refusal(ex);
-        }
-    }
-
-    private ReducedImage reduce(byte[] bytes, ImageLimits limits) {
-        try {
-            if (!reducing.tryAcquire(busyWaitSeconds, TimeUnit.SECONDS)) {
-                throw new OfficiumException("image_busy", "Other images are being optimized right now: try again in "
-                        + "a moment", 503);
-            }
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new OfficiumException("image_busy", "The upload was interrupted: try again", 503);
-        }
-        try {
-            return new ImageReducer(limits).reduce(bytes);
-        } finally {
-            reducing.release();
-        }
-    }
-
-    private static Prepared file(byte[] bytes, String declaredType) {
-        String type = declaredType == null || declaredType.isBlank()
-                ? "application/octet-stream"
-                : declaredType.split(";")[0].strip().toLowerCase(Locale.ROOT);
-        if (type.startsWith("image/") && !type.equals("image/svg+xml")) {
-            throw OfficiumException.badRequest("image_malformed", "The file is not a readable image: export it again "
-                    + "as a PNG or JPEG");
-        }
-        if (!AttachmentContentTypes.ALLOWED.contains(type)) {
-            throw new OfficiumException("unsupported_attachment_type", "Files of type " + type + " are not accepted "
-                    + "(SVG is code, so it is never kept). A page takes images (JPEG, PNG, GIF, WebP), PDF, text, CSV, "
-                    + "JSON, ZIP and Word or Excel files", 415);
-        }
-        return new Prepared(DocAttachment.Kind.FILE, type, bytes, 0, 0);
-    }
-
-    private static String unsupportedImageWords(ImageSniff.Kind kind) {
-        String what = switch (kind) {
-            case AVIF -> "AVIF";
-            case HEIF -> "HEIC";
-            case TIFF -> "TIFF";
-            default -> "animated PNG";
-        };
-        return what + " images cannot be added: export the image as a PNG or JPEG and add that";
-    }
-
-    private static OfficiumException refusal(ImageRefusedException ex) {
-        return switch (ex.reason()) {
-            case TOO_MANY_PIXELS -> OfficiumException.badRequest("image_too_many_pixels",
-                    "The image is too large in pixels (" + ex.detail() + "): scale it down and add it again");
-            case TOO_MANY_BYTES -> new OfficiumException("attachment_too_large", "The file is too large", 413);
-            case UNSUPPORTED_FORMAT -> new OfficiumException("unsupported_image", "This image format cannot be added: "
-                    + "export it as a PNG or JPEG", 415);
-            case MALFORMED -> OfficiumException.badRequest("image_malformed", "The file is not a readable image: "
-                    + "export it again as a PNG or JPEG");
-        };
-    }
-
-    private static String sha256(byte[] data) {
-        try {
-            return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 
     private static OfficiumException notFound() {

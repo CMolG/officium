@@ -1,5 +1,6 @@
 package com.javadaba.contexts.officium.infrastructure.adapters.inbound;
 
+import com.javadaba.contexts.officium.application.DocFrontmatterIndexer;
 import com.javadaba.contexts.officium.application.DocLinkIndexer;
 import com.javadaba.platform.scheduling.Cadence;
 import com.javadaba.platform.scheduling.ScheduledRuns;
@@ -22,12 +23,14 @@ public class DocLinkSweep {
     private static final Cadence EVERY_HOUR = Cadence.every(Duration.ofHours(1));
 
     private final DocLinkIndexer indexer;
+    private final DocFrontmatterIndexer frontmatter;
     private final ScheduledRuns runs;
     private final boolean enabled;
 
-    public DocLinkSweep(DocLinkIndexer indexer, ScheduledRuns runs,
+    public DocLinkSweep(DocLinkIndexer indexer, DocFrontmatterIndexer frontmatter, ScheduledRuns runs,
             @ConfigProperty(name = "officium.docs.links.enabled", defaultValue = "true") boolean enabled) {
         this.indexer = indexer;
+        this.frontmatter = frontmatter;
         this.runs = runs;
         this.enabled = enabled;
     }
@@ -41,8 +44,9 @@ public class DocLinkSweep {
 
     private void index() {
         int indexed = indexer.run();
-        if (indexed > 0) {
-            LOG.debugf("officium doc-links sweep: %d page(s) indexed", indexed);
+        int described = frontmatter.run();
+        if (indexed > 0 || described > 0) {
+            LOG.debugf("officium doc-links sweep: %d page(s) indexed, %d frontmatter filled", indexed, described);
         }
     }
 }

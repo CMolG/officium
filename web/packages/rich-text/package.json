@@ -14,7 +14,11 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./rich-text.css": "./src/rich-text.css"
+    "./rich-text.css": "./src/rich-text.css",
+    "./web-content": {
+      "types": "./src/WebStructuredContent.tsx",
+      "default": "./src/WebStructuredContent.tsx"
+    }
   },
   "files": [
     "src"

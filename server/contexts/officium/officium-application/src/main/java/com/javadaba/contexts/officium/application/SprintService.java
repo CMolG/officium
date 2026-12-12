@@ -2,6 +2,7 @@ package com.javadaba.contexts.officium.application;
 
 import com.javadaba.contexts.officium.domain.Actor;
 import com.javadaba.contexts.officium.domain.Card;
+import com.javadaba.contexts.officium.domain.Category;
 import com.javadaba.contexts.officium.domain.OfficiumException;
 import com.javadaba.contexts.officium.domain.Project;
 import com.javadaba.contexts.officium.domain.Role;
@@ -18,7 +19,10 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Sprints (JAVA-53, contract §8.2): planned, active, closed. The rules one sprint can check live on
@@ -164,17 +168,42 @@ public class SprintService {
         Instant now = Instant.now(clock);
         SprintView closed = applyVersioned(current, current.completed(now), expectedVersion, actor,
                 "sprint.completed", "Sprint \"" + current.name() + "\" completed");
-        List<Card> open = cards.sprintOrder(projectId, sprintId).stream()
+        List<Card> inSprint = cards.sprintOrder(projectId, sprintId).stream()
                 .map(id -> cards.findById(projectId, id).orElse(null))
-                .filter(c -> c != null && !c.status().finished() && !c.status().closed())
+                .filter(c -> c != null)
+                .toList();
+        List<UUID> pinned = pinFinishedChildren(projectId, sprintId, inSprint, now, actor);
+        List<Card> open = inSprint.stream()
+                .filter(c -> !c.status().finished() && !c.status().closed())
                 .toList();
         List<UUID> openIds = open.stream().map(Card::id).toList();
         cards.reassignSprint(projectId, openIds, target, now, actor);
-        cardService.reindexAll(projectId, openIds);
+        cardService.reindexAll(projectId, Stream.concat(openIds.stream(), pinned.stream()).toList());
         for (Card card : open) {
             activity.publish("card.updated", projectId, card.id(), card.key(), card.version() + 1, actor, now);
         }
         return new CompletedSprint(closed, open.stream().map(Card::key).toList());
+    }
+
+    /**
+     * An epic planned into the sprint carries its cards by reading through, so moving the epic would drag its
+     * finished children out of the closed sprint. Each finished child with no sprint of its own gets the closing
+     * sprint written on it first (JAVA-2185): finished cards stay where they were done.
+     */
+    private List<UUID> pinFinishedChildren(UUID projectId, UUID sprintId, List<Card> inSprint, Instant now,
+            Actor actor) {
+        Set<String> epics = inSprint.stream().filter(c -> c.category() == Category.EPIC).map(Card::key)
+                .collect(Collectors.toSet());
+        if (epics.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> finished = cards.findAllByProject(projectId).stream()
+                .filter(c -> c.sprintId() == null && c.epic() != null && epics.contains(c.epic()))
+                .filter(c -> c.status().finished() || c.status().closed())
+                .map(Card::id)
+                .toList();
+        cards.reassignSprint(projectId, finished, sprintId, now, actor);
+        return finished;
     }
 
     /** Only a planned sprint; its cards go back to the backlog, at its end, in their order. */

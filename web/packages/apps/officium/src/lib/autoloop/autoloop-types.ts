@@ -5,6 +5,25 @@ export type AutoloopState = "offline" | "idle" | "running";
 
 export type AutoloopCommand = "start" | "stop";
 
+/** card://JAVA-2233: an environment fault the machine's watcher reports, and how far its repair got. */
+export type AutoloopFaultKind = "wsl-hung" | "loop-stalled" | "docker-down" | "dev-api-down";
+export type AutoloopFaultPhase = "open" | "recovering" | "gave-up";
+export type AutoloopFaultRung = "stop-loop" | "wsl-shutdown" | "reset-service" | "restore";
+
+export interface AutoloopFault {
+  kind: AutoloopFaultKind;
+  phase: AutoloopFaultPhase;
+  rung: AutoloopFaultRung | null;
+  since: string;
+}
+
+/** card://JAVA-2292: the loop's other slots are paused so a heavy test run has the machine; slot is null for a person's run. */
+export interface AutoloopPause {
+  slot: number | null;
+  card: string | null;
+  since: number;
+}
+
 export interface AutoloopLoop {
   machine: string;
   state: AutoloopState;
@@ -12,6 +31,10 @@ export interface AutoloopLoop {
   slots: number | null;
   target: string | null;
   pending: AutoloopCommand | null;
+  /** Absent from an older server, null when the machine's watcher reports nothing. */
+  fault?: AutoloopFault | null;
+  /** Absent from an older server, null when no heavy run holds the machine. */
+  pause?: AutoloopPause | null;
 }
 
 /** Why the gate is shut: one rule of the server's integration gate, with the cards that trip it. */

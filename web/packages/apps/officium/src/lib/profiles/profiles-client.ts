@@ -1,7 +1,7 @@
 import { apiUrl } from "@javadaba/sdk/platform";
 
 import { ApiError } from "../backlog/api-error";
-import { USES_MEMORY_BACKEND } from "../backlog/get-repository";
+import { usesMemoryBackend } from "../backlog/backend-scope";
 import { isConflict, type WriteResult } from "../backlog/types";
 import { memoryProfilesClient } from "./memory-profiles";
 import type { ProfileUpsert, ProfileView, ProfilesView } from "./profile-types";
@@ -40,7 +40,7 @@ const apiProfilesClient: ProfilesClient = {
 };
 
 export function getProfilesClient(): ProfilesClient {
-  return USES_MEMORY_BACKEND ? memoryProfilesClient : apiProfilesClient;
+  return usesMemoryBackend() ? memoryProfilesClient : apiProfilesClient;
 }
 
 export { isConflict };

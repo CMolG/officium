@@ -1,5 +1,6 @@
 // Card detail wire shapes, split from types.ts (JAVA-1386) to keep it under its architecture ceiling.
 import type { Checkpoint } from "./checkpoints";
+import type { HoldoutCheck } from "./holdout-checks";
 import type { DevLink } from "./github-types";
 import type { Actor, Card } from "./types";
 import type { TimeEntry } from "./time-types";
@@ -52,10 +53,19 @@ export interface Attachment {
   id: string;
   cardId: string;
   name: string;
+  /** The bytes that were sent. */
   size: number;
   contentType: string;
-  path: string;
+  /** Only a file from the machine era (JDB-242) has one: where it sits on the project's machine. */
+  path: string | null;
   createdAt: string;
+  /** JAVA-3090: Officium keeps the bytes; an image was reduced to the lightest file an AI can still read. */
+  stored?: boolean;
+  /** What Officium kept, after an image was reduced. */
+  storedBytes?: number;
+  /** An image's stored size, 0 when unknown. */
+  width?: number;
+  height?: number;
 }
 
 export interface CardDetail extends Card {
@@ -70,6 +80,8 @@ export interface CardDetail extends Card {
   epicChildrenOpen?: number | null;
   /** The Quaestio form the card is answered with; null or absent while it has none (JAVA-890). */
   form?: CardForm | null;
+  /** The reviewer's hidden checks (card://JAVA-2156): a list (maybe empty) when the project has them on, absent when off. */
+  holdoutChecks?: HoldoutCheck[] | null;
   /** An epic's cards in the order one session works them (card://JAVA-1876); null or absent for any other card. */
   checkpoints?: Checkpoint[] | null;
 }

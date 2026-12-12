@@ -1,0 +1,12 @@
+databaseChangeLog:
+  # JAVA-2347: a suite result can be an audit re-run of a carried proof. Expand only: one column with a default,
+  # so the previous release's inserts and reads keep working.
+  - changeSet:
+      id: 085-test-suite-audited
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_test_suite_result
+                add column if not exists audited boolean not null default false;

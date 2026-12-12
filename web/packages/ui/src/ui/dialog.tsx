@@ -87,6 +87,23 @@ function insideFloatingLayer(target: EventTarget | null): boolean {
 }
 
 /**
+ * Whether the latest press began in a floating layer. A menu row that selects on press closes its menu before Radix reports
+ * the press as "outside", so by then the target is detached and `insideFloatingLayer` finds nothing: the press is noted
+ * while its path still exists (capture phase, before anything unmounts).
+ */
+function usePressedInFloatingLayer() {
+  const pressed = React.useRef(false);
+  React.useEffect(() => {
+    const note = (event: PointerEvent) => {
+      pressed.current = event.composedPath().some((node) => node instanceof Element && node.hasAttribute(FLOATING_LAYER_ATTR));
+    };
+    document.addEventListener("pointerdown", note, true);
+    return () => document.removeEventListener("pointerdown", note, true);
+  }, []);
+  return pressed;
+}
+
+/**
  * Escape from a floating layer ABOVE the dialog (a toast) is that layer's. A dialog that is itself a floating
  * layer (the feedback report form, so the feedback menu ignores gestures in it) is not above itself: Escape in
  * its own fields closes it. Radix sends Escape to the topmost dialog only, so a dialog under it is never asked.
@@ -122,6 +139,7 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { sheetClose?: boolean }
 >(({ className, children, sheetClose = true, onPointerDownOutside, onFocusOutside, onOpenAutoFocus, onEscapeKeyDown, ...props }, ref) => {
   const container = usePortalContainer();
+  const pressedInLayer = usePressedInFloatingLayer();
   // The portal hangs off <body>, outside the surface that opened it, and `--jd-raised` and `--jd-scrim` only exist
   // on a surface: the layer wears the opener's (the focused element's), or the product's when it has none, so a
   // dialog is never drawn transparent (the same stamp `Popover` carries; see its header comment).
@@ -164,7 +182,7 @@ const DialogContent = React.forwardRef<
           onOpenAutoFocus?.(event);
         }}
         onPointerDownOutside={(event) => {
-          if (insideFloatingLayer(event.target)) event.preventDefault();
+          if (pressedInLayer.current || insideFloatingLayer(event.target)) event.preventDefault();
           onPointerDownOutside?.(event);
         }}
         onFocusOutside={(event) => {

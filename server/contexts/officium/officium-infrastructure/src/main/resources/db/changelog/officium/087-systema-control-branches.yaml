@@ -1,0 +1,56 @@
+databaseChangeLog:
+  # JAVA-1601: Systema, the read-only quality observatory. Expand only: four new tables the previous release never
+  # names. A branch is unique per (project, name); a live snapshot (running or completed) is unique per (project, tree).
+  - changeSet:
+      id: 087-systema-control-branches
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_systema_branch (
+                id uuid primary key,
+                project_id uuid not null references officium_project (id) on delete cascade,
+                name text not null,
+                base_ref text not null,
+                base_tree text not null,
+                status text not null,
+                opened_at timestamptz not null,
+                closed_at timestamptz,
+                unique (project_id, name)
+              );
+              create table if not exists officium_systema_snapshot (
+                id uuid primary key,
+                project_id uuid not null references officium_project (id) on delete cascade,
+                ref text not null,
+                tree text not null,
+                status text not null,
+                formula_version text not null,
+                rubric_version text not null,
+                machine text,
+                tokens bigint not null default 0,
+                minutes integer not null default 0,
+                failure_reason text,
+                started_at timestamptz not null,
+                finished_at timestamptz
+              );
+              create unique index if not exists officium_systema_snapshot_live_tree
+                on officium_systema_snapshot (project_id, tree) where status <> 'failed';
+              create table if not exists officium_systema_domain_result (
+                snapshot_id uuid not null references officium_systema_snapshot (id) on delete cascade,
+                domain text not null,
+                score integer,
+                sub_metrics jsonb not null default '[]',
+                modifiers jsonb not null default '[]',
+                highlights jsonb not null default '[]',
+                insights jsonb not null default '[]',
+                primary key (snapshot_id, domain)
+              );
+              create table if not exists officium_systema_artifact (
+                id uuid primary key,
+                snapshot_id uuid not null references officium_systema_snapshot (id) on delete cascade,
+                kind text not null,
+                bytes integer not null,
+                content text not null,
+                unique (snapshot_id, kind)
+              );

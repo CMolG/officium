@@ -20,21 +20,25 @@ final class DocSections {
         }
     }
 
-    static final List<String> TYPE_ORDER = List.of("tutorial", "how-to", "reference", "explanation");
+    static final List<String> TYPE_ORDER = List.of("tutorial", "how-to", "reference", "explanation", "decision");
 
     /** In the order a page lays them out. */
     static final List<Section> ALL = List.of(
-            new Section("prerequisites", "Prerequisites", "RRXX", 1, 7),
-            new Section("key concepts", "Key concepts", "OXXR", 2, 7),
-            new Section("overview", "Overview", "OOOR", 2, 7),
-            new Section("steps", "Steps", "RRXX", 2, 7),
-            new Section("check the result", "Check the result", "RRXX", 2, 7),
-            new Section("examples", "Examples", "OORO", 2, 7),
-            new Section("reference", "Reference", "XORX", 2, 7),
-            new Section("troubleshooting", "Troubleshooting", "OROX", 2, 7),
-            new Section("faq", "FAQ", "OOOO", 2, 7),
-            new Section("next steps", "Next steps", "RROR", 1, 5),
-            new Section("changelog", "Changelog", "XXOX", 2, 7));
+            new Section("prerequisites", "Prerequisites", "RRXXX", 1, 7),
+            new Section("key concepts", "Key concepts", "OXXRX", 2, 7),
+            new Section("overview", "Overview", "OOORX", 2, 7),
+            new Section("steps", "Steps", "RRXXX", 2, 7),
+            new Section("check the result", "Check the result", "RRXXX", 2, 7),
+            new Section("examples", "Examples", "OOROX", 2, 7),
+            new Section("reference", "Reference", "XORXX", 2, 7),
+            new Section("troubleshooting", "Troubleshooting", "OROXX", 2, 7),
+            new Section("faq", "FAQ", "OOOOX", 2, 7),
+            new Section("next steps", "Next steps", "RRORX", 1, 5),
+            new Section("changelog", "Changelog", "XXOXX", 2, 7),
+            new Section("context", "Context", "XXXXR", 2, 7),
+            new Section("decision", "Decision", "XXXXR", 2, 7),
+            new Section("alternatives weighed", "Alternatives weighed", "XXXXR", 2, 7),
+            new Section("consequences", "Consequences", "XXXXR", 2, 7));
 
     private DocSections() {
     }

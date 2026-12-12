@@ -30,6 +30,8 @@ export interface Checkpoint {
   verification: boolean;
   /** What a sweep's implementer works: an agent card, no spike, planned, not completed, ready. */
   sweepable: boolean;
+  /** A reviewer sent it back and it waits to be built again (card://JAVA-2314): the live sweep reads it as rework. */
+  sentBack: boolean;
   mods: string[];
 }
 
@@ -47,6 +49,8 @@ export function checkpointState(status: Status): CheckpointState {
 }
 
 const finished = (status: Status) => status === "deploy" || status === "done";
+
+const REWORK: readonly Status[] = ["refine", "todo", "doing"];
 
 /** The keys that block `card`, open or finished: the order is about the work, not about what still holds it. */
 function blockersOf(card: Card): string[] {
@@ -96,6 +100,7 @@ export function epicCheckpoints(epicKey: string, cards: readonly Card[], epicMod
       ready,
       verification: card.tags.includes(EPIC_TEST_TAG),
       sweepable: card.executor === "ai" && card.category !== "spike" && planned && state !== "completed" && ready,
+      sentBack: (card.reviewReturns?.length ?? 0) > 0 && REWORK.includes(card.status),
       mods: [...new Set(Object.values(card.mods ?? {}).flat())],
     };
   });

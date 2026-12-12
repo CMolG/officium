@@ -6,9 +6,9 @@ export const enIntegrationGate = {
   rulesTitle: "Rules",
   rulesHint: "Shows on the board's banner and on the Autoloop button.",
   rules: {
-    heldByDeploy: { title: "Held by Deploy", help: "Hold agents when a card waiting on a card in Deploy is at least this priority." },
+    heldByDeploy: { title: "Held by Deploy", help: "Hold agents when a merge is all that a card of at least this priority waits on." },
     deployQueue: { title: "Cards waiting in Deploy", help: "Hold agents while this many open cards or more wait in Deploy." },
-    nothingElse: { title: "Nothing else to hand out", help: "Hold agents when no card can be handed out and some still wait in Deploy." },
+    nothingElse: { title: "Nothing else to hand out", help: "Hold agents when they run out of work while cards still wait in Deploy." },
   },
   priorityLabel: "Lowest priority that holds agents",
   queueUnit: "cards",

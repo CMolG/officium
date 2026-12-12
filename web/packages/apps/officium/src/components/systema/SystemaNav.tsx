@@ -1,6 +1,6 @@
 "use client";
 
-import { Network } from "lucide-react";
+import { BarChart3, GitBranch, Network, ShieldCheck } from "lucide-react";
 import { Link } from "@javadaba/ui/navigation";
 import { NavItem } from "@javadaba/ui";
 
@@ -9,7 +9,7 @@ import type { Copy } from "../../lib/i18n";
 import { SYSTEMA_ENTRIES, systemaPath, type SystemaEntry } from "../../lib/systema/places";
 import { SectionBack } from "../shell/SectionBack";
 
-const ICON: Record<SystemaEntry, typeof Network> = { "system-design": Network };
+const ICON: Record<SystemaEntry, typeof Network> = { "system-design": Network, "control-branches": GitBranch, coverage: ShieldCheck, statistics: BarChart3 };
 
 /** The entries of Systema on the shared nav rows, under the way back to the board. It is the body of the frame and of the drawer. */
 export function SystemaNav({

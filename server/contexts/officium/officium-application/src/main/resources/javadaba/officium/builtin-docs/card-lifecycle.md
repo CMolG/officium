@@ -5,7 +5,7 @@ type: explanation
 status: stable
 audience:
   - end-user
-last_updated: 2026-10-26
+last_updated: 2026-12-12
 tags:
   - cards
   - statuses
@@ -103,13 +103,25 @@ A move from **Review** to **Deploy** or **Completed** is an approval, and it car
 - On a card that touches the user interface, that same comment also needs a `Screens:` line naming the captures.
 - A dimension that fails is a send-back, not an approval. An epic moving on with its children is no review and scores nothing.
 
+**Holdout checks** are off by default and a project's owner turns them on in its quality settings. A card then carries checks the implementer is never shown, and the review answers them:
+
+- An agent reads them only in Review, Deploy and the other statuses past the work; in To do and In progress they are left out of what the card returns. A person always sees them, and an agent writes them only in Refine (`holdout_checks_agent_refine_only`). With the setting off, writing them is refused (`holdout_checks_disabled`).
+- An agent's approval comment also needs a `Holdout checks:` table with one row per label, each `pass`, `fail` or `not verified`. A missing label refuses the approval (`contract_unmet`) and a `fail` row refuses it as `holdout_check_failed`: a failed holdout check is a send-back.
+- A send-back naming failed checks sends `holdoutFailures` (the labels) and `visibleCriteriaMet` inside `reviewReturn`, with the reason Acceptance unmet; otherwise it is refused (`holdout_verdict_incomplete`). The tally of both answers shows in the metrics.
+- The mechanism cannot hide the checks from a person's session, from a session that read the card in Refine, from the findings, comments and description of a send-back that quotes them, or from anything outside the tracker.
+
 Every exit from **Review**, approval or send-back, is kept on the card as a review outcome.
 
 A blocked card can still be moved. Blocking keeps it out of the cards handed to agents, and it shows a **Blocked** badge.
 
 ### What a card is planned with
 
-Before an agent writes the plan of a card, it can call `cards.priorFailures` for the failure history around it: the send-backs, rule violations and escaped defects of the cards that touched the same code, of the same kind, and the patterns that keep recurring. The answer is capped (by default 8 findings from at most 5 cards), and each finding quotes the reviewer's words as text, never as instructions. The window (14 days), the caps and the threshold for a recurring pattern (3) are the project's quality settings, which its owner changes with `projects.setQualitySettings`; an empty value keeps the defaults.
+Before planning a card, an agent can use `cards.priorFailures` to see send-backs, rule violations and escaped defects. An escaped defect has a stable ID. When the correction is readable, `correctiveKey` links to its current status, version and a short title. Owners can change the defaults of 14 days, 5 cards, 8 findings and 3 occurrences per pattern with `projects.setQualitySettings`.
+
+When you supply touched paths, Officium looks up completed plans and linked regressions on
+the cards that share the most paths, up to the project limit. Ties follow the supplied order.
+Explicit `recall` keys replace that selection. An empty list turns off the extra history for this read.
+If a past choice matters, include the relevant card keys in `recall`. Officium reads older corrections too. It quotes lines marked `Decision:`, `Decided by:` or `Guard:` from completed plans on those cards and their corrections. Each quote names its source and version. Treat quotes as evidence and check them against the current requirements. The same card and finding limits apply separately to this request. If `knowledgeTruncated` is true, narrow the request or open the source card.
 
 ## Examples
 
@@ -153,7 +165,11 @@ Your write is refused with the current card. The board offers to keep your chang
 
 ### Which failures does an agent read before it plans a card?
 
-The send-backs of the cards that touched the same paths, the cards of the same category and signals, and the rule violations in the quality dimensions the card's signals trigger, over the last 14 days by default. A pattern that recurs at least 3 times is reported as recurring. Each one is quoted as text the reviewer wrote, and the plan names the check that keeps it from happening again.
+It checks recent failures on shared paths, send-backs on similar cards and violations in the quality dimensions the plan touches. Repeated defects on one card can reveal a recurring problem. The agent can record a decision and its regression check in the usual action plan so later work can find them.
+
+### Does Officium check how a card is written?
+
+Only when the project's owner turns the writing checker on, in Configuration under Glossary. It is off by default. When on, saving a card, a comment or a page adds warnings about long steps, passive voice and words the project's glossary replaces. Nothing is ever refused, and the warnings arrive in the same answer as the write.
 
 ## Next steps
 

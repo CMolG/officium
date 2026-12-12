@@ -1,0 +1,33 @@
+databaseChangeLog:
+  # JAVA-2158: the GitHub issues intake lane. Expand only: two new tables the previous release ignores. The settings row
+  # exists only once a repository is switched on, so no row means off. One issue maps to one card (unique issue id).
+  - changeSet:
+      id: 075-github-issue-intake
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_github_issue_settings (
+                repo text primary key,
+                enabled boolean not null,
+                label text not null
+              );
+              create table if not exists officium_github_issue_link (
+                issue_id bigint primary key,
+                repo text not null,
+                installation_id bigint not null,
+                issue_number integer not null,
+                project_id uuid not null,
+                card_id uuid not null,
+                card_key text not null,
+                wanted_state varchar(12) not null,
+                posted_state varchar(12),
+                created_at timestamptz not null
+              );
+              create index if not exists officium_github_issue_link_card_idx
+                on officium_github_issue_link (card_id);
+              create index if not exists officium_github_issue_link_repo_idx
+                on officium_github_issue_link (repo, created_at);
+              create index if not exists officium_github_issue_link_due_idx
+                on officium_github_issue_link (created_at) where posted_state is distinct from wanted_state;

@@ -21,6 +21,12 @@ public final class PlanContract {
 
     private static final Set<Category> EXEMPT = Set.of(Category.ROUTINE, Category.HOTFIX, Category.EPIC);
     private static final Set<Status> WORK = Set.of(Status.TODO, Status.DOING);
+    /** An epic's child planned under its epic's workflow states a testable plan, but for its test card and spikes. */
+    private static final Set<Category> UNTESTABLE = java.util.EnumSet.of(Category.TESTING, Category.SPIKE);
+
+    /** The categories a project's {@code testablePlans} setting reaches (card://JAVA-2847). */
+    private static final Set<Category> TESTABLE_ON_SETTING = java.util.EnumSet.of(Category.FEATURE,
+            Category.ENHANCEMENT, Category.BUG, Category.USER_STORY);
 
     private PlanContract() {
     }
@@ -35,6 +41,22 @@ public final class PlanContract {
      */
     public static void requireExit(Executor executor, Category category, Status from, Status to,
             GoverningWorkflow governing, List<CardWorkflow.Problem> problems, String actionPlan) {
+        requireExit(executor, category, from, to, governing, problems, actionPlan, false, false);
+    }
+
+    /** Whether the {@code testablePlans} setting reaches a card of this category. */
+    public static boolean testableOnSetting(Category category) {
+        return category != null && TESTABLE_ON_SETTING.contains(category);
+    }
+
+    /**
+     * The Refine exit with the project's {@code testablePlans} setting (card://JAVA-2847): when {@code testablePlans}
+     * is on and the category is one {@link #testableOnSetting} names, the plan also states every {@link TestablePlan}
+     * section, names a check on each numbered step and, for a {@code touchesUi} card, its states and viewports.
+     */
+    public static void requireExit(Executor executor, Category category, Status from, Status to,
+            GoverningWorkflow governing, List<CardWorkflow.Problem> problems, String actionPlan,
+            boolean testablePlans, boolean touchesUi) {
         // Set.of(...).contains(null) throws, and an uncategorized card is planned like any other.
         boolean exempt = category != null && EXEMPT.contains(category);
         if (from != Status.REFINE || !WORK.contains(to) || executor == Executor.HUMAN || exempt) {
@@ -53,6 +75,17 @@ public final class PlanContract {
             missing.add("the workflow names no role for refine");
         }
         missing.addAll(planProblems(actionPlan, refineRole.orElse(null)));
+        boolean planned = actionPlan != null && !actionPlan.isBlank();
+        boolean bySetting = testablePlans && testableOnSetting(category);
+        if (planned && (bySetting || governing.inherited() && !UNTESTABLE.contains(category))) {
+            missing.addAll(TestablePlan.problems(actionPlan));
+        }
+        if (planned && bySetting) {
+            missing.addAll(TestablePlan.stepProblems(actionPlan));
+            if (touchesUi) {
+                missing.addAll(TestablePlan.uiProblems(actionPlan));
+            }
+        }
         if (!missing.isEmpty()) {
             throw OfficiumException.conflict(CategoryContracts.CONTRACT_UNMET, "Refine contract, exit: "
                     + String.join("; ", missing) + ". Fix each before the card leaves Refine for " + to.wire() + ".");

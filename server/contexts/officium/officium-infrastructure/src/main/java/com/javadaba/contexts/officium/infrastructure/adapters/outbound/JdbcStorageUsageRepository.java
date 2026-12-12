@@ -36,7 +36,7 @@ public class JdbcStorageUsageRepository implements StorageUsageRepository {
                  from officium_card_comment m join owned o on o.id = m.card_id)
             + (select coalesce(sum(octet_length(t.who) + coalesce(octet_length(t.note), 0)), 0)
                  from officium_card_time_entry t join owned o on o.id = t.card_id)
-            + (select coalesce(sum(octet_length(a.name) + octet_length(a.path)), 0)
+            + (select coalesce(sum(octet_length(a.name) + coalesce(octet_length(a.path), 0) + a.stored_bytes), 0)
                  from officium_card_attachment a join owned o on o.id = a.card_id)
             + (select coalesce(sum(octet_length(d.path) + octet_length(d.title) + octet_length(d.body)), 0)
                  from officium_doc_page d

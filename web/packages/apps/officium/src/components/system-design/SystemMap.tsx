@@ -1,15 +1,8 @@
 "use client";
 
-import { EngineProvider } from "@javadaba/ui/canvas";
+import dynamic from "next/dynamic";
 
-import type { SystemModel } from "../../lib/system-design/types";
-import { MapStage } from "./MapStage";
+import { MapLoading } from "./MapLoading";
 
-/** The map and, beside it (below on a phone), what the selected node is. Owns the engine's store. */
-export function SystemMap({ model }: { model: SystemModel }) {
-  return (
-    <EngineProvider>
-      <MapStage model={model} />
-    </EngineProvider>
-  );
-}
+/** The map and, beside it (below on a phone), what the selected node is. xyflow measures the DOM: client only. */
+export const SystemMap = dynamic(() => import("./MapStage").then((m) => m.MapStage), { ssr: false, loading: () => <MapLoading /> });

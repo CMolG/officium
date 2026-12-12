@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Button, Input } from "@javadaba/ui";
 
 import { getBacklogRepository } from "../../lib/backlog/get-repository";
+import { SEEDED_PROVIDERS } from "../../lib/backlog/providers";
 import { formatMoney } from "../../lib/backlog/value-format";
 import type { Subscription } from "../../lib/backlog/value-types";
 
@@ -17,8 +18,11 @@ export function ValueSubscriptionForm({
   onSaved: (next: Subscription) => void;
 }) {
   const repository = useMemo(() => getBacklogRepository(), []);
+  const [provider, setProvider] = useState("claude-code");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const price = subscription?.prices?.[provider] ?? null;
 
   async function save() {
     const value = Number(draft);
@@ -27,7 +31,7 @@ export function ValueSubscriptionForm({
       return;
     }
     try {
-      onSaved(await repository.setSubscription(value));
+      onSaved(await repository.setSubscription(value, provider));
       setDraft("");
       setError(null);
     } catch (err) {
@@ -47,10 +51,23 @@ export function ValueSubscriptionForm({
         <span>Your subscription, USD a month</span>
       </label>
       <p className="text-xs text-[color:var(--jd-muted)]">
-        {subscription?.monthlyUsd == null
+        {price == null
           ? "Not set. Only you see this price."
-          : `Set to ${formatMoney.format(subscription.monthlyUsd)}. Only you see this price.`}
+          : `Set to ${formatMoney.format(price)}. Only you see this price.`}
+        {provider === "local" ? " A local model needs no price: its fee stays zero." : ""}
       </p>
+      <select
+        aria-label="Provider"
+        value={provider}
+        onChange={(event) => setProvider(event.target.value)}
+        className="min-h-11 rounded-[var(--radius-jd-md)] border border-[color:var(--jd-line)] bg-transparent px-3 text-sm"
+      >
+        {SEEDED_PROVIDERS.map((entry) => (
+          <option key={entry.id} value={entry.id}>
+            {entry.label}
+          </option>
+        ))}
+      </select>
       <div className="flex flex-row flex-wrap gap-2">
         <Input
           id="value-subscription"

@@ -6,6 +6,9 @@ export type CardRequestStatus = "open" | "done" | "declined" | "closed";
 
 export type RequestAnswer = "done" | "declined";
 
+/** Who the request is for: an agent's quick ask, a card's spend-cap stop, or a change held at a protected path. */
+export type CardRequestKind = "agent" | "spend-cap" | "protected-paths";
+
 /** A quick action an agent working a card asks of the person (JAVA-1122). The web never opens one. */
 export interface CardRequest {
   id: string;
@@ -26,6 +29,7 @@ export interface CardRequest {
   answeredAt: string | null;
   note: string | null;
   closedAt: string | null;
+  kind: CardRequestKind;
 }
 
 export const MAX_NOTE_LENGTH = 500;

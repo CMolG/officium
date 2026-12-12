@@ -1,0 +1,15 @@
+databaseChangeLog:
+  # JAVA-2158: what each GitHub App installation granted for Issues, from its installation events. Expand only: one new
+  # table the previous release ignores. No row means no event has reported since: the lane says "unknown".
+  - changeSet:
+      id: 077-github-installation-permission
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              create table if not exists officium_github_installation_permission (
+                installation_id bigint primary key,
+                issues_write boolean not null,
+                approval_url text not null
+              );

@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start -p 3016",
     "lint": "eslint",
+    "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:api": "playwright test --config=playwright.api.config.ts",
     "build:e2e": "pnpm run build"
@@ -24,6 +25,7 @@
     "@radix-ui/react-progress": "catalog:",
     "@radix-ui/react-separator": "catalog:",
     "@radix-ui/react-slot": "catalog:",
+    "@xyflow/react": "^13.0.2",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "emojibase-data": "^18.0.0",
@@ -36,20 +38,26 @@
     "yjs": "catalog:"
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
     "@javadaba/e2e-kit": "workspace:*",
     "@next/eslint-plugin-next": "catalog:",
     "@playwright/test": "catalog:",
     "@tailwindcss/postcss": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "eslint-plugin-react-hooks": "catalog:",
+    "jsdom": "catalog:",
     "postcss": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:"
   }
 }

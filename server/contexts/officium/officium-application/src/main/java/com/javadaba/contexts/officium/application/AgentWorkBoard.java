@@ -12,6 +12,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -90,8 +91,20 @@ public final class AgentWorkBoard {
      * session: a card lights up through the agent's MCP writes, and a beat only keeps it lit. A beat
      * that names the model and effort the agent runs on (JAVA-584) sets them on the session; one that
      * doesn't keeps what an earlier one said.
+     *
+     * <p>JAVA-1811: {@code cards} are the ids or keys the beating client session lit. {@code null} is a
+     * client that cannot say (a hook installed before this field) and renews every session of the
+     * account on the machine; a list renews only those, so a finished session's card lapses even while
+     * a later session on the same machine keeps beating. An empty list renews nothing.
      */
-    public synchronized List<Beaten> beat(UUID accountId, String machine, String text, String model, String effort) {
+    public synchronized List<Beaten> beat(UUID accountId, String machine, String text, String model, String effort,
+            List<String> cards) {
+        return beat(accountId, machine, text, model, effort, null, cards);
+    }
+
+    /** As above; {@code harness} is the revision of the harness the client runs under (JAVA-2193), kept like model. */
+    public synchronized List<Beaten> beat(UUID accountId, String machine, String text, String model, String effort,
+            String harness, List<String> cards) {
         String line = text == null || text.isBlank() ? null : truncate(text.strip());
         Instant now = Instant.now(clock);
         List<Beaten> beaten = new ArrayList<>();
@@ -101,16 +114,24 @@ public final class AgentWorkBoard {
                         || !machine.equalsIgnoreCase(session.actor.machine())) {
                     continue;
                 }
+                if (cards != null && cards.stream().noneMatch(card -> names(card, session))) {
+                    continue;
+                }
                 session.updatedAt = now;
                 if (line != null) {
                     addStatus(session, line);
                 }
                 session.model = model == null ? session.model : model;
                 session.effort = effort == null ? session.effort : effort;
+                session.harness = harness == null ? session.harness : harness;
                 beaten.add(new Beaten(projectId, session.cardId, session.cardKey, session.actor));
             }
         }
         return beaten;
+    }
+
+    private static boolean names(String card, Session session) {
+        return card.equalsIgnoreCase(session.cardKey) || card.equalsIgnoreCase(session.cardId.toString());
     }
 
     /** A session a heartbeat renewed, with the actor its time is imputed to. */
@@ -148,6 +169,15 @@ public final class AgentWorkBoard {
                 .sorted(Comparator.comparing((Session s) -> s.startedAt))
                 .map(this::view)
                 .toList();
+    }
+
+    /** What a card's live session says it runs on (JAVA-2193); read-only, empty when there is no live session. */
+    public record LiveRun(String model, String effort, String harness) {
+    }
+
+    public synchronized Optional<LiveRun> liveRunFor(UUID projectId, UUID cardId) {
+        return Optional.ofNullable(live(projectId).get(cardId))
+                .map(session -> new LiveRun(session.model, session.effort, session.harness));
     }
 
     private Session beat(UUID projectId, UUID cardId, String cardKey, Actor actor) {
@@ -193,6 +223,7 @@ public final class AgentWorkBoard {
         private Instant updatedAt;
         private String model;
         private String effort;
+        private String harness;
 
         private Session(UUID cardId, String cardKey, Instant startedAt) {
             this.cardId = cardId;

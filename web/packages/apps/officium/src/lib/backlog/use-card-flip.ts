@@ -42,7 +42,7 @@ export function useCardFlip<T extends HTMLElement>(commit: unknown): { ref: RefO
     before.current = null;
     const node = ref.current;
     // The JDB-238 motion policy's two gates, same as `globals.css`: the OS preference and a
-    // low-capability device (`data-capability`, stamped by `AppShellClient`).
+    // low-capability device (`data-capability`, stamped by `AppShellClient` and `/demo`'s surface).
     if (!previous || !node || node.closest('[data-capability="low"]')) return;
     if (prefersReducedMotion()) return;
 

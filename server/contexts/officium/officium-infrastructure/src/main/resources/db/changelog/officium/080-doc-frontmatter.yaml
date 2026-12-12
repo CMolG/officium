@@ -1,0 +1,30 @@
+databaseChangeLog:
+  # JAVA-2245: a page's frontmatter as filterable columns. Expand only: the previous release ignores
+  # the nullable columns and the indexes; a sweep fills the existing pages (fm_version tracks it).
+  - changeSet:
+      id: 080-doc-frontmatter
+      author: javadaba
+      context: default
+      changes:
+        - sql:
+            sql: |
+              alter table officium_doc_page add column if not exists fm_type text;
+              alter table officium_doc_page add column if not exists fm_status text;
+              alter table officium_doc_page add column if not exists fm_tags text[];
+              alter table officium_doc_page add column if not exists fm_audience text[];
+              alter table officium_doc_page add column if not exists fm_description text;
+              alter table officium_doc_page add column if not exists fm_version integer;
+              create index if not exists ix_officium_doc_page_fm_tags on officium_doc_page using gin (fm_tags);
+              create index if not exists ix_officium_doc_page_fm_unindexed on officium_doc_page (id)
+                where fm_version is distinct from version;
+      rollback:
+        - sql:
+            sql: |
+              drop index if exists ix_officium_doc_page_fm_unindexed;
+              drop index if exists ix_officium_doc_page_fm_tags;
+              alter table officium_doc_page drop column if exists fm_version;
+              alter table officium_doc_page drop column if exists fm_description;
+              alter table officium_doc_page drop column if exists fm_audience;
+              alter table officium_doc_page drop column if exists fm_tags;
+              alter table officium_doc_page drop column if exists fm_status;
+              alter table officium_doc_page drop column if exists fm_type;

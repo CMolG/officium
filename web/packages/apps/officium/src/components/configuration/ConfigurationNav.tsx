@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
   BookOpen,
   DoorClosed,
   ArrowUpWideNarrow,
@@ -9,6 +10,7 @@ import {
   Languages,
   ListChecks,
   Share2,
+  ShieldAlert,
   Plug,
   Shapes,
   SpellCheck,
@@ -44,9 +46,11 @@ const ICON: Record<ConfigurationSection, LucideIcon> = {
   "work-rules": ListChecks,
   precedence: ArrowUpWideNarrow,
   "integration-gate": DoorClosed,
+  "protected-paths": ShieldAlert,
   sharing: Share2,
   capabilities: TerminalSquare,
   "wake-reasons": BellRing,
+  observability: Activity,
   glossary: SpellCheck,
   roles: UserCog,
   categories: Shapes,
