@@ -40,6 +40,14 @@ if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
   code="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/officium/v1/projects")"
   [[ "$code" == 401 ]] || fail "expected 401 without the token, got $code"
   echo "401 as expected"
+  step "device pairing: only setup and direct issue need the Local bearer"
+  heartbeat="$BASE/officium/v1/heartbeat"
+  for route in setup tokens; do
+    code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"machine":"untrusted"}' "$heartbeat/$route")"
+    [[ "$code" == 401 ]] || fail "anonymous $route returned $code"
+  done
+  code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Accept: text/plain' -d '{"machine":"awaiting-approval"}' "$heartbeat/tokens/pending")"
+  [[ "$code" == 201 ]] || fail "pending device request returned $code"
 fi
 
 step "create a project"
@@ -82,9 +90,21 @@ api PUT "/officium/v1/projects/$pid/cards/$ckey/spend-cap" "{\"amount\":7.5}" >/
 echo "card cap: $(api GET "/officium/v1/projects/$pid/cards/$ckey/spend-cap" | jq -c .)"
 
 step "spend caps on Local (JAVA-2157): agent-sessions is served, not gated, and a report reaches the usage service"
-device="$(api POST /officium/v1/heartbeat/tokens '{"machine":"local-smoke"}')"
+# The setup command hands the new machine a single-use code, never the Local token.
+payload="$(api POST /officium/v1/heartbeat/setup | jq -ec '{code:(.command | match("ofhc_[a-zA-Z0-9_-]+").string),machine:"local-smoke"}')"
+redeem() {
+  printf '%s' "$payload" | curl -sS -H 'Accept: application/json' -H 'Content-Type: application/json' \
+    --data-binary @- "$BASE/officium/v1/heartbeat/tokens/redeem" "$@"
+}
+device="$(redeem -f)"
 device_id="$(jq -er .id <<<"$device")"
 trap 'api DELETE "/officium/v1/heartbeat/tokens/$device_id" >/dev/null' EXIT
+code="$(redeem -o /dev/null -w '%{http_code}')"
+[[ "$code" == 4?? ]] || fail "reusing a setup code returned $code"
+if [[ -n "${OFFICIUM_LOCAL_TOKEN:-}" ]]; then
+  code="$(curl -sS -X DELETE -o /dev/null -w '%{http_code}' "$heartbeat/tokens/$device_id")"
+  [[ "$code" == 401 ]] || fail "anonymous revocation returned $code"
+fi
 report="$(jq -nc --arg pid "$pid" --arg card "$ckey" '{
   session:("smoke-" + $card), machine:"local-smoke", attended:false, seq:1,
   tracks:[{projectId:$pid, card:$card, provider:"codex", model:"fixture", tokensIn:12, cachedTokensIn:3, tokensOut:2,
